@@ -100,4 +100,5 @@ return {
   ['diag.metric.value'] = 'Coefficient de vitesse',
   ['diag.metric.vMax'] = 'Vitesse max dans la zone',
   ['diag.ui.previewRunning'] = 'Calcul de l’aperçu…',
+  ['diag.common.hintCovered'] = 'Ce passage est couvert par une consigne de vitesse ({value:pct}) dans ai_hints.ini. Son effet réel sur les IA reste à confirmer en piste (T-04).',
 }

@@ -356,6 +356,9 @@ function M.check(bundle, ctx)
         vTo = v[j],
         distance = dist,
         byCat = byCat,
+        -- Points dont la vitesse est trop haute : l'arrivée de chaque fenêtre de mesure (une consigne doit les couvrir).
+        coverFrom = line.s[M.window(line, run.first, M.WINDOW_M)],
+        coverTo = line.s[endJ],
       }
       out[#out + 1] = {
         severity = 'review',
@@ -373,7 +376,62 @@ function M.check(bundle, ctx)
       }
     end
   end
+  M.markCovered(line, bundle.hints, out)
   return out
+end
+
+---Passages couverts par une consigne de vitesse (HINT_n, VALUE < 1) sur toute leur longueur : rétrogradés en
+---« conseil », sans correction proposée. Une consigne posée par F06 (ou par le repli de F07) traite le passage,
+---mais son effet réel sur l'IA n'est pas confirmé (T-04) : le problème reste visible, au plus bas niveau.
+---@param line geometry.Line
+---@param hd hints.Doc?
+---@param problems table[]
+function M.markCovered(line, hd, problems)
+  if not hd or line.total <= 0 then
+    return
+  end
+  local zones = {}
+  for _, z in ipairs(hd.zones or {}) do
+    if
+      z.kind == 'HINT'
+      and z.start
+      and z.finish
+      and z.value
+      and z.start >= 0
+      and z.finish <= 1
+      and z.start < z.finish
+      and z.value < 1
+    then
+      zones[#zones + 1] = z
+    end
+  end
+  if #zones == 0 then
+    return
+  end
+  for _, p in ipairs(problems) do
+    local m = p.metrics or {}
+    local idx = line:indicesBetween(m.coverFrom or p.where.sFrom, m.coverTo or p.where.sTo)
+    local worst = 0
+    for _, i in ipairs(idx) do
+      local f = line.s[i] / line.total
+      local v
+      for _, z in ipairs(zones) do
+        if f >= z.start and f <= z.finish then
+          v = z.value -- la dernière zone du fichier l'emporte (même règle que l'éditeur)
+        end
+      end
+      if not v then
+        worst = nil
+        break
+      end
+      worst = math.max(worst, v)
+    end
+    if worst and #idx > 0 then
+      p.severity, p.safe, p.fixId = 'advice', false, nil
+      p.detail = { key = 'diag.common.hintCovered', params = { value = worst } }
+      p.metrics.hintValue = worst
+    end
+  end
 end
 
 return M

@@ -100,4 +100,5 @@ return {
   ['diag.metric.value'] = 'Speed factor',
   ['diag.metric.vMax'] = 'Top speed in the zone',
   ['diag.ui.previewRunning'] = 'Computing the preview…',
+  ['diag.common.hintCovered'] = 'This stretch is covered by a speed hint ({value:pct}) in ai_hints.ini. Its real effect on the AI is still to be confirmed on track (T-04).',
 }

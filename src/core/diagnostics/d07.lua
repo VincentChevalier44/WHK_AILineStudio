@@ -145,6 +145,9 @@ function M.check(bundle, ctx)
           ratio = decel / limit[worst],
           drs = withDrs,
           byCat = byCat,
+          -- Points dont la vitesse est trop haute : le départ de chaque fenêtre de mesure.
+          coverFrom = line.s[run.first],
+          coverTo = line.s[run.last],
         },
         fixId = 'F07',
         safe = true,
@@ -152,6 +155,7 @@ function M.check(bundle, ctx)
       }
     end
   end
+  d06.markCovered(line, bundle.hints, out)
   return out
 end
 
