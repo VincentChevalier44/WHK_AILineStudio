@@ -46,8 +46,10 @@ local function iniValidator(want)
   end
 end
 
--- Octets d'une ligne IA. Grille périmée : reconstruite si la règle exacte s'applique (variante imbriquée),
--- sinon retirée (hasGrid = 0), ce qui exige T-02.
+-- Octets d'une ligne IA. Grille périmée : reconstruite dans la variante imbriquée (PDR §5.1 : règle exacte,
+-- celle des circuits Kunos), quelle que soit la variante d'origine ; la variante plate n'existe que dans
+-- 4 fichiers d'un outil tiers (fn_donington, V-02) et bloquait l'enregistrement (essai en jeu). Échec de la
+-- reconstruction : grille retirée (hasGrid = 0), ce qui exige T-02.
 local function aiBytes(doc, notes, gates, passed, label)
   local data, e = spline.write(doc)
   if data then
@@ -57,7 +59,7 @@ local function aiBytes(doc, notes, gates, passed, label)
     return nil, { key = 'save.err.write', params = { file = label, message = tostring(e and e.message) } }
   end
   local variant = doc.grid and doc.grid.variant
-  if variant == 'nested' then
+  if variant == 'nested' or variant == 'flat' then
     local raw, ge = grid.build(doc)
     if raw then
       local c = spline.clone(doc)

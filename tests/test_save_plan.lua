@@ -73,4 +73,27 @@ return function(test)
     spline.setGrid(c, assert(grid.build(d)))
     t.eq(p.contents.pit_lane, spline.write(c))
   end)
+
+  test('grille plate (Donington) périmée : reconstruite en variante imbriquée, pas de blocage T-02', function()
+    -- Essai en jeu : la ligne de Donington rééchantillonnée ne pouvait pas être enregistrée (T-02 exigé).
+    local doc = spline.read(t.readFile('tests/fixtures/fn_donington/layout_national/ai/fast_lane.ai'))
+    t.eq(doc.grid.variant, 'flat')
+    local w = ws(doc)
+    local d = spline.clone(doc)
+    d.points[100].x = d.points[100].x + 0.5
+    workspace.commit(w, { key = 'x' }, { fast = d, hints = w.bundle.hints })
+    local p = plan.plan(w, {
+      passed = function(id)
+        return id ~= 'T-02'
+      end,
+    })
+    t.eq(#p.gates, 0, 'aucune vérification en jeu exigée')
+    t.eq(p.notes[1].key, 'save.note.gridRebuilt')
+    t.ok(plan.ready(p, false))
+    local back = assert(spline.read(p.contents.fast_lane))
+    t.eq(back.hasGrid, 1)
+    t.eq(back.grid.variant, 'nested')
+    t.eq(back.n, d.n)
+    t.ok(p.validate.fast_lane(p.contents.fast_lane))
+  end)
 end
