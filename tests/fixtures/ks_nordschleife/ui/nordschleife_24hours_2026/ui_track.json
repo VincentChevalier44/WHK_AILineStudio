@@ -1,0 +1,22 @@
+﻿{
+  "name": "Nurburgring 24h 2026",
+  "description": "Nurburgring 24h Layout 2026 extension by Pyyer",
+  "tags": [
+    "circuit",
+    "2026"
+  ],
+  "geotags": [
+    "50.3356° N",
+    "6.9475° E"
+  ],
+  "year": 2026,
+  "country": "Germany",
+  "city": "Nurburg",
+  "length": "25378",
+  "width": "15",
+  "pitboxes": "72",
+  "run": "clockwise",
+  "author": "Pyyer",
+  "version": "6.0",
+  "url": "https://www.patreon.com/pyyer"
+}

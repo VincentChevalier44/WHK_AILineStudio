@@ -1,0 +1,22 @@
+{
+  "name": "Nürburgring Nordschleife Sprint No Arena",
+  "description": "The N&#252;rburgring is a legendary racing complex in Germany, renowned for its variety of track layouts that cater to a wide range of motorsport disciplines. From the iconic Nordschleife with its 20.8 km of challenging corners and dramatic elevation changes, to the modern Grand Prix circuit used in Formula 1 and endurance racing, the track offers unmatched versatility. In total, the N&#252;rburgring features numerous configurations—combining sections like the Nordschleife, GP-Strecke, and various short and sprint layouts—making it one of the most adaptable and demanding circuits in the world.",
+  "tags": [
+    "original",
+    "circuit",
+    "Germany"
+  ],
+  "geotags": [
+    "50.3356° N",
+    "6.9475° E"
+  ],
+  "country": "Germany",
+  "city": "Nurburg",
+  "length": "25378",
+  "width": "15",
+  "pitboxes": "70",
+  "run": "clockwise",
+  "author": "Fenryr",
+  "version": "1.2",
+  "url": "https://patreon.com/fenryr24"
+}

@@ -1,0 +1,24 @@
+﻿{
+  "name": "Monaco F1 2026",
+  "description": "Monaco F1 2026 extension by Pyyer",
+  "tags": [
+    "F1",
+    "Formula 1",
+    "2026",
+    "circuit"
+  ],
+  "geotags": [
+    "43.7401° N",
+    "7.4266° E"
+  ],
+  "year": 2026,
+  "country": "Monaco",
+  "city": "Monte Carlo",
+  "length": "3.340m",
+  "width": "10m-12m",
+  "pitboxes": "30",
+  "run": "clockwise",
+  "author": "Pyyer",
+  "version": "4.1",
+  "url": "https://www.patreon.com/pyyer"
+}

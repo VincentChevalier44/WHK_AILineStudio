@@ -2,17 +2,19 @@
 -- À lancer depuis le dossier de l'app (les modules sont requis par 'src/...').
 package.path = './?.lua;' .. package.path
 
-local SUITES = {
-  'tests/test_binio',
-  'tests/test_sha256',
-  'tests/test_spline_io',
-  'tests/test_ini_io',
-  'tests/test_hints_io',
-  'tests/test_paths',
-  'tests/test_json',
-  'tests/test_atomic',
-  'tests/test_backup',
-}
+-- Suites découvertes automatiquement : tests/test_*.lua, dans l'ordre alphabétique.
+local SUITES = {}
+do
+  local h = assert(io.popen('dir /b /on "tests\\test_*.lua" 2>nul'))
+  for line in h:lines() do
+    local name = line:match('^(test_[%w_]+)%.lua$')
+    if name then
+      SUITES[#SUITES + 1] = 'tests/' .. name
+    end
+  end
+  h:close()
+  assert(#SUITES > 0, "aucune suite trouvée : lancer depuis le dossier de l'app")
+end
 
 local filter = arg and arg[1]
 local t = require('tests/lib')
