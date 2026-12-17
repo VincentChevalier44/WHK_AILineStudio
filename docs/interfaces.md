@@ -7,7 +7,9 @@ Document de référence pour les modules du noyau écrits en parallèle. Le PDR 
 - Lua compatible LuaJIT, modules `local M = {} … return M`, aucune globale, annotations LuaLS sur toute fonction publique, commentaires en français.
 - Constantes de seuils regroupées en tête de module, nommées, avec l'unité.
 - `src/core/` est pur : aucun appel CSP (`ac.*`, `ui.*`, `physics.*`), aucune lecture ni écriture de fichier dans les diagnostics et corrections (PDR §4).
-- Aucun texte d'interface en dur : chaque message est une **clé i18n** et des paramètres (`{ key = 'diag.D01.title', params = { gap = 7.2 } }`). Les textes anglais de chaque domaine sont dans `src/i18n/en/<domaine>.lua` (table plate `clé → texte`, paramètres `{gap}`).
+- Aucun texte d'interface en dur : chaque message est une **clé i18n** et des paramètres (`{ key = 'diag.D01.title', params = { gap = 7.2 } }`). Les textes anglais de chaque domaine sont dans `src/i18n/en/<domaine>.lua` (table plate `clé → texte`), les français dans `src/i18n/fr/<domaine>.lua`, avec les mêmes paramètres.
+- **Paramètres typés** : les valeurs restent en unités SI dans `params`, et le texte dit comment les afficher : `{gap:m}` (mètres → « 7.2 m » ou « 24 ft »), `{len:km}`, `{v:kmh}` (m/s → « 90 km/h » ou « 56 mph »), `{a:mps2}`, `{value:pct}` (0,96 → « 96 % »), `{angle:deg}` (rad → degrés), `{t:s}`, `{n:int}`, `{x:n1}`. L'unité est écrite par le formateur : le texte n'ajoute jamais « m » ni « km/h ». Sans type, `{name}` affiche la valeur telle quelle (texte).
+- Fichiers de textes par contrôle et par correction : `src/i18n/<en|fr>/diag/dNN.lua`, `src/i18n/<en|fr>/fix/fNN.lua` (chargés automatiquement).
 - Indices de points 0-based (tableaux `ffi` des documents `spline_io`). Abscisses `s` en mètres depuis le point 0 (`geometry.Line.s`).
 - Tests : un fichier `tests/test_<module>.lua` par module (découverte automatique par `tests/run.lua`), fonction `return function(test) … end`, assertions de `tests/lib.lua`. Données : `tests/synth.lua` (`doc`, `stadium`, `fromXZ`) et fixtures réelles (`t.fixtures()`, `t.readFile`).
 - Contrôles avant de rendre la main, depuis le dossier de l'app :
@@ -50,7 +52,10 @@ ctx = {
   drs = drs.Zone[],
   errors = { fast = err | nil, pit = err | nil },   -- erreurs typées de spline_io (D14)
   origin = { fast = Line | nil, pit = Line | nil }, -- lignes d'origine (bords de référence, fantôme)
-  edges = {                                  -- bords de piste de référence
+  edges = {                                  -- bords de piste de référence (nil si inconnus)
+    margin = function(x, z) → s, mLeft, mRight,  -- distance (m) du point au bord sideLeft / sideRight,
+                                                 -- négative au-delà du bord ; s : abscisse sur la ligne de référence
+    widthAt = function(s) → wLeft, wRight,       -- largeurs de référence de part et d'autre de la ligne d'origine
     -- par défaut : origine ± normale × sideLeft/sideRight (champs extra de l'origine, aux points de l'origine)
     -- en jeu : remplacés par ac.trackCoordinateToWorld(vec3(±1, 0, p)) (plus fiables)
     left = function(s) → x, z, right = function(s) → x, z,   -- s : abscisse sur la ligne d'origine
@@ -63,8 +68,10 @@ ctx = {
     pitboxesDeclared = n | nil,              -- ui_track.json « pitboxes » (repli D11)
     pitSpeedKmh = number, pitSpeedKnown = boolean,
     pitLimiter = { sFrom, sTo } | nil,       -- zone limitée sur pit_lane (abscisses pit) ; défaut : voir D13
-    whiteLines = { entryEnd = s, exitStart = s } | nil,  -- abscisses pit_lane de fin de ligne blanche d'entrée
-                                                         -- et de début de ligne blanche de sortie (V-07, éditable)
+    whiteLines = { entry = { {x=, z=}… }, exit = { {x=, z=}… } } | nil,
+                                             -- lignes blanches d'entrée et de sortie des stands, en polylignes XZ
+                                             -- (V-07 : non détectées automatiquement ; tracées dans l'éditeur des
+                                             -- stands). La voie des stands ne doit pas les franchir (D08).
   },
   cats = { f1 = boolean, gt3 = boolean, touring = boolean },  -- voitures de référence cochées
 }
@@ -91,6 +98,8 @@ problem = {
 ```
 
 Note qualité : `100 − Σ poids` (grave 12, review 6, advice 3 ; `block` et `info` : 0), bornée 0–100 (`diagnostics.score(problems)`).
+
+Le moteur (`src/core/diagnostics.lua`) complète `uid`, `where.line`, `where.turn`, `title` par défaut et `safe` : un contrôle renvoie au minimum `severity`, `file`, `where = { sFrom, sTo }`, `metrics`, `fixId`, `safe`, `title`, `detail`. `diagnostics.problem(p, ctx)`, `diagnostics.turnName(ctx, s)`, `diagnostics.uid(id, file, s)` sont disponibles.
 
 Point d'entrée : `diagnostics.run(bundle, ctx) → { problems = problem[], skipped = { {id, reason = {key, params}} }, score }`. Un fichier par contrôle dans `src/core/diagnostics/dNN.lua`, interface `check(bundle, ctx) → problem[] | nil, skipReason`.
 
