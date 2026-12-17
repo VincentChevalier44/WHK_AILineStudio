@@ -275,6 +275,14 @@ return function(test)
         drain(app, st)
         drawAll(app, st)
         t.ok(st.ui.verify.plan, 'plan préparé')
+        -- Mode « Nouveau tracé » : aperçu de la cible ou raison du refus, dessinés sans erreur.
+        fakecsp.clicks['##vmodenewLayout'] = true
+        drawAll(app, st)
+        t.eq(st.ui.verify.mode, 'newLayout')
+        t.ok(st.ui.verify.copyCheck ~= nil, 'cible du nouveau tracé évaluée')
+        fakecsp.clicks['##vmodeversion'] = true
+        drawAll(app, st)
+        t.eq(st.ui.verify.mode, 'version')
         fakecsp.clicks['##vsave'] = true
         app.draw(1440, 900)
         drain(app, st)

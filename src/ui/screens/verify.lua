@@ -8,6 +8,7 @@ local diagnostics = require('src/core/diagnostics')
 local draw = require('src/ui/draw')
 local i18n = require('src/i18n/init')
 local jobs = require('src/core/jobs')
+local layoutCopy = require('src/core/layout_copy')
 local savePlan = require('src/core/save_plan')
 local selftest = require('src/core/selftest')
 local spline = require('src/core/spline_io')
@@ -404,6 +405,72 @@ local function centre(app, ws, u, x, y, w, h)
   end
 end
 
+-- Nom choisi pour le nouveau tracé (défaut « WHK »).
+local function copyName(u)
+  return u.name ~= '' and u.name or t('verify.newLayout.default')
+end
+
+-- Cible du nouveau tracé et son état, recalculés seulement quand le nom change (accès disque).
+local function copyCheck(cur, u)
+  local name = copyName(u)
+  local chk = u.copyCheck
+  if chk and chk.name == name and chk.layout == cur.layout then
+    return chk
+  end
+  local target, err = layoutCopy.target(cur.layout, name)
+  chk = { name = name, layout = cur.layout, target = target, err = err }
+  if target then
+    chk.state = layoutCopy.state(target, cur.layout)
+    if chk.state == 'foreign' then
+      chk.err = { key = 'save.copy.err.exists', params = { id = target.id } }
+    end
+  end
+  u.copyCheck = chk
+  return chk
+end
+
+---Enregistrement en nouveau tracé (PDR §14.1), dans une tâche. Le tracé d'origine n'est pas modifié : le
+---document de travail reste celui du tracé courant.
+---@param app table
+---@param cur table
+---@param u table
+---@param plan save_plan.Plan
+function M.startCopy(app, cur, u, plan)
+  local name = copyName(u)
+  local job = jobs.start('saveCopy', function(j)
+    j:report(0.1, 'verify.saving')
+    return layoutCopy.save(cur.layout, name, plan.contents, { name = name, validate = plan.validate })
+  end)
+  u.saveJob = job
+  job.onDone = function(j)
+    u.saveJob = nil
+    u.copyCheck = nil
+    local res = j.ok and j.result
+      or { ok = false, error = { key = 'common.error', params = { message = tostring(j.error) } } }
+    local tg = res.target
+    if res.ok then
+      log.info('save.copy', { id = tg.id, created = res.created, files = table.concat(res.written or {}, ',') })
+      app.dialog({
+        title = t(res.created and 'verify.newLayout.saved' or 'verify.newLayout.updated'),
+        body = t('verify.newLayout.savedBody', { name = tg.displayName, id = tg.id })
+          .. (res.warn and ('\n' .. res.warn) or ''),
+        color = c.ok,
+        buttons = { { label = t('common.ok'), style = 'gold' } },
+      })
+    else
+      local e = res.error or { key = 'common.error', params = { message = '?' } }
+      log.error('save.copy.failed', { key = e.key, message = e.params and e.params.message })
+      app.dialog({
+        title = t('verify.failed'),
+        body = t(e.key, e.params),
+        color = c.error,
+        buttons = { { label = t('common.ok'), style = 'dark' } },
+      })
+    end
+  end
+  app.run(job)
+end
+
 -- Lance l'enregistrement dans une tâche (la grille d'une ligne modifiée est reconstruite, ce qui peut prendre
 -- un moment sur un long circuit).
 local function startSave(app, ws, u)
@@ -415,6 +482,10 @@ local function startSave(app, ws, u)
   local plan = u.plan
   -- Le plan doit porter sur la version affichée du document (jamais sur un état antérieur).
   if not plan or not u.planKey or u.planKey:sub(1, #tostring(ws.version) + 1) ~= ws.version .. '|' then
+    return
+  end
+  if u.mode == 'newLayout' then
+    M.startCopy(app, cur, u, plan)
     return
   end
   local name = u.name ~= '' and u.name or t('verify.defaultName')
@@ -516,7 +587,7 @@ local function rightColumn(app, ws, u, x, y, w, h)
   local cy = y + 16
   draw.textBox(upper(t('verify.save')), 'title', 18, px0, cy, cw, 26, 'start', 'center', false, c.text)
   cy = cy + 34
-  for _, m in ipairs({ 'version', 'overwrite' }) do
+  for _, m in ipairs({ 'version', 'overwrite', 'newLayout' }) do
     local on = u.mode == m
     local clicked, hovered = draw.hit('##vmode' .. m, px0, cy, cw, 52)
     draw.rect(px0, cy, cw, 52, on and c.bgSelected or (hovered and c.bgHover or c.bgWindow))
@@ -553,14 +624,44 @@ local function rightColumn(app, ws, u, x, y, w, h)
     end
     cy = cy + 58
   end
-  if u.mode == 'version' then
-    draw.textBox(t('verify.name'), 'body', 12, px0, cy, cw, 18, 'start', 'center', false, c.text2)
+  local copy
+  if u.mode == 'version' or u.mode == 'newLayout' then
+    local isCopy = u.mode == 'newLayout'
+    draw.textBox(
+      t(isCopy and 'verify.newLayout.name' or 'verify.name'),
+      'body',
+      12,
+      px0,
+      cy,
+      cw,
+      18,
+      'start',
+      'center',
+      false,
+      c.text2
+    )
     cy = cy + 20
-    local nv = widgets.input('##vname', u.name, t('verify.defaultName'), px0, cy, cw, 30)
+    local hint = t(isCopy and 'verify.newLayout.default' or 'verify.defaultName')
+    local nv = widgets.input('##vname', u.name, hint, px0, cy, cw, 30)
     if nv and nv ~= u.name then
       u.name = nv:sub(1, M.NAME_MAX)
     end
     cy = cy + 40
+    local cur = app.state().session.current
+    if isCopy and cur then
+      copy = copyCheck(cur, u)
+      local msg, col
+      if copy.err then
+        msg, col = t(copy.err.key, copy.err.params), c.errorText
+      elseif copy.state == 'ours' then
+        msg, col = t('verify.newLayout.update', { name = copy.target.displayName, id = copy.target.id }), c.text2
+      else
+        msg, col = t('verify.newLayout.preview', { name = copy.target.displayName, id = copy.target.id }), c.text2
+      end
+      local mh = draw.wrapHeight(msg, 'body', 11, cw, 4)
+      draw.textBox(msg, 'body', 11, px0, cy - 4, cw, mh, 'start', 'start', true, col)
+      cy = cy + mh + 6
+    end
   end
   -- Options.
   local st = app.state()
@@ -652,7 +753,7 @@ local function rightColumn(app, ws, u, x, y, w, h)
   end
   local busy = u.saveJob ~= nil or u.planJob ~= nil or not workspace.fresh(ws)
   local blockers = plan and #(plan.blockers or {}) > 0
-  local canSave = plan and savePlan.ready(plan, true) and not busy
+  local canSave = plan and savePlan.ready(plan, true) and not busy and not (copy and copy.err)
   local label = busy and t('verify.preparing') or (blockers and t('verify.saveAnyway') or t('verify.saveBtn'))
   if widgets.button('##vsave', upper(label), px0, by, cw, 38, blockers and 'amber' or 'gold', not canSave, 13) then
     if blockers then
