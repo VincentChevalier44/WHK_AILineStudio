@@ -8,6 +8,7 @@ local platform = require('src/core/platform')
 local session = require('src/core/session')
 local settings = require('src/core/settings')
 local synth = require('tests/synth')
+local scan = require('src/core/track_scan')
 
 local TRACKS = 'D:\\AC\\content\\tracks'
 local CFG = 'D:\\Docs\\cfg\\apps\\whk_ailinestudio'
@@ -287,6 +288,58 @@ return function(test)
     t.eq(session.statusOf(s2, gp).problems, 2)
     gp.files.fast_lane.size = gp.files.fast_lane.size + 20
     t.eq(session.statusOf(s2, gp).kind, 'unknown')
+  end)
+
+  test('circuit en jeu : trouvé, ou construit s’il est mal rangé', function()
+    local fs = mockfs.new():install()
+    track(fs, 'alpha', '', 'Alpha Ring', true)
+    -- Mod sans ui_track.json : AC l'a chargé, l'app doit le proposer.
+    fs:put(TRACKS .. '\\modx\\ai\\fast_lane.ai', synth.ai({ n = 60 }))
+    local s = session.new({ tracksDir = TRACKS, inGame = { circuit = 'ModX', layout = '' } })
+    session.scanLibrary(s):finish()
+    t.ok(s.inGameLayout, 'tracé en jeu résolu')
+    t.eq(s.inGameLayout.circuit:lower(), 'modx')
+    t.ok(s.inGameLayout.hasLine)
+    local found = false
+    for _, g in ipairs(s.library) do
+      found = found or g.circuit:lower() == 'modx'
+    end
+    t.ok(found, 'ajouté à la bibliothèque')
+    -- Tracé déclaré : c'est le même objet que dans la liste.
+    local s2 = session.new({ tracksDir = TRACKS, inGame = { circuit = 'ALPHA', layout = '' } })
+    session.scanLibrary(s2):finish()
+    t.eq(s2.inGameLayout, s2.library[1].layouts[1])
+    -- Identifiants dangereux refusés.
+    t.eq(scan.layoutFor(TRACKS, '..', ''), nil)
+    t.eq(scan.layoutFor(TRACKS, 'alpha', '..\\..'), nil)
+    t.eq(scan.layoutFor(TRACKS, 'absent', ''), nil)
+  end)
+
+  test('« Autre dossier… » : dossier du tracé déduit du fichier choisi', function()
+    local fs = mockfs.new():install()
+    local B = TRACKS .. '\\beta'
+    t.eq(scan.folderFromFile(B .. '\\gp\\ai\\fast_lane.ai'), B .. '\\gp')
+    t.eq(scan.folderFromFile(B .. '\\gp\\data\\ai_hints.ini'), B .. '\\gp')
+    t.eq(scan.folderFromFile(B .. '\\ui\\ui_track.json'), B)
+    t.eq(scan.folderFromFile(B .. '\\ui\\gp\\ui_track.json'), B .. '\\gp')
+    t.eq(scan.folderFromFile(B .. '\\gp\\models.ini'), B .. '\\gp')
+    t.eq(scan.folderFromFile('..\\x'), nil)
+    -- Tracé déclaré, puis tracé sans ui_track.json mais avec ai/.
+    track(fs, 'beta', 'gp', 'Beta Park - GP', true)
+    local l = scan.validateFolder(scan.folderFromFile(B .. '\\gp\\ai\\fast_lane.ai'))
+    t.ok(l and l.layout == 'gp')
+    fs:put(TRACKS .. '\\loose\\ai\\fast_lane.ai', synth.ai({ n = 60 }))
+    local l2, why = scan.validateFolder(TRACKS .. '\\loose')
+    t.ok(l2, why)
+    t.eq(l2.layout, '')
+    t.eq(l2.circuit, 'loose')
+    fs:put(B .. '\\club\\ai\\fast_lane.ai', synth.ai({ n = 60 }))
+    local l3 = scan.validateFolder(B .. '\\club')
+    t.ok(l3 and l3.circuit == 'beta' and l3.layout == 'club', 'tracé du circuit parent')
+    fs:put(TRACKS .. '\\rien\\x.txt', '')
+    local l4, why4 = scan.validateFolder(TRACKS .. '\\rien')
+    t.eq(l4, nil)
+    t.eq(why4, 'notTrack')
   end)
 
   test('session : en ligne, lecture seule et aucune écriture', function()

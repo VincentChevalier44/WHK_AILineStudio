@@ -210,6 +210,28 @@ local function middle(app, x, y, w, h)
     return
   end
   local items = visibleCircuits(app)
+  -- À l'ouverture, le circuit chargé dans le jeu est sélectionné et amené dans la liste.
+  if not u.autoSelected and sess.inGameLayout then
+    u.autoSelected = true
+    if not u.circuit then
+      local l = sess.inGameLayout
+      u.circuit = l.circuit
+      for _, g in ipairs(sess.library) do
+        if g.circuit == l.circuit then
+          for i, gl in ipairs(g.layouts) do
+            if gl == l then
+              u.layoutIndex = i
+            end
+          end
+        end
+      end
+      for i, it in ipairs(items) do
+        if it.g.circuit == l.circuit then
+          u.scroll = math.max(0, (i - 1) * (M.ROW_H + M.ROW_GAP) - listH / 3)
+        end
+      end
+    end
+  end
   if #items == 0 then
     draw.textBox(t('import.empty'), 'body', 13, px0, cy, cw, 24, 'start', 'center', false, c.text2)
     return
@@ -521,30 +543,37 @@ end
 
 ---« Autre dossier… » : choix d'un dossier, validé comme tracé d'AC (§17), puis confirmation.
 function M.pickFolder(app)
-  if type(os.openFileDialog) ~= 'function' then
-    return
+  local st = app.state()
+  local function fail(body)
+    app.dialog({
+      title = t('import.otherFolder'),
+      body = body,
+      color = c.error,
+      buttons = { { label = t('common.ok') } },
+    })
   end
-  os.openFileDialog({
-    title = t('import.otherFolder.title'),
-    flags = bit.bor(os.DialogFlags.PickFolders, os.DialogFlags.PathMustExist),
-  }, function(err, path)
-    if err or not path then
+  local function onPicked(err, file)
+    if err then
+      fail(t('import.dialog.error', { message = tostring(err) }))
       return
     end
-    local layout, reason = scan.validateFolder(path)
+    if type(file) ~= 'string' or file == '' then
+      return -- choix annulé
+    end
+    local dir = scan.folderFromFile(file)
+    if not dir then
+      fail(t('import.folder.notFound'))
+      return
+    end
+    local layout, reason = scan.validateFolder(dir)
     if not layout then
-      app.dialog({
-        title = t('import.otherFolder'),
-        body = t('import.folder.' .. tostring(reason)),
-        color = c.error,
-        buttons = { { label = t('common.ok') } },
-      })
+      fail(t('import.folder.' .. tostring(reason or 'notFound')))
       return
     end
     local u = ui_(app)
     app.dialog({
       title = t('import.otherFolder'),
-      body = path,
+      body = t('import.folder.confirm', { folder = layout.dir }),
       buttons = {
         { label = t('common.cancel') },
         {
@@ -557,7 +586,26 @@ function M.pickFolder(app)
         },
       },
     })
+  end
+  -- Sélecteur de fichier classique (celui qu'utilisent les autres apps) : on choisit un fichier du tracé et
+  -- le dossier du tracé en est déduit. Toute erreur est affichée.
+  local ok, e = pcall(os.openFileDialog, {
+    title = t('import.otherFolder.title'),
+    defaultFolder = st.session.tracksDir,
+    fileTypes = {
+      { name = t('import.dialog.types'), mask = '*.ai;ui_track.json;*.ini' },
+    },
+    addAllFilesFileType = true,
+    flags = bit.bor(os.DialogFlags.PathMustExist, os.DialogFlags.FileMustExist),
+  }, function(err, file)
+    local okCb, eCb = pcall(onPicked, err, file)
+    if not okCb then
+      fail(t('import.dialog.error', { message = tostring(eCb) }))
+    end
   end)
+  if not ok then
+    fail(t('import.dialog.error', { message = tostring(e) }))
+  end
 end
 
 ---Dessine l'écran.

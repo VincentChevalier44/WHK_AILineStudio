@@ -171,6 +171,7 @@ end
 ---Dessine la fenêtre principale. w, h : taille en pixels.
 function M.draw(wpx, hpx)
   scale.set(wpx, hpx)
+  draw.beginFrame()
   local w, h = wpx / scale.k, hpx / scale.k
   draw.rect(0, 0, w, h, c.bgWindow)
   draw.inert = state.dialog ~= nil

@@ -7,8 +7,22 @@ local theme = require('src/ui/theme')
 local M = {}
 local px = scale.px
 
+-- Décalage qui ramène l'origine de la fenêtre sur un pixel entier : après un redimensionnement, CSP peut placer
+-- la fenêtre entre deux pixels, et tout le texte serait rééchantillonné (flou).
+local ox, oy = 0, 0
+
+---À appeler au début de chaque frame, dans la fenêtre.
+function M.beginFrame()
+  local ok, wp = pcall(ui.windowPos)
+  if ok and wp then
+    ox, oy = math.floor(wp.x + 0.5) - wp.x, math.floor(wp.y + 0.5) - wp.y
+  else
+    ox, oy = 0, 0
+  end
+end
+
 local function v(x, y)
-  return vec2(px(x), px(y))
+  return vec2(px(x) + ox, px(y) + oy)
 end
 M.v = v
 
@@ -59,22 +73,38 @@ function M.text(str, face, size, x, y, color)
 end
 
 ---Texte dans un cadre, aligné ('start' | 'center' | 'end'), avec retour à la ligne facultatif.
+---Sans retour à la ligne, la position est calculée ici et arrondie au pixel (texte net) ; le texte qui déborde
+---est rogné au cadre.
 function M.textBox(str, face, size, x, y, w, h, ha, va, wrap, color)
-  local A = ui.Alignment
-  local function al(a)
-    return a == 'center' and A.Center or a == 'end' and A.End or A.Start
-  end
+  local fontPx = scale.font(size)
   ui.pushDWriteFont(theme.font(face))
-  ui.dwriteDrawTextClipped(
-    str,
-    scale.font(size),
-    v(x, y),
-    v(x + w, y + h),
-    al(ha),
-    al(va or 'center'),
-    wrap == true,
-    color or theme.c.text
-  )
+  if wrap == true then
+    -- Coin haut gauche entier ; le retour à la ligne reste confié à DirectWrite.
+    local A = ui.Alignment
+    ui.dwriteDrawTextClipped(
+      str,
+      fontPx,
+      v(x, y),
+      v(x + w, y + h),
+      A.Start,
+      va == 'center' and A.Center or va == 'end' and A.End or A.Start,
+      true,
+      color or theme.c.text
+    )
+  else
+    local size2 = ui.measureDWriteText(str, fontPx, -1)
+    local x0, y0 = px(x), px(y)
+    local bw, bh = px(x + w) - x0, px(y + h) - y0
+    local tx = ha == 'center' and math.floor((bw - size2.x) / 2 + 0.5)
+      or ha == 'end' and math.floor(bw - size2.x + 0.5)
+      or 0
+    local ty = (va == nil or va == 'center') and math.floor((bh - size2.y) / 2 + 0.5)
+      or va == 'end' and math.floor(bh - size2.y + 0.5)
+      or 0
+    ui.pushClipRect(vec2(x0 + ox, y0 + oy), vec2(x0 + bw + ox, y0 + bh + oy), true)
+    ui.dwriteDrawText(str, fontPx, vec2(x0 + math.max(0, tx) + ox, y0 + ty + oy), color or theme.c.text)
+    ui.popClipRect()
+  end
   ui.popDWriteFont()
 end
 

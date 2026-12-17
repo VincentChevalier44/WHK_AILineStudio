@@ -28,6 +28,7 @@ M.MIN_UI_LENGTH_M = 200 -- m : en dessous, la longueur de ui_track.json n'est pa
 ---@field canWrite fun():boolean   -- écriture permise (T-01 validé, PDR §22-8)
 ---@field inGame {circuit:string, layout:string}?
 ---@field library session.Circuit[]?
+---@field inGameLayout scan.Layout?  -- tracé chargé dans le jeu, une fois l'inventaire fait
 ---@field libraryJob jobs.Job?
 ---@field importJob jobs.Job?
 ---@field current table?        -- tracé importé : { layout, loaded, backup, backupError, events, readOnly }
@@ -112,6 +113,22 @@ function M.scanLibrary(s)
   s.libraryJob = jobs.start('library', function(job)
     job:report(0, 'import.scanning')
     local all = scan.listAll(s.tracksDir)
+    -- Le tracé chargé dans le jeu est toujours proposé, même s'il n'est pas rangé comme AC l'attend.
+    s.inGameLayout = nil
+    if s.inGame then
+      for _, l in ipairs(all) do
+        if M.isInGame(s, l) then
+          s.inGameLayout = l
+        end
+      end
+      if not s.inGameLayout then
+        local l = scan.layoutFor(s.tracksDir, s.inGame.circuit, s.inGame.layout)
+        if l then
+          all[#all + 1] = l
+          s.inGameLayout = l
+        end
+      end
+    end
     s.library = M.group(all)
     return #all
   end)

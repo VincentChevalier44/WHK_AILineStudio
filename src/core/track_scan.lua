@@ -146,6 +146,67 @@ function M.layouts(circuitDir)
   return out
 end
 
+---Tracé chargé dans le jeu : cherché parmi les tracés déclarés, sinon construit directement. Le jeu l'a chargé,
+---c'est donc un tracé même sans ui_track.json à l'endroit attendu (circuit mal rangé, mod).
+---@param tracksDir string
+---@param circuit string    -- ac.getTrackID()
+---@param layout string     -- ac.getTrackLayout(), '' sans tracé
+---@return scan.Layout?
+function M.layoutFor(tracksDir, circuit, layout)
+  if type(circuit) ~= 'string' or circuit == '' or not paths.checkSegment(circuit) then
+    return nil
+  end
+  layout = layout or ''
+  if layout ~= '' and not paths.checkSegment(layout) then
+    return nil
+  end
+  local circuitDir = paths.join(tracksDir, circuit)
+  if not circuitDir or not platform.dirExists(circuitDir) then
+    return nil
+  end
+  for _, l in ipairs(M.layouts(circuitDir)) do
+    if l.layout:lower() == layout:lower() then
+      return l
+    end
+  end
+  local dir = layout == '' and circuitDir or paths.join(circuitDir, layout)
+  if not dir or not platform.dirExists(dir) then
+    return nil
+  end
+  local uiPath = layout == '' and paths.join(circuitDir, 'ui', 'ui_track.json')
+    or paths.join(circuitDir, 'ui', layout, 'ui_track.json')
+  return layoutInfo(paths.normalize(circuitDir), paths.basename(circuitDir), layout, uiPath and readUi(uiPath))
+end
+
+---Dossier du tracé d'après un fichier choisi dans ce tracé (« Autre dossier… ») :
+---  <tracé>/ai/x, <tracé>/data/x → <tracé> ; <circuit>/ui/ui_track.json → <circuit> ;
+---  <circuit>/ui/<tracé>/ui_track.json → <circuit>/<tracé> ; sinon le dossier du fichier.
+---@param filePath string
+---@return string?
+function M.folderFromFile(filePath)
+  local p = paths.normalize(filePath)
+  if not p then
+    return nil
+  end
+  local dir = paths.dirname(p)
+  if not dir then
+    return nil
+  end
+  local last = paths.basename(dir):lower()
+  if last == 'ai' or last == 'data' then
+    return paths.dirname(dir)
+  end
+  if last == 'ui' then
+    return paths.dirname(dir)
+  end
+  local parent = paths.dirname(dir)
+  if parent and paths.basename(parent):lower() == 'ui' then
+    local circuit = paths.dirname(parent)
+    return circuit and paths.join(circuit, paths.basename(dir))
+  end
+  return dir
+end
+
 ---Tous les tracés installés (dossier content/tracks).
 ---@param tracksDir string
 ---@return scan.Layout[]
@@ -198,7 +259,24 @@ function M.validateFolder(dir)
       return l
     end
   end
-  return nil, 'notTrack' -- ui_track.json introuvable
+  -- Sans ui_track.json mais avec un dossier ai/ : tracé mal rangé (mod). Tracé à la racine si le dossier a son
+  -- propre ui/ ou si le parent n'en a pas ; sinon tracé du circuit parent.
+  if platform.dirExists(paths.join(d, 'ai') or '') and parent then
+    local grand = paths.dirname(parent)
+    local asLayout = grand
+      and not platform.dirExists(paths.join(d, 'ui') or '')
+      and platform.dirExists(paths.join(parent, 'ui') or '')
+    local l
+    if asLayout then
+      l = M.layoutFor(grand, paths.basename(parent), paths.basename(d))
+    else
+      l = M.layoutFor(parent, paths.basename(d), '')
+    end
+    if l then
+      return l
+    end
+  end
+  return nil, 'notTrack' -- ni ui_track.json ni dossier ai/
 end
 
 ---@class scan.Loaded
