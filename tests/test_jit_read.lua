@@ -22,7 +22,11 @@ io.write('ok')
 
 return function(test)
   test('read en boucle, GC agressif, processus séparé (5 lancements)', function()
-    local exe = arg and arg[-1] or 'luajit'
+    -- Interpréteur : l'indice le plus bas de arg (« luajit -e … run.lua » met le code de -e en arg[-1]).
+    local exe, i = 'luajit', -1
+    while arg and arg[i] do
+      exe, i = arg[i], i - 1
+    end
     local path = os.tmpname()
     local f = assert(io.open(path, 'wb'))
     f:write(SCRIPT)
