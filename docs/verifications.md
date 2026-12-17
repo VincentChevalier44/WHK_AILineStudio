@@ -176,7 +176,7 @@ Proposition de repli, à valider en jeu (T-06) :
 
 - **T-07** : sur 3 circuits, superposer `pit_lane` et `fast_lane`, puis repérer visuellement la fin des lignes blanches. Conclure si une heuristique géométrique est possible. Le repli §7 (zone éditable) reste le cas nominal.
 - **T-09** : lister les noms de nœuds contenant `light`, `board` ou `sign` sur 8 circuits. Sans motif commun, la fonction est retirée (§21).
-- **T-16** : avec l'app chargée, appuyer sur `Ctrl+Alt+W` et `Ctrl+Alt+Z` et vérifier qu'aucune action `Ctrl+W` ou `Ctrl+Z` d'AC ne se déclenche.
+- **T-16** : avec l'app chargée, appuyer sur `Ctrl+Alt+W` et `Ctrl+Alt+Z` et vérifier qu'aucune action `Ctrl+W` ou `Ctrl+Z` d'AC ne se déclenche. Sur l'installation de référence, `[GEARDN]` est lié à Ctrl gauche : vérifier aussi, en roulant, qu'un raccourci Ctrl+Alt ne fait pas rétrograder. Sur un clavier AZERTY, AltGr arrive comme Ctrl+Alt.
 
 ## V-08 — Limite de vitesse des stands (confirmé SDK)
 
@@ -223,7 +223,7 @@ SpotterEngineer et AdvancedIA embarquent les mêmes familles (`fonts/`, `fonts2/
 
 `ui.captureKeyboard(true)` « Stops rest of Assetto Corsa from responding to keyboard events (key bindings, etc.) » (17648).
 
-**T-15** : fenêtre de l'éditeur active, appuyer sur `V`, `D`, `S`, `B`, `T` et `M`, puis vérifier qu'aucune commande AC ne part (`S`/`B` peuvent être liées dans `controls.ini`).
+**T-15** : fenêtre de l'éditeur active, appuyer sur `V`, `D`, `S`, `B`, `T` et `M` (mode course) puis `V`, `E`, `L` et `X` (mode stands), et vérifier qu'aucune commande AC ne part (`S`/`B` peuvent être liées dans `controls.ini` ; sur l'installation de référence, `E` et `L` sont liées en touche seule : regard à droite, phares).
 
 ## V-17 — Mise à jour (confirmé)
 
@@ -272,7 +272,7 @@ Le détail et les SHA-256 sont dans `tests/fixtures/PROVENANCE.md`. Seuls les fi
 
 ## Tests en jeu à mener (à faire par l'utilisateur ou avec lui, sur **copies** de circuits)
 
-T-01 écritures, renommage et attributs sous `content/tracks` (primitives d'`atomic`) · T-02 ligne sans grille (`hasGrid = 0`) acceptée · T-03 champs recalculés · T-04 effet de `HINT VALUE` · T-05 nœuds `AC_*` · T-06 bords et vibreurs · T-07 lignes blanches · T-09 panneaux · T-10/T-10b `setAISpline` et enregistreur natif · T-11 relance de session · T-13 caches · T-15 capture du clavier · T-16 `Ctrl+Alt+lettre`. · T-17 écran Importer (rendu, clics, inventaire, « Vérifier l'écriture puis importer » ; voir `docs/revues/J3.md`) · T-18 écran Diagnostic (rendu, carte, repères, filtres, voitures de référence, Ignorer, contrôles non évalués, barre du document ; voir `docs/revues/J4.md`). · T-19 éditeur et stands (voir `docs/revues/J6.md`) · T-20 écran Enregistrer (voir `docs/revues/J7.md`) · T-21 écran En piste et test en piste (voir `docs/revues/J7.md`).
+T-01 écritures, renommage et attributs sous `content/tracks` (primitives d'`atomic`) · T-02 ligne sans grille (`hasGrid = 0`) acceptée · T-03 champs recalculés · T-04 effet de `HINT VALUE` · T-05 nœuds `AC_*` · T-06 bords et vibreurs · T-07 lignes blanches · T-09 panneaux · T-10/T-10b `setAISpline` et enregistreur natif · T-11 relance de session · T-13 caches · T-15 capture du clavier · T-16 `Ctrl+Alt+lettre`. · T-17 écran Importer (rendu, clics, inventaire, « Vérifier l'écriture puis importer » ; voir `docs/revues/J3.md`) · T-18 écran Diagnostic (rendu, carte, repères, filtres, voitures de référence, Ignorer, contrôles non évalués, barre du document ; voir `docs/revues/J4.md`). · T-19 éditeur et stands (voir `docs/revues/J6.md`) · T-20 écran Enregistrer (voir `docs/revues/J7.md`) · T-21 écran En piste et test en piste (voir `docs/revues/J7.md`) · T-22 Réglages (onglets, raccourcis, langues, mise à jour, auto-test ; voir `docs/revues/J8.md`).
 
 **T-01 est exécuté par l'app** (« Vérifier l'écriture puis importer », `src/core/selftest.lua`) ; son résultat est gardé dans `cfg/apps/whk_ailinestudio/selftest.json`, lié à la version de CSP.
 

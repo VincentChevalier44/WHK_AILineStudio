@@ -170,7 +170,7 @@ function M.update(dt)
     updater.step(state.updater)
   end
   -- Raccourcis globaux Ctrl+Alt (en jeu seulement, actifs après T-16), même fenêtre fermée.
-  if state.sim and ac and ac.isKeyDown then
+  if state.sim and ac and ac.isKeyDown and not state.capturingKeys then
     for _, id in ipairs(shortcutsCore.pressed(M.shortcuts(), GLOBAL_KEYS, { global = true })) do
       if id == 'toggleApp' then
         if state.window then
@@ -425,7 +425,11 @@ local function windowKeys()
     M.go(state.previous or 'import')
     return
   end
-  -- Annuler, rétablir, enregistrer : sur tous les écrans (les raccourcis de l'éditeur sont dans editor.lua).
+  -- Annuler, rétablir, enregistrer : écrans Diagnostic et Éditeur seulement, et jamais pendant une tâche de fond
+  -- (une écriture en cours ne voit pas le document changer sous elle). Les autres raccourcis sont dans editor.lua.
+  if #state.jobs > 0 or (state.screen ~= 'diagnostic' and state.screen ~= 'editor') then
+    return
+  end
   local ws = state.ws
   local workspace = require('src/core/workspace')
   for _, id in ipairs(shortcutsCore.pressed(M.shortcuts(), M.WINDOW_KEYS, { window = true })) do
