@@ -7,6 +7,35 @@ local M = {}
 
 assert(ffi.abi('le'), 'binio : plateforme big-endian non prise en charge')
 
+-- Comparaison de zones mémoire sans la bibliothèque C : le LuaJIT de CSP ne résout pas ffi.C.memcmp (essai en jeu
+-- du 17/12/2026 : « cannot resolve symbol 'memcmp' »). Mots de 32 bits, puis octets restants.
+local u32p, u8p = ffi.typeof('const uint32_t*'), ffi.typeof('const uint8_t*')
+
+---Les deux zones (pointeurs ffi ou chaînes) de `size` octets sont-elles identiques ?
+---@param a any
+---@param b any
+---@param size integer
+---@return boolean
+function M.memeq(a, b, size)
+  if size <= 0 then
+    return true
+  end
+  local wa, wb = ffi.cast(u32p, a), ffi.cast(u32p, b)
+  local words = math.floor(size / 4)
+  for i = 0, words - 1 do
+    if wa[i] ~= wb[i] then
+      return false
+    end
+  end
+  local ba, bb = ffi.cast(u8p, a), ffi.cast(u8p, b)
+  for i = words * 4, size - 1 do
+    if ba[i] ~= bb[i] then
+      return false
+    end
+  end
+  return true
+end
+
 ---@class binio.Reader
 ---@field data string     -- données source (gardées en vie tant que le lecteur existe)
 ---@field ptr ffi.cdata*  -- const uint8_t* sur data

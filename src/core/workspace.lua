@@ -1,7 +1,7 @@
 -- Document de travail d'un tracé importé : bundle courant, origine lue à l'import, pile d'annulation,
 -- diagnostic et états « corrigé / ignoré ». Pur : rien n'est écrit sur disque avant l'enregistrement (§14).
+local binio = require('src/core/binio')
 local commands = require('src/core/commands')
-local ffi = require('ffi')
 local spline = require('src/core/spline_io')
 local diagnostics = require('src/core/diagnostics')
 local platform = require('src/core/platform')
@@ -122,10 +122,10 @@ local function sameDoc(a, b)
   if not a or not b or a.n ~= b.n then
     return false
   end
-  if ffi.C.memcmp(a.points, b.points, a.n * spline.POINT_SIZE) ~= 0 then
+  if not binio.memeq(a.points, b.points, a.n * spline.POINT_SIZE) then
     return false
   end
-  if ffi.C.memcmp(a.extra, b.extra, a.n * spline.EXTRA_SIZE) ~= 0 then
+  if not binio.memeq(a.extra, b.extra, a.n * spline.EXTRA_SIZE) then
     return false
   end
   for k, v in pairs(a) do

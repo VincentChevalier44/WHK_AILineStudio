@@ -4,6 +4,7 @@
 --   nombre de points changé : les deux documents entiers (références) ;
 --   consignes : les deux documents hints (petits).
 -- Jamais d'octets de grille : la grille n'est recalculée qu'à l'enregistrement (§14).
+local binio = require('src/core/binio')
 local ffi = require('ffi')
 local spline = require('src/core/spline_io')
 
@@ -14,7 +15,7 @@ M.BUDGET_BYTES = 256 * 1024 * 1024 -- octets gardés au plus par la pile (annule
 
 -- Première et dernière différence (octets) entre deux zones de même taille, ou nil si identiques.
 local function diffRange(a, b, size)
-  if ffi.C.memcmp(a, b, size) == 0 then
+  if binio.memeq(a, b, size) then
     return nil
   end
   local pa, pb = ffi.cast('const uint8_t*', a), ffi.cast('const uint8_t*', b)

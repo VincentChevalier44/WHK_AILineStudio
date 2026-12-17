@@ -7,7 +7,7 @@
 --
 -- Ce module porte aussi les utilitaires communs aux corrections de fast_lane (F01…F05) : vue géométrique de la
 -- ligne d'entrée, fenêtre d'indices, construction du nouveau bundle et du diff.
-local ffi = require('ffi')
+local binio = require('src/core/binio')
 local spline = require('src/core/spline_io')
 local geometry = require('src/core/geometry')
 local edit = require('src/core/edit')
@@ -95,7 +95,7 @@ end
 function M.finish(bundle, doc, sFrom, sTo)
   local src = bundle.fast
   local countChanged = doc.n ~= src.n
-  local moved = countChanged or ffi.C.memcmp(doc.points, src.points, src.n * spline.POINT_SIZE) ~= 0
+  local moved = countChanged or not binio.memeq(doc.points, src.points, src.n * spline.POINT_SIZE)
   if moved then
     doc.gridRaw = nil
   end

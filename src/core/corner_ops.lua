@@ -1,6 +1,7 @@
 -- Opérations par virage de l'éditeur (PDR §10.3) et profils du tour (§10.4). Pur : chaque fonction qui modifie
 -- travaille sur un document déjà copié par l'appelant (spline.clone) et ne touche que la fenêtre du virage.
 -- Champs utilisés (V-03 confirmés) : speed (m/s), gas et brake (0–1), positions ; les autres sont gardés.
+local binio = require('src/core/binio')
 local edit = require('src/core/edit')
 local ffi = require('ffi')
 local spline = require('src/core/spline_io')
@@ -225,10 +226,10 @@ function M.modified(doc, origin, line, turn)
   end
   local idx = edit.window(line, turn.sStart, turn.sEnd, M.SMOOTH_MARGIN_M)
   for _, i in ipairs(idx) do
-    if ffi.C.memcmp(doc.points + i, origin.points + i, 12) ~= 0 then
+    if not binio.memeq(doc.points + i, origin.points + i, 12) then
       return true
     end
-    if ffi.C.memcmp(doc.extra + i, origin.extra + i, spline.EXTRA_SIZE) ~= 0 then
+    if not binio.memeq(doc.extra + i, origin.extra + i, spline.EXTRA_SIZE) then
       return true
     end
   end

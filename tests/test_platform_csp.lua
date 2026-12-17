@@ -95,4 +95,36 @@ return function(test)
       error(err, 0)
     end
   end)
+
+  test('aucun appel à la bibliothèque C (ffi.C) : le LuaJIT de CSP ne résout pas memcmp (essai en jeu)', function()
+    local realfs = require('tests/realfs')
+    local h = assert(io.popen('dir /s /b "' .. realfs.cwd() .. '\\src\\*.lua"'))
+    local found = {}
+    for path in h:lines() do
+      local f = assert(io.open(path, 'rb'))
+      local n = 0
+      for line in f:lines() do
+        n = n + 1
+        local code = line:gsub('%-%-.*$', '')
+        if code:find('ffi%.C[%.%[]') then
+          found[#found + 1] = path .. ':' .. n
+        end
+      end
+      f:close()
+    end
+    h:close()
+    t.eq(#found, 0, table.concat(found, ', '))
+  end)
+
+  test('binio.memeq : zones égales, différence au début, au milieu, dans les octets de fin', function()
+    local binio = require('src/core/binio')
+    local a = ('abcdefghij'):rep(7) -- 70 octets : 17 mots + 2 octets
+    t.ok(binio.memeq(a, a, #a))
+    for _, pos in ipairs({ 1, 35, 69, 70 }) do
+      local b = a:sub(1, pos - 1) .. 'Z' .. a:sub(pos + 1)
+      t.eq(binio.memeq(a, b, #a), false, 'différence à ' .. pos)
+      t.ok(binio.memeq(a, b, pos - 1), 'égal avant ' .. pos)
+    end
+    t.ok(binio.memeq(a, 'x', 0))
+  end)
 end

@@ -21,7 +21,6 @@ M.EXTRA_SIZE = 72 -- octets (18 float32)
 M.HEADER_SIZE = 16 -- octets
 M.MAX_COORD = 1e6 -- m : aucun circuit ne s'étend à 1000 km de l'origine ; au-delà, fichier abîmé (E_RANGE)
 
-pcall(ffi.cdef, 'int memcmp(const void *a, const void *b, size_t n);')
 if not pcall(ffi.typeof, 'whk_ai_point') then
   ffi.cdef([[
     typedef struct { float x, y, z, length; int32_t id; } whk_ai_point;
@@ -276,7 +275,7 @@ function M.write(doc)
   if doc.hasGrid == 1 and doc.gridRaw then
     -- Une grille recalculée ne vaut que pour les points sur lesquels elle a été calculée (M.setGrid).
     local snap = doc.gridRawPoints
-    if type(snap) ~= 'string' or #snap ~= n * M.POINT_SIZE or ffi.C.memcmp(snap, doc.points, #snap) ~= 0 then
+    if type(snap) ~= 'string' or #snap ~= n * M.POINT_SIZE or not binio.memeq(snap, doc.points, #snap) then
       return err('E_GRID_STALE', 'grille recalculée périmée : les points ont changé depuis son calcul')
     end
   end
@@ -308,7 +307,7 @@ function M.gridStillValid(doc)
     return false
   end
   local src = ffi.cast('const uint8_t*', doc.gridSrc) + M.HEADER_SIZE
-  return ffi.C.memcmp(src, doc.points, n * M.POINT_SIZE) == 0
+  return binio.memeq(src, doc.points, n * M.POINT_SIZE)
 end
 
 ---Octets de la grille (après hasGrid) : la grille recalculée si elle existe, sinon celle du fichier source.
