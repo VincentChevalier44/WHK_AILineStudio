@@ -13,6 +13,7 @@ local trackPrefs = require('src/core/track_prefs')
 local view2d = require('src/core/view2d')
 local widgets = require('src/ui/widgets')
 local workspace = require('src/core/workspace')
+local upper = require('src/i18n/init').upper
 
 local M = {}
 local c = theme.c
@@ -381,7 +382,7 @@ local function left(app, ws, list, x, y, w, h)
   local col = score >= 90 and c.ok or (score >= 70 and c.warn or c.error)
   scoreRing(px0, cy, 58, r and score or 0, r and col or c.line2)
   local tx = px0 + 74
-  draw.textBox(t('diag.ui.quality'):upper(), 'label', 10, tx, cy + 2, cw - 74, 14, 'start', 'center', false, c.text3)
+  draw.textBox(upper(t('diag.ui.quality')), 'label', 10, tx, cy + 2, cw - 74, 14, 'start', 'center', false, c.text3)
   local title, hint
   if not r then
     title, hint = t('diag.ui.analysing'), t('diag.ui.analysingHint')
@@ -391,7 +392,7 @@ local function left(app, ws, list, x, y, w, h)
     title = open == 1 and t('diag.ui.problems1') or t('diag.ui.problems', { n = open })
     hint = t('diag.ui.problemsHint')
   end
-  draw.textBox(title:upper(), 'cond', 16, tx, cy + 18, cw - 74, 18, 'start', 'center', false, r and col or c.text2)
+  draw.textBox(upper(title), 'cond', 16, tx, cy + 18, cw - 74, 18, 'start', 'center', false, r and col or c.text2)
   draw.textBox(hint, 'body', 12, tx, cy + 38, cw - 74, 18, 'start', 'center', false, c.text2)
   cy = cy + 78
   -- Voitures de référence.
@@ -405,7 +406,7 @@ local function left(app, ws, list, x, y, w, h)
     draw.rect(bx, cy, bw, 30, on and c.bgSelected or (hovered and c.bgHover or c.bgWindow))
     draw.frame(bx, cy, bw, 30, on and c.accent or c.line2)
     draw.textBox(
-      t('diag.cat.' .. cat):upper(),
+      upper(t('diag.cat.' .. cat)),
       'cond',
       11.5,
       bx,
@@ -434,7 +435,7 @@ local function left(app, ws, list, x, y, w, h)
       draw.rect(bx, cy, fw, 28, hovered and c.line2 or c.bgButton)
     end
     draw.textBox(
-      t('diag.ui.filter.' .. f):upper(),
+      upper(t('diag.ui.filter.' .. f)),
       'cond',
       11,
       bx,
@@ -501,7 +502,7 @@ local function left(app, ws, list, x, y, w, h)
     else
       stText, stCol = t('diag.ui.st.validate'), c.warnText
     end
-    draw.textBox(stText:upper(), 'label', 10, px0 + cw - 84, ry, 74, M.ROW_H, 'end', 'center', false, stCol)
+    draw.textBox(upper(stText), 'label', 10, px0 + cw - 84, ry, 74, M.ROW_H, 'end', 'center', false, stCol)
   end
   draw.unclip()
   -- Contrôles non évalués (donnée manquante, contrôle en erreur) : jamais passés sous silence.
@@ -545,7 +546,7 @@ local function left(app, ws, list, x, y, w, h)
   if
     widgets.button(
       '##safe',
-      label:upper(),
+      upper(label),
       px0,
       by,
       cw,
@@ -595,7 +596,7 @@ local function beforeAfter(app, ws, e, pv, x, y, w, h)
   draw.rect(x, y, w, h, c.bgPanel)
   draw.rect(x, y, w, 1, c.line)
   local px0 = x + 16
-  draw.textBox(t('diag.ui.beforeAfter'):upper(), 'label', 11, px0, y + 10, w / 2, 18, 'start', 'center', false, c.text)
+  draw.textBox(upper(t('diag.ui.beforeAfter')), 'label', 11, px0, y + 10, w / 2, 18, 'start', 'center', false, c.text)
   if not e then
     return
   end
@@ -646,7 +647,7 @@ local function beforeAfter(app, ws, e, pv, x, y, w, h)
     end
     local cap = side == 1 and t('diag.ui.before') or t('diag.ui.after')
     draw.textBox(
-      cap:upper(),
+      upper(cap),
       'label',
       10.5,
       vx,
@@ -708,7 +709,7 @@ local function right(app, ws, e, pv, x, y, w, h)
       c.bgWindow
     )
     draw.textBox(
-      t('diag.sev.' .. p.severity):upper(),
+      upper(t('diag.sev.' .. p.severity)),
       'label',
       11,
       px0 + 40,
@@ -722,7 +723,7 @@ local function right(app, ws, e, pv, x, y, w, h)
     )
     draw.textBox(whereText(p), 'label', 10.5, px0 + cw / 2, cy, cw / 2, 30, 'end', 'center', false, c.text3)
     cy = cy + 42
-    draw.textBox(textOf(p.title):upper(), 'title', 21, px0, cy, cw, 46, 'start', 'start', true, c.text)
+    draw.textBox(upper(textOf(p.title)), 'title', 21, px0, cy, cw, 46, 'start', 'start', true, c.text)
     cy = cy + 52
     widgets.caption(t('diag.ui.what'), px0, cy, c.text3, 10)
     cy = cy + 16
@@ -745,7 +746,7 @@ local function right(app, ws, e, pv, x, y, w, h)
     local rows = metricRows(p, pv.bundle and pv.after or nil)
     if #rows > 0 then
       draw.textBox(
-        t('diag.ui.value'):upper(),
+        upper(t('diag.ui.value')),
         'label',
         9.5,
         px0 + 10,
@@ -758,7 +759,7 @@ local function right(app, ws, e, pv, x, y, w, h)
         c.text3
       )
       draw.textBox(
-        t('diag.ui.before'):upper(),
+        upper(t('diag.ui.before')),
         'label',
         9.5,
         px0 + cw - 160,
@@ -771,7 +772,7 @@ local function right(app, ws, e, pv, x, y, w, h)
         c.text3
       )
       draw.textBox(
-        t('diag.ui.after'):upper(),
+        upper(t('diag.ui.after')),
         'label',
         9.5,
         px0 + cw - 82,
@@ -805,19 +806,19 @@ local function right(app, ws, e, pv, x, y, w, h)
     local ay = by + 22
     local canApply = e.status == 'open' and pv.bundle ~= nil and not ws.readOnly
     local label = e.status == 'fixed' and t('diag.ui.st.fixed') or t('diag.ui.apply')
-    if widgets.button('##apply', label:upper(), px0, ay, cw, 42, 'green', not canApply, 14) then
+    if widgets.button('##apply', upper(label), px0, ay, cw, 42, 'green', not canApply, 14) then
       M.applyFix(app, ws, p, pv)
     end
     local hw = (cw - 6) / 2
     local ry = ay + 42 + 8
     local hasEditor = app.state().screens.editor ~= nil
-    if widgets.button('##hand', t('diag.ui.byHand'):upper(), px0, ry, hw, 34, 'dark', not hasEditor, 12) then
+    if widgets.button('##hand', upper(t('diag.ui.byHand')), px0, ry, hw, 34, 'dark', not hasEditor, 12) then
       app.state().ui.editorFocus = { line = p.where.line, s = p.where.sFrom }
       app.go('editor')
     end
     local ign = e.status == 'ignored'
     local ilabel = ign and t('diag.ui.unignore') or t('diag.ui.ignore')
-    if widgets.button('##ign', ilabel:upper(), px0 + hw + 6, ry, hw, 34, 'amber', e.status == 'fixed', 12) then
+    if widgets.button('##ign', upper(ilabel), px0 + hw + 6, ry, hw, 34, 'amber', e.status == 'fixed', 12) then
       workspace.ignore(ws, p.uid, not ign)
       M.savePrefs(app, ws)
       u.sel = p.uid
@@ -825,7 +826,7 @@ local function right(app, ws, e, pv, x, y, w, h)
   end
   local gy = y + h - 18 - 38
   local hasEditor = app.state().screens.editor ~= nil
-  if widgets.button('##edit', t('diag.ui.goEdit'):upper(), px0, gy, cw, 38, 'gold', not hasEditor, 13) then
+  if widgets.button('##edit', upper(t('diag.ui.goEdit')), px0, gy, cw, 38, 'gold', not hasEditor, 13) then
     app.go('editor')
   end
 end

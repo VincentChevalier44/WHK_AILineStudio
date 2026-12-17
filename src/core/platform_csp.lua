@@ -148,16 +148,30 @@ local function scanNames(p)
   return nil, 'lecture du dossier impossible'
 end
 
+-- Existence : io.fileExists / io.dirExists, qui répondent par un booléen. Essai en jeu (17/12/2026) : les
+-- attributs d'un fichier absent ne portaient pas exists = false ; un ideal_line.ai absent passait pour présent et
+-- illisible, ce qui bloquait la sauvegarde de l'origine (R8). Les attributs ne servent plus qu'à la taille, la
+-- date et les drapeaux d'un chemin dont l'existence est établie.
+local function fileThere(p)
+  return has(io, 'fileExists') and io.fileExists(p) == true
+end
+local function dirThere(p)
+  return has(io, 'dirExists') and io.dirExists(p) == true
+end
+
 local function sizeOf(p)
+  if not fileThere(p) then
+    return nil
+  end
   local a = attrsOf(p)
-  if a and field(a, 'exists') ~= false and field(a, 'isDirectory') ~= true then
+  if a then
     local s = tonumber(field(a, 'fileSize'))
     if s and s >= 0 then
       return s
     end
   end
-  -- Repli : io.fileSize (−1 en cas d'erreur), seulement pour un fichier qui existe.
-  if has(io, 'fileExists') and io.fileExists(p) and has(io, 'fileSize') then
+  -- Repli : io.fileSize (−1 en cas d'erreur).
+  if has(io, 'fileSize') then
     local s = tonumber((call('io.fileSize', io.fileSize, p)))
     if s and s >= 0 then
       return s
@@ -183,6 +197,11 @@ function M.selfCheck(dir)
     local a = has(io, 'getAttributes') and call('io.getAttributes', io.getAttributes, dir)
     r.attrType = type(a)
     r.attrIsDir = a ~= nil and tostring(field(a, 'isDirectory')) or 'nil'
+    -- Attributs d'un chemin absent : ce que CSP renvoie (exists, taille).
+    local m = has(io, 'getAttributes') and call('io.getAttributes', io.getAttributes, dir .. '\\whk-absent.none')
+    r.missingType = type(m)
+    r.missingExists = m ~= nil and tostring(field(m, 'exists')) or 'nil'
+    r.missingSize = m ~= nil and tostring(field(m, 'fileSize')) or 'nil'
   end
   return r
 end
@@ -267,25 +286,29 @@ function M.impl()
       end
       return names
     end,
-    -- io.getAttributes renvoie une table avec `exists` : un fichier absent n'a pas d'attributs (revue J3).
+    -- Chemin absent : nil (existence par io.fileExists / io.dirExists, voir fileThere).
     attributes = function(p)
-      local a = attrsOf(p)
-      if not a or field(a, 'exists') == false then
+      local isDir = dirThere(p)
+      if not isDir and not fileThere(p) then
         return nil
       end
+      local a = attrsOf(p)
       return {
-        size = tonumber(field(a, 'fileSize')) or 0,
-        mtime = tonumber(field(a, 'lastWriteTime')) or 0,
-        isDirectory = field(a, 'isDirectory') == true,
-        isLink = field(a, 'isReparsePoint') == true,
-        readOnly = field(a, 'isReadOnly') == true,
+        size = isDir and 0 or (sizeOf(p) or 0),
+        mtime = a and tonumber(field(a, 'lastWriteTime')) or 0,
+        isDirectory = isDir,
+        isLink = a ~= nil and field(a, 'isReparsePoint') == true,
+        readOnly = a ~= nil and field(a, 'isReadOnly') == true,
       }
     end,
     -- Point d'analyse : lien symbolique ou jonction. Les fichiers OneDrive « à la demande » portent aussi cet
     -- attribut : la garde ne l'applique qu'aux dossiers des tracés (paths.checkInside), pas aux réglages.
     isLink = function(p)
+      if not dirThere(p) and not fileThere(p) then
+        return false
+      end
       local a = attrsOf(p)
-      return a ~= nil and field(a, 'exists') ~= false and field(a, 'isReparsePoint') == true
+      return a ~= nil and field(a, 'isReparsePoint') == true
     end,
     fileSize = sizeOf,
     now = function()

@@ -27,6 +27,8 @@ return function(test)
     for _, d in ipairs({ 'ai', 'data', 'ui' }) do
       sh('xcopy /e /i /q /y ' .. q(src .. '\\' .. d) .. ' ' .. q(L .. '\\' .. d))
     end
+    -- Tracé sans ligne idéale (comme fn_snetterton/200) : un fichier absent doit être vu absent (essai en jeu).
+    os.remove(L .. '\\data\\ideal_line.ai')
     local realIo = io
     rawset(_G, 'io', csp_io.io)
     local hadAc = rawget(_G, 'ac')
@@ -60,8 +62,10 @@ return function(test)
       t.ok(passed, 'T-01 : ' .. table.concat(failed, ', '))
       t.ok(not csp_io.isDir(L .. '\\ai\\WHK_AILineStudio\\selftest'), 'T-01 nettoyé')
 
+      t.eq(ls[1].files.ideal_line.exists, false, 'ligne idéale absente vue absente')
       local st, e = backup.open(L)
       t.ok(st, 'R1 : ' .. tostring(e and e.message))
+      t.ok(backup.currentOrigin(st, 'ideal_line').absent, 'origine de la ligne idéale : absente')
       for key, s0 in pairs(before) do
         local o = backup.currentOrigin(st, key)
         t.eq(sha(read(L .. '\\ai\\WHK_AILineStudio\\' .. o.file)), s0, 'origine ' .. key .. ' identique')

@@ -12,6 +12,7 @@ local selftest = require('src/core/selftest')
 local session = require('src/core/session')
 local theme = require('src/ui/theme')
 local widgets = require('src/ui/widgets')
+local upper = require('src/i18n/init').upper
 
 local M = {}
 local c = theme.c
@@ -22,6 +23,7 @@ M.RIGHT_W = 420
 M.ROW_H = 54
 M.ROW_GAP = 3
 M.WHEEL_STEP = 57 -- px logiques par cran de molette
+M.BADGE_W = 64 -- px logiques : badge « en jeu »
 
 local FILTERS = { 'all', 'warn', 'ok', 'none' }
 
@@ -120,7 +122,7 @@ local function left(app, x, y, w, h)
   draw.text('WHK AI', 'title', 38, px0, cy, c.text)
   draw.text('LINESTUDIO', 'title', 38, px0, cy + 36, c.accentText)
   cy = cy + 80
-  draw.text(t('app.tagline'):upper(), 'label', 12, px0, cy, c.text2)
+  draw.text(upper(t('app.tagline')), 'label', 12, px0, cy, c.text2)
   cy = cy + 30
   local lw = w - 48
   local _, lh = draw.measure(t('import.lead'), 'body', 14, lw)
@@ -128,7 +130,7 @@ local function left(app, x, y, w, h)
   cy = cy + lh + 20
   for i = 1, 4 do
     widgets.plate(('%02d'):format(i), px0, cy, i == 1)
-    draw.text(t('import.s' .. i .. '.title'):upper(), 'cond', 14, px0 + 46, cy, c.text)
+    draw.text(upper(t('import.s' .. i .. '.title')), 'cond', 14, px0 + 46, cy, c.text)
     local text = t('import.s' .. i .. '.text')
     local _, th = draw.measure(text, 'body', 12.5, lw - 46)
     draw.textBox(text, 'body', 12.5, px0 + 46, cy + 18, lw - 46, th + 2, 'start', 'start', true, c.text2)
@@ -179,7 +181,7 @@ local function middle(app, x, y, w, h)
   local cy = y + 22
   widgets.caption(t('import.title'), px0, cy, c.text)
   local count = sess.library and #sess.library or 0
-  local ct = t('import.count', { n = count }):upper()
+  local ct = upper(t('import.count', { n = count }))
   local ctw = draw.measure(ct, 'label', 11)
   widgets.caption(ct, px0 + cw - ctw, cy)
   cy = cy + 26
@@ -188,13 +190,13 @@ local function middle(app, x, y, w, h)
   if text ~= u.search then
     u.search, u.scroll = text, 0
   end
-  if widgets.button('##other', t('import.otherFolder'):upper(), px0 + cw - bw, cy, bw, 36, 'dark') then
+  if widgets.button('##other', upper(t('import.otherFolder')), px0 + cw - bw, cy, bw, 36, 'dark') then
     M.pickFolder(app)
   end
   cy = cy + 36 + 14
   local fx = px0
   for _, f in ipairs(FILTERS) do
-    local clicked, fw = widgets.chip('##f' .. f, t('import.filter.' .. f):upper(), fx, cy, 28, u.filter == f)
+    local clicked, fw = widgets.chip('##f' .. f, upper(t('import.filter.' .. f)), fx, cy, 28, u.filter == f)
     if clicked then
       u.filter, u.scroll = f, 0
     end
@@ -210,19 +212,16 @@ local function middle(app, x, y, w, h)
     return
   end
   local items = visibleCircuits(app)
-  -- À l'ouverture, le circuit chargé dans le jeu est sélectionné et amené dans la liste.
+  -- À l'ouverture, le circuit chargé dans le jeu est sélectionné, sur son tracé (essai en jeu : Snetterton 300
+  -- lancé, 200 présélectionné), et amené dans la liste.
   if not u.autoSelected and sess.inGameLayout then
     u.autoSelected = true
-    if not u.circuit then
+    if not u.circuit or u.circuit == sess.inGameLayout.circuit then
       local l = sess.inGameLayout
       u.circuit = l.circuit
       for _, g in ipairs(sess.library) do
         if g.circuit == l.circuit then
-          for i, gl in ipairs(g.layouts) do
-            if gl == l then
-              u.layoutIndex = i
-            end
-          end
+          u.layoutIndex = M.inGameIndex(sess, g) or u.layoutIndex
         end
       end
       for i, it in ipairs(items) do
@@ -256,26 +255,24 @@ local function middle(app, x, y, w, h)
       cw,
       math.max(1, math.min(ry + M.ROW_H, cy + listH) - math.max(cy, ry))
     )
-    if clicked then
-      u.circuit, u.layoutIndex = g.circuit, 1
+    if clicked and u.circuit ~= g.circuit then
+      u.circuit, u.layoutIndex = g.circuit, M.inGameIndex(sess, g) or 1
     end
     draw.rect(px0, ry, cw, M.ROW_H, sel and c.bgSelected or (hovered and c.bgHover or c.bgPanel))
     if sel then
       draw.rect(px0, ry, 3, M.ROW_H, c.accent)
     end
     local nameW = cw - 14 - 84 - 150 - 24
-    draw.textBox(g.name:upper(), 'cond', 16, px0 + 14, ry + 10, nameW, 18, 'start', 'center', false, c.text)
-    local inGame = false
-    for _, l in ipairs(g.layouts) do
-      inGame = inGame or session.isInGame(sess, l)
-    end
+    local inGame = M.inGameIndex(sess, g) ~= nil
+    -- Badge « en jeu » à une place fixe, avant la longueur : jamais par-dessus le nom (essai en jeu).
+    local badgeW = M.BADGE_W
     if inGame then
-      local nw = math.min(nameW, draw.measure(g.name:upper(), 'cond', 16))
-      local badge = t('import.inGame'):upper()
-      local bw2 = draw.measure(badge, 'label', 9.5) + 12
-      draw.rect(px0 + 14 + nw + 8, ry + 10, bw2, 17, rgbm(c.ok.r, c.ok.g, c.ok.b, 0.12))
-      draw.textBox(badge, 'label', 9.5, px0 + 14 + nw + 8, ry + 10, bw2, 17, 'center', 'center', false, c.ok)
+      nameW = nameW - badgeW - 8
+      local bx = px0 + 14 + nameW + 8
+      draw.rect(bx, ry + 10, badgeW, 17, rgbm(c.ok.r, c.ok.g, c.ok.b, 0.12))
+      draw.textBox(upper(t('import.inGame')), 'label', 9.5, bx, ry + 10, badgeW, 17, 'center', 'center', false, c.ok)
     end
+    draw.textBox(upper(g.name), 'cond', 16, px0 + 14, ry + 10, nameW, 18, 'start', 'center', false, c.text)
     local n = #g.layouts
     local meta = g.circuit .. ' · ' .. (n == 1 and t('import.layouts1') or t('import.layouts', { n = n }))
     draw.textBox(meta, 'mono', 10.5, px0 + 14, ry + 32, nameW, 14, 'start', 'center', false, c.text2b)
@@ -295,6 +292,17 @@ local function middle(app, x, y, w, h)
     widgets.status(px0 + cw - 150 - 14, ry, 150, M.ROW_H, STATUS_COLOR[it.status.kind], statusText(it.status))
   end
   draw.unclip()
+end
+
+---Rang, dans le circuit g, du tracé chargé dans le jeu (nil : aucun).
+---@return integer?
+function M.inGameIndex(sess, g)
+  for i, l in ipairs(g.layouts) do
+    if session.isInGame(sess, l) then
+      return i
+    end
+  end
+  return nil
 end
 
 local function currentCircuit(app)
@@ -380,20 +388,24 @@ local function right(app, x, y, w, h)
   local cy = y + 22
   u.layoutIndex = math.max(1, math.min(#g.layouts, u.layoutIndex or 1))
   local layout = g.layouts[u.layoutIndex]
-  draw.textBox(g.name:upper(), 'title', 24, px0, cy, cw, 26, 'start', 'center', false, c.text)
+  draw.textBox(upper(g.name), 'title', 24, px0, cy, cw, 26, 'start', 'center', false, c.text)
   local folder = 'content/tracks/' .. layout.circuit .. '/' .. (layout.layout ~= '' and (layout.layout .. '/') or '')
   draw.textBox(folder, 'mono', 11, px0, cy + 32, cw, 14, 'start', 'center', false, c.text2b)
   cy = cy + 58
   widgets.caption(t('import.layout'), px0, cy + 7)
-  local lx = px0 + draw.measure(t('import.layout'):upper(), 'label', 11) + 10
+  local lx = px0 + draw.measure(upper(t('import.layout')), 'label', 11) + 10
   for i, l in ipairs(g.layouts) do
-    local label = session.layoutLabel(l):upper()
+    local label = upper(session.layoutLabel(l))
     local lw = widgets.buttonWidth(label, 11.5, 24)
     if lx + lw > px0 + cw then
       lx = px0
       cy = cy + 30
     end
     local clicked = widgets.chip('##l' .. i, label, lx, cy, 26, i == u.layoutIndex)
+    if session.isInGame(sess, l) then
+      -- Tracé chargé dans le jeu : repère vert sur sa puce.
+      draw.rect(lx + lw - 9, cy + 4, 5, 5, c.ok)
+    end
     if clicked then
       u.layoutIndex = i
     end
@@ -470,7 +482,7 @@ local function right(app, x, y, w, h)
   elseif layout.hasLine then
     local needTest = not sess.online and not sess.canWrite()
     local label = needTest and t('import.goSelftest') or t('import.go')
-    if widgets.button('##go', label:upper(), px0, goY, cw, 44, 'gold', false, 14) then
+    if widgets.button('##go', upper(label), px0, goY, cw, 44, 'gold', false, 14) then
       if needTest then
         M.startSelftest(app, layout)
       else
@@ -480,7 +492,7 @@ local function right(app, x, y, w, h)
   else
     -- Création en roulant : écran En piste (J7) ; désactivé tant qu'il n'existe pas.
     local can = st.screens.ontrack ~= nil
-    if widgets.button('##create', t('import.goCreate'):upper(), px0, goY, cw, 44, 'gold', not can, 14) then
+    if widgets.button('##create', upper(t('import.goCreate')), px0, goY, cw, 44, 'gold', not can, 14) then
       app.go('ontrack')
     end
   end

@@ -6,6 +6,7 @@ local draw = require('src/ui/draw')
 local i18n = require('src/i18n/init')
 local theme = require('src/ui/theme')
 local widgets = require('src/ui/widgets')
+local upper = require('src/i18n/init').upper
 
 local M = {}
 local c = theme.c
@@ -58,7 +59,7 @@ function M.draw(app, x, y, w, h)
   draw.rect(x, y, M.RAIL_W, h, c.bgPanel)
   draw.rect(x + M.RAIL_W - 1, y, 1, h, c.line)
   draw.textBox(
-    t('settings.title'):upper(),
+    upper(t('settings.title')),
     'title',
     20,
     x + 22,

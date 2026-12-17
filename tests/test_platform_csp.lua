@@ -47,6 +47,10 @@ local function fakeIo(opts)
       if FILES[p] then
         return { exists = true, fileSize = FILES[p], isDirectory = false, lastWriteTime = 5 }
       end
+      if opts.ambiguous then
+        -- Comme CSP 0.3.2 en jeu : chemin absent sans exists = false, taille 0.
+        return { fileSize = 0, isDirectory = DIRS[p] ~= nil }
+      end
       return { exists = DIRS[p] ~= nil, isDirectory = DIRS[p] ~= nil }
     end
   end
@@ -67,6 +71,7 @@ return function(test)
         { list = true, attrs = true },
         { callback = true, fileSize = true },
         { list = true, fileSize = true },
+        { callback = true, attrs = true, ambiguous = true },
       }) do
         rawset(_G, 'io', fakeIo(opts))
         local impl = csp.impl()
@@ -76,6 +81,11 @@ return function(test)
         t.eq(impl.fileSize('D:\\T\\a\\x.ai'), 7)
         t.eq(impl.fileSize('D:\\T\\a\\absent.ai'), nil)
         t.eq(impl.fileSize('D:\\T\\a'), nil, 'dossier : pas une taille')
+        t.eq(impl.attributes('D:\\T\\a\\absent.ai'), nil, "absent : pas d'attributs")
+        t.eq(impl.isLink('D:\\T\\a\\absent.ai'), false)
+        local at = impl.attributes('D:\\T\\a\\x.ai')
+        t.eq(at and at.size, 7)
+        t.eq(impl.attributes('D:\\T\\a').isDirectory, true)
         local r = csp.selfCheck('D:\\T')
         t.eq(r.entries, 2)
       end

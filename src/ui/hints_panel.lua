@@ -9,6 +9,7 @@ local settings = require('src/core/settings')
 local speedHints = require('src/core/speed_hints')
 local theme = require('src/ui/theme')
 local widgets = require('src/ui/widgets')
+local upper = require('src/i18n/init').upper
 
 local M = {}
 local c = theme.c
@@ -103,7 +104,7 @@ function M.draw(app, ws, d, x, y, w, h, commit)
   -- Ajouter une zone : sur le virage sélectionné dans l'inspecteur (freinage → corde), sinon au départ.
   local turns = d.turns or {}
   local tr = turns[(st.ui.editor or {}).sel or 1]
-  local addL = t('hints.add'):upper()
+  local addL = upper(t('hints.add'))
   if widgets.button('##hzAdd', addL, px0, cy, cw, 30, 'gold', ro, 12) then
     local a, b
     if tr then
@@ -124,7 +125,7 @@ function M.draw(app, ws, d, x, y, w, h, commit)
   local hx = px0
   for k, key in ipairs(heads) do
     draw.textBox(
-      t('hints.col.' .. key):upper(),
+      upper(t('hints.col.' .. key)),
       'label',
       9.5,
       hx,
@@ -229,7 +230,7 @@ function M.draw(app, ws, d, x, y, w, h, commit)
     end
   end
   cy = cy + 38
-  if widgets.button('##hzDel', t('hints.delete'):upper(), px0, cy, cw, 30, 'red', ro, 11.5) then
+  if widgets.button('##hzDel', upper(t('hints.delete')), px0, cy, cw, 30, 'red', ro, 11.5) then
     commit('hints.cmd.delete', apply(hd, line, z.sFrom, z.sTo, nil), { n = u.sel })
     u.sel, u.drag = nil, nil
   end

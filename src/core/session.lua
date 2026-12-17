@@ -262,6 +262,7 @@ function M.import(s, layout, game)
       r.events = st and st.events or {}
       if not st then
         r.readOnly, r.readOnlyReason = true, 'blocked'
+        require('src/core/log').warn('backup', { code = e and e.code, message = e and e.message })
       end
     end
     job:report(0.5, 'import.step.load')

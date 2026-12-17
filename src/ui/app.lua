@@ -15,6 +15,7 @@ local updater = require('src/core/updater')
 local shortcutsCore = require('src/core/shortcuts')
 local theme = require('src/ui/theme')
 local widgets = require('src/ui/widgets')
+local upper = require('src/i18n/init').upper
 
 local M = {}
 local c = theme.c
@@ -47,7 +48,12 @@ function M.init(opts)
   if opts.settingsDir then
     log.open(opts.settingsDir)
   end
-  log.info('start', { version = require('src/core/app_info').VERSION, env = opts.env, inGame = opts.inGame })
+  local g = opts.inGame
+  log.info('start', {
+    version = require('src/core/app_info').VERSION,
+    env = opts.env,
+    inGame = g and (tostring(g.circuit) .. '/' .. tostring(g.layout)) or 'non',
+  })
   local store = settings.load(opts.settingsDir)
   -- Packs de langue installés chargés avant d'appliquer la langue réglée (sinon retour silencieux à l'anglais).
   local packs = langpacks.new(opts.settingsDir)
@@ -480,7 +486,7 @@ function M.docBar(x0, x1, h)
   end
   local workspace = require('src/core/workspace')
   -- Enregistrer (étape 04) : actif quand l'écran existe et que le document a changé.
-  local saveLabel = t('header.save'):upper()
+  local saveLabel = upper(t('header.save'))
   local sw = widgets.buttonWidth(saveLabel, 13, 36)
   local bx = x1 - 12 - sw
   local canSave = state.screens.verify ~= nil and workspace.dirty(ws) and not ws.readOnly
@@ -544,7 +550,7 @@ local function dialogLayer(w, h)
     local b = d.buttons[i]
     local bw = widgets.buttonWidth(b.label, 12.5, 40)
     bx = bx - bw
-    if widgets.button('##dlg' .. i, b.label:upper(), bx, y + dh - 58, bw, 36, b.style or 'dark', false, 12.5) then
+    if widgets.button('##dlg' .. i, upper(b.label), bx, y + dh - 58, bw, 36, b.style or 'dark', false, 12.5) then
       state.dialog = nil
       if b.action then
         b.action()

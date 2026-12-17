@@ -305,6 +305,26 @@ function M.format(v, fmt)
   return tostring(v)
 end
 
+-- Minuscules accentuées UTF-8 (U+00E0–U+00FE sauf ÷) -> majuscules (U+00C0–U+00DE) ; œ -> Œ, ÿ -> Ÿ.
+local function upperLatin(c)
+  local b = c:byte()
+  if b == 0xB7 then
+    return nil
+  end
+  return '\195' .. string.char(b - 32)
+end
+
+---Majuscules, lettres accentuées comprises (string.upper ne traite que l'ASCII : « DéTECTé », essai en jeu).
+---@param s any
+---@return string
+function M.upper(s)
+  local r = tostring(s):upper()
+  r = r:gsub('\195([\160-\190])', upperLatin)
+  r = r:gsub('\197\147', '\197\146')
+  r = r:gsub('\195\191', '\197\184')
+  return r
+end
+
 ---Texte traduit. params : { nom = valeur } remplace {nom}.
 ---@param key string
 ---@param params table?

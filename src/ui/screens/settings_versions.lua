@@ -9,6 +9,7 @@ local jobs = require('src/core/jobs')
 local theme = require('src/ui/theme')
 local versions = require('src/core/versions')
 local widgets = require('src/ui/widgets')
+local upper = require('src/i18n/init').upper
 
 local M = {}
 local c = theme.c
@@ -157,7 +158,7 @@ local function detail(app, st, row, x, y, w, h, u, canWrite)
   )
   ty = ty + 34
   -- Actions.
-  local rl = t('versions.restore'):upper()
+  local rl = upper(t('versions.restore'))
   if widgets.button('##vrestore', rl, cx, ty, cw, 36, 'amber', same or not canWrite or u.busy, 12.5) then
     restore(app, st, row, u)
   end
@@ -173,13 +174,13 @@ local function detail(app, st, row, x, y, w, h, u, canWrite)
     u.rename = { id = e.id, text = e.name }
   end
   u.rename.text = widgets.input('##vname', u.rename.text, t('versions.namePlaceholder'), cx, ty, cw - 130, 30)
-  if widgets.button('##vrename', t('versions.rename'):upper(), cx + cw - 120, ty, 120, 30, 'dark', u.busy, 11.5) then
+  if widgets.button('##vrename', upper(t('versions.rename')), cx + cw - 120, ty, 120, 30, 'dark', u.busy, 11.5) then
     local ok, err = versions.rename(st, e.id, u.rename.text)
     u.msg = ok and { key = 'versions.renamed', color = c.ok }
       or { key = 'versions.error', params = { message = tostring(err) }, color = c.errorText }
   end
   ty = ty + 40
-  local pl = t(e.pinned and 'versions.unpin' or 'versions.pin'):upper()
+  local pl = upper(t(e.pinned and 'versions.unpin' or 'versions.pin'))
   local half = (cw - 8) / 2
   if widgets.button('##vpin', pl, cx, ty, half, 30, 'dark', u.busy, 11.5) then
     local ok, err = versions.setPinned(st, e.id, not e.pinned)
@@ -187,7 +188,7 @@ local function detail(app, st, row, x, y, w, h, u, canWrite)
       u.msg = { key = 'versions.error', params = { message = tostring(err) }, color = c.errorText }
     end
   end
-  if widgets.button('##vdel', t('versions.delete'):upper(), cx + half + 8, ty, half, 30, 'red', u.busy, 11.5) then
+  if widgets.button('##vdel', upper(t('versions.delete')), cx + half + 8, ty, half, 30, 'red', u.busy, 11.5) then
     app.dialog({
       title = t('versions.delete'),
       body = t('versions.deleteBody', { name = e.name }),
@@ -215,7 +216,7 @@ function M.draw(app, x, y, w, h)
   local u = st.ui.versions
   local x0, cw = x + M.PAD, w - 2 * M.PAD
   local cur = st.session.current
-  draw.textBox(t('versions.title'):upper(), 'title', 18, x0, y + 18, cw, 26, 'start', 'center', false, c.text)
+  draw.textBox(upper(t('versions.title')), 'title', 18, x0, y + 18, cw, 26, 'start', 'center', false, c.text)
   local bst = cur and cur.backup
   if not bst then
     local why = cur and cur.backupError and t('versions.noBackup') or t('versions.noTrack')
@@ -255,7 +256,7 @@ function M.draw(app, x, y, w, h)
     draw.textBox(row.name, 'bodySemi', 13, x0 + 34, ly + 4, lw - 200, 20, 'start', 'center', false, c.text)
     draw.textBox(fmtDate(row.date), 'mono', 10.5, x0 + 34, ly + 24, lw - 200, 16, 'start', 'center', false, c.text3)
     local tag = row.kind == 'origin' and t('versions.tag.origin') or t('versions.tag.' .. (row.entry.kind or 'save'))
-    draw.textBox(tag:upper(), 'cond', 10.5, x0 + lw - 160, ly, 150, M.ROW_H - 4, 'end', 'center', false, c.text3)
+    draw.textBox(upper(tag), 'cond', 10.5, x0 + lw - 160, ly, 150, M.ROW_H - 4, 'end', 'center', false, c.text3)
     if clicked then
       u.sel = i
     end

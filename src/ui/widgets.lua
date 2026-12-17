@@ -3,6 +3,7 @@
 local draw = require('src/ui/draw')
 local scale = require('src/ui/scale')
 local theme = require('src/ui/theme')
+local upper = require('src/i18n/init').upper
 
 local M = {}
 local c = theme.c
@@ -63,7 +64,7 @@ end
 
 ---Petit libellé en capitales (classe .k de la maquette).
 function M.caption(text, x, y, color, size)
-  draw.text(text:upper(), 'label', size or 11, x, y, color or c.text3)
+  draw.text(upper(text), 'label', size or 11, x, y, color or c.text3)
 end
 
 ---Champ de texte (recherche). Renvoie le texte et un booléen « modifié ».
@@ -90,7 +91,7 @@ end
 function M.steps(steps, current, x, y, h)
   local clicked
   for i, st in ipairs(steps) do
-    local label = st.label:upper()
+    local label = upper(st.label)
     local tw = draw.measure(label, 'title', 12)
     local w = tw + 22 + 8 + 32
     local on = i == current

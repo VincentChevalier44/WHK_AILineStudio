@@ -20,6 +20,7 @@ local theme = require('src/ui/theme')
 local view2d = require('src/core/view2d')
 local widgets = require('src/ui/widgets')
 local workspace = require('src/core/workspace')
+local upper = require('src/i18n/init').upper
 
 local M = {}
 local c = theme.c
@@ -154,7 +155,7 @@ function M.modeSwitch(app, x, y, w)
       draw.rect(bx, y, hw, 28, c.bgButton)
     end
     draw.textBox(
-      t('editor.mode.' .. mode):upper(),
+      upper(t('editor.mode.' .. mode)),
       'cond',
       12,
       bx,
@@ -191,7 +192,7 @@ local function leftRail(app, x, y, w, h)
     end
     local label = t('editor.tool.' .. tool.id)
     draw.textBox(
-      label:upper(),
+      upper(label),
       'cond',
       14,
       px0 + 6,
@@ -292,7 +293,7 @@ local function leftRail(app, x, y, w, h)
     draw.rect(px0, by, cw, 86, c.bgWindow)
     draw.frame(px0, by, cw, 86, c.line2)
     draw.textBox(
-      t('editor.ontrack'):upper(),
+      upper(t('editor.ontrack')),
       'cond',
       13,
       px0 + 10,
@@ -307,7 +308,7 @@ local function leftRail(app, x, y, w, h)
     draw.textBox(t('editor.ontrackHint'), 'body', 11, px0 + 10, by + 24, cw - 20, 28, 'start', 'start', true, c.text2)
     local can = st.screens.ontrack ~= nil
     if
-      widgets.button('##ontrack', t('editor.ontrackGo'):upper(), px0 + 10, by + 52, cw - 20, 28, 'dark', not can, 11)
+      widgets.button('##ontrack', upper(t('editor.ontrackGo')), px0 + 10, by + 52, cw - 20, 28, 'dark', not can, 11)
     then
       app.go('ontrack')
     end
@@ -736,7 +737,7 @@ local function center(app, ws, d, x, y, w, h)
   -- Bandeau de l'outil et temps estimé.
   draw.rect(v.x + 10, v.y + 10, 260, 24, alpha(c.bgWindow, 0.85))
   draw.textBox(
-    t('editor.tool.' .. u.tool):upper(),
+    upper(t('editor.tool.' .. u.tool)),
     'cond',
     13,
     v.x + 18,
@@ -775,12 +776,12 @@ local function center(app, ws, d, x, y, w, h)
   local py = y + mapH
   draw.rect(x, py, w, M.PROFILE_H, c.bgPanel)
   draw.rect(x, py, w, 1, c.line)
-  draw.textBox(t('editor.profile'):upper(), 'label', 11, x + 14, py + 8, 160, 24, 'start', 'center', false, c.text)
+  draw.textBox(upper(t('editor.profile')), 'label', 11, x + 14, py + 8, 160, 24, 'start', 'center', false, c.text)
   draw.textBox(i18n.format(d.line.total, 'm'), 'mono', 11, x + 120, py + 8, 120, 24, 'start', 'center', false, c.text3)
   local cx = x + w - 14
   for k = 3, 1, -1 do
     local mode = ({ 'speed', 'pedals', 'delta' })[k]
-    local label = t('editor.chart.' .. mode):upper()
+    local label = upper(t('editor.chart.' .. mode))
     local cw2 = widgets.buttonWidth(label, 11, 28)
     cx = cx - cw2
     local on = u.chart == mode
@@ -830,7 +831,7 @@ local function inspector(app, ws, d, x, y, w, h)
     local clicked = draw.hit('##insp' .. tab, bx, cy, half, 28)
     draw.rect(bx, cy + 24, half, 2, on and c.accent or c.line)
     draw.textBox(
-      t('editor.panel.' .. tab):upper(),
+      upper(t('editor.panel.' .. tab)),
       'cond',
       12,
       bx,
@@ -870,7 +871,7 @@ local function inspector(app, ws, d, x, y, w, h)
     u.sel = u.sel % #turns + 1
   end
   draw.textBox(
-    t('editor.corner.title', { name = tr.name }):upper(),
+    upper(t('editor.corner.title', { name = tr.name })),
     'title',
     18,
     px0 + 36,
@@ -890,7 +891,7 @@ local function inspector(app, ws, d, x, y, w, h)
     local bx = px0 + (k - 1) * (bw + 4)
     draw.rect(bx, cy, bw, 50, c.bgWindow)
     draw.textBox(
-      t('editor.corner.' .. vv[1]):upper(),
+      upper(t('editor.corner.' .. vv[1])),
       'label',
       10,
       bx,
@@ -909,7 +910,7 @@ local function inspector(app, ws, d, x, y, w, h)
   -- Point de freinage.
   draw.circle(px0 + 8, cy + 9, 8, c.brake)
   draw.textBox('B', 'cond', 11, px0, cy + 1, 16, 16, 'center', 'center', false, c.bgWindow)
-  draw.textBox(t('editor.corner.brake'):upper(), 'cond', 14, px0 + 22, cy, cw / 2, 18, 'start', 'center', false, c.text)
+  draw.textBox(upper(t('editor.corner.brake')), 'cond', 14, px0 + 22, cy, cw / 2, 18, 'start', 'center', false, c.text)
   draw.textBox(t('editor.corner.beforeApex'), 'body', 10, px0 + cw / 2, cy, cw / 2, 18, 'end', 'center', false, c.text3)
   cy = cy + 24
   local step = settings.get(app.state().settings, 'brakeStep')
@@ -1013,7 +1014,7 @@ local function inspector(app, ws, d, x, y, w, h)
   draw.textBox(t('editor.corner.kerb'), 'body', 9.5, px0 + cw / 2, cy, cw / 2, 14, 'end', 'center', false, c.text3)
   cy = cy + 22
   local hw = (cw - 6) / 2
-  if widgets.button('##smoothT', t('editor.corner.smooth'):upper(), px0, cy, hw, 32, 'dark', ro, 12) then
+  if widgets.button('##smoothT', upper(t('editor.corner.smooth')), px0, cy, hw, 32, 'dark', ro, 12) then
     local doc = spline.clone(line.doc)
     corner.smoothCorner(doc, line, tr, d.ctx.edges)
     commitFast(ws, 'editor.cmd.smoothCorner', doc, { turn = tr.name })
@@ -1022,7 +1023,7 @@ local function inspector(app, ws, d, x, y, w, h)
   if
     widgets.button(
       '##revertT',
-      t('editor.corner.revert'):upper(),
+      upper(t('editor.corner.revert')),
       px0 + hw + 6,
       cy,
       hw,
@@ -1069,19 +1070,7 @@ local function inspector(app, ws, d, x, y, w, h)
   local heads = { 'editor.col.n', 'editor.col.radius', 'editor.col.entry', 'editor.col.apex', 'editor.col.brake' }
   local hx = px0
   for k, hk in ipairs(heads) do
-    draw.textBox(
-      t(hk):upper(),
-      'label',
-      9.5,
-      hx,
-      cy,
-      cols[k],
-      14,
-      k <= 2 and 'start' or 'end',
-      'center',
-      false,
-      c.text3
-    )
+    draw.textBox(upper(t(hk)), 'label', 9.5, hx, cy, cols[k], 14, k <= 2 and 'start' or 'end', 'center', false, c.text3)
     hx = hx + cols[k]
   end
   cy = cy + 16

@@ -17,6 +17,7 @@ local trackTest = require('src/core/track_test')
 local view2d = require('src/core/view2d')
 local widgets = require('src/ui/widgets')
 local workspace = require('src/core/workspace')
+local upper = require('src/i18n/init').upper
 
 local M = {}
 local c = theme.c
@@ -184,7 +185,7 @@ local function recordPanel(app, ws, u, px0, cy, cw)
   if not rec then
     draw.textBox(t('ontrack.recordHint'), 'body', 12, px0, cy, cw, 54, 'start', 'start', true, c.text2)
     cy = cy + 60
-    if widgets.button('##recStart', t('ontrack.start'):upper(), px0, cy, cw, 38, 'gold', not st.sim, 13) then
+    if widgets.button('##recStart', upper(t('ontrack.start')), px0, cy, cw, 38, 'gold', not st.sim, 13) then
       u.rec = lapRecord.new(settings.get(st.settings, 'pointStep'))
     end
     return cy + 46
@@ -204,14 +205,14 @@ local function recordPanel(app, ws, u, px0, cy, cw)
     cy = cy + 40
   end
   if rec.phase ~= 'done' then
-    if widgets.button('##recStop', t('ontrack.cancel'):upper(), px0, cy, cw, 34, 'dark', false, 12) then
+    if widgets.button('##recStop', upper(t('ontrack.cancel')), px0, cy, cw, 34, 'dark', false, 12) then
       u.rec = nil
     end
     return cy + 42
   end
   local ro = ws.readOnly
   if rec.result.valid and line then
-    if widgets.button('##recKeep', t('ontrack.keep'):upper(), px0, cy, cw, 38, 'gold', ro, 13) then
+    if widgets.button('##recKeep', upper(t('ontrack.keep')), px0, cy, cw, 38, 'gold', ro, 13) then
       M.keepLap(app)
     end
     cy = cy + 46
@@ -227,9 +228,7 @@ local function recordPanel(app, ws, u, px0, cy, cw)
           u[key] = u[key] % #turns + 1
         end
       end
-      if
-        widgets.button('##recMerge', t('ontrack.keepSpan'):upper(), px0 + 2 * (hw + 6), cy, hw, 30, 'gold', ro, 11)
-      then
+      if widgets.button('##recMerge', upper(t('ontrack.keepSpan')), px0 + 2 * (hw + 6), cy, hw, 30, 'gold', ro, 11) then
         local a, b2 = turns[u.mergeA], turns[u.mergeB]
         local lapDoc = lapRecord.toDoc(rec.result.samples, line, nil)
         local nd, why = lapRecord.mergeSpan(line, lapDoc, a.sStart, b2.sEnd, M.JOIN_M, workspace.context(ws).edges)
@@ -248,7 +247,7 @@ local function recordPanel(app, ws, u, px0, cy, cw)
       cy = cy + 38
     end
   end
-  if widgets.button('##recDrop', t('ontrack.drop'):upper(), px0, cy, cw, 34, 'dark', false, 12) then
+  if widgets.button('##recDrop', upper(t('ontrack.drop')), px0, cy, cw, 34, 'dark', false, 12) then
     u.rec = nil
   end
   cy = cy + 42
@@ -312,7 +311,7 @@ function M.testPanel(app, ws, x, y, w, h)
         c.errorText
       )
     end
-    if widgets.button('##testGo', t('ontrack.test.go'):upper(), x, y + h - 36, 200, 34, 'gold', #missing > 0, 12) then
+    if widgets.button('##testGo', upper(t('ontrack.test.go')), x, y + h - 36, 200, 34, 'gold', #missing > 0, 12) then
       local bundle = ws.bundle
       local layoutDir = cur.layout.dir
       u.testError = nil
@@ -362,7 +361,7 @@ function M.testPanel(app, ws, x, y, w, h)
     local rx = x + ((k - 1) % 3) * colW
     local ry = y + 28 + math.floor((k - 1) / 3) * 34
     draw.textBox(
-      t('ontrack.test.' .. r[1]):upper(),
+      upper(t('ontrack.test.' .. r[1])),
       'label',
       9.5,
       rx,
@@ -401,11 +400,11 @@ function M.testPanel(app, ws, x, y, w, h)
     end
   end
   if not run.done then
-    if widgets.button('##testStop', t('ontrack.test.stop'):upper(), x, y + h - 36, 200, 34, 'dark', false, 12) then
+    if widgets.button('##testStop', upper(t('ontrack.test.stop')), x, y + h - 36, 200, 34, 'dark', false, 12) then
       trackTest.stop(st.sim, run)
       run.done, run.timedOut = true, true
     end
-  elseif widgets.button('##testAgain', t('ontrack.test.again'):upper(), x, y + h - 36, 200, 34, 'dark', false, 12) then
+  elseif widgets.button('##testAgain', upper(t('ontrack.test.again')), x, y + h - 36, 200, 34, 'dark', false, 12) then
     u.run = nil
   end
 end
@@ -420,7 +419,7 @@ function M.draw(app, x, y, w, h)
   draw.rect(x + M.LEFT_W - 1, y, 1, bodyH, c.line)
   local px0, cw = x + 18, M.LEFT_W - 36
   local cy = y + 16
-  draw.textBox(t('ontrack.title'):upper(), 'title', 18, px0, cy, cw, 26, 'start', 'center', false, c.text)
+  draw.textBox(upper(t('ontrack.title')), 'title', 18, px0, cy, cw, 26, 'start', 'center', false, c.text)
   cy = cy + 36
   local hw = cw / 2
   for k, m in ipairs({ 'show', 'record' }) do
@@ -433,7 +432,7 @@ function M.draw(app, x, y, w, h)
       draw.rect(bx, cy, hw, 30, c.bgButton)
     end
     draw.textBox(
-      t('ontrack.mode.' .. m):upper(),
+      upper(t('ontrack.mode.' .. m)),
       'cond',
       12,
       bx,

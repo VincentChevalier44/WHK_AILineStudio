@@ -10,6 +10,7 @@ local platform = require('src/core/platform')
 local theme = require('src/ui/theme')
 local updater = require('src/core/updater')
 local widgets = require('src/ui/widgets')
+local upper = require('src/i18n/init').upper
 
 local M = {}
 local c = theme.c
@@ -104,10 +105,10 @@ local function support(x, y, w, u)
       c.text2
     )
   end
-  if widgets.button('##patreon', t('about.patreon'):upper(), cx, y + 248, cw * 0.62, 36, 'gold', false, 12.5) then
+  if widgets.button('##patreon', upper(t('about.patreon')), cx, y + 248, cw * 0.62, 36, 'gold', false, 12.5) then
     u.msg = openURL(M.PATREON) and nil or 'about.openFailed'
   end
-  local copyL = t(u.copied and 'about.copied' or 'about.copy'):upper()
+  local copyL = upper(t(u.copied and 'about.copied' or 'about.copy'))
   if widgets.button('##copylink', copyL, cx + cw * 0.62 + 8, y + 248, cw * 0.38 - 8, 36, 'dark', false, 11.5) then
     u.copied = platform.setClipboard and platform.setClipboard(M.PATREON) or false
   end
@@ -164,7 +165,7 @@ local function apps(st, x, y, w)
       inst and c.ok or c.text3
     )
     if
-      widgets.button('##app' .. a.id, t('about.appPage'):upper(), cx + cw - 130, ay + 10, 130, 30, 'dark', false, 11)
+      widgets.button('##app' .. a.id, upper(t('about.appPage')), cx + cw - 130, ay + 10, 130, 30, 'dark', false, 11)
     then
       openURL(a.url)
     end
@@ -245,14 +246,14 @@ local function updateBlock(app, cx, y, cw)
     main, mainAct = t('update.check'), updater.check
   end
   local bw = math.min(cw, widgets.buttonWidth(main, 11.5, 40))
-  if widgets.button('##upMain', main:upper(), cx, ry, bw, 32, 'gold', updater.busy(up), 11.5) then
+  if widgets.button('##upMain', upper(main), cx, ry, bw, 32, 'gold', updater.busy(up), 11.5) then
     mainAct(up)
   end
   local bx = cx + bw + 8
   if up.previous and not updater.busy(up) and phase ~= 'installed' then
     local rl = t('update.rollback', { version = up.previous })
     local rw = widgets.buttonWidth(rl, 11, 28)
-    if widgets.button('##upBack', rl:upper(), bx, ry, rw, 32, 'amber', false, 11) then
+    if widgets.button('##upBack', upper(rl), bx, ry, rw, 32, 'amber', false, 11) then
       app.dialog({
         title = t('update.title'),
         body = rl .. ' ?',
@@ -273,7 +274,7 @@ local function updateBlock(app, cx, y, cw)
   end
   local pl = t('update.openPage')
   local pw = widgets.buttonWidth(pl, 11, 28)
-  if bx + pw <= cx + cw and widgets.button('##upPage', pl:upper(), bx, ry, pw, 32, 'dark', false, 11) then
+  if bx + pw <= cx + cw and widgets.button('##upPage', upper(pl), bx, ry, pw, 32, 'dark', false, 11) then
     updater.openPage(up)
   end
   ry = ry + 40
@@ -345,12 +346,12 @@ local function aboutCard(app, x, y, w, h)
   local sl, cl = t('about.log.show'), t('about.log.copy')
   local sw, cw2 = widgets.buttonWidth(sl, 11, 28), widgets.buttonWidth(cl, 11, 28)
   local dir = st.settings.dir
-  if widgets.button('##logShow', sl:upper(), cx, ry, sw, 30, 'dark', not dir, 11) then
+  if widgets.button('##logShow', upper(sl), cx, ry, sw, 30, 'dark', not dir, 11) then
     log.flush()
     local file = dir and paths.join(dir, log.FILES[1])
     uu.logMsg = (file and platform.showInExplorer(file)) and nil or 'about.log.failed'
   end
-  if widgets.button('##logCopy', cl:upper(), cx + sw + 8, ry, cw2, 30, 'dark', false, 11) then
+  if widgets.button('##logCopy', upper(cl), cx + sw + 8, ry, cw2, 30, 'dark', false, 11) then
     local ok = platform.setClipboard(log.export())
     uu.logMsg = ok and 'about.log.copied' or 'about.log.failed'
   end

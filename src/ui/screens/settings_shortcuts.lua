@@ -7,6 +7,7 @@ local settings = require('src/core/settings')
 local shortcuts = require('src/core/shortcuts')
 local theme = require('src/ui/theme')
 local widgets = require('src/ui/widgets')
+local upper = require('src/i18n/init').upper
 
 local M = {}
 local c = theme.c
@@ -79,7 +80,7 @@ function M.draw(app, x, y, w, h)
   end
   local state = app.shortcuts()
   local x0, cw = x + M.PAD, w - 2 * M.PAD
-  draw.textBox(t('settings.tab.shortcuts'):upper(), 'title', 18, x0, y + 18, cw, 26, 'start', 'center', false, c.text)
+  draw.textBox(upper(t('settings.tab.shortcuts')), 'title', 18, x0, y + 18, cw, 26, 'start', 'center', false, c.text)
   local info = st.controlsInfo or { status = 'missing' }
   local note = t('shortcuts.controls.' .. (info.status or 'missing'))
   draw.textBox(note, 'body', 11.5, x0, y + 46, cw, 30, 'start', 'start', true, c.text2)
@@ -175,14 +176,14 @@ function M.draw(app, x, y, w, h)
       if not e.fixed then
         local bx = x0 + cw - 196
         if
-          widgets.button('##scChange' .. e.id, t('shortcuts.change'):upper(), bx, cy + 6, 92, 28, 'dark', false, 10.5)
+          widgets.button('##scChange' .. e.id, upper(t('shortcuts.change')), bx, cy + 6, 92, 28, 'dark', false, 10.5)
         then
           u.capturing, u.msg = e.id, nil
         end
         if
           widgets.button(
             '##scNone' .. e.id,
-            t('shortcuts.none'):upper(),
+            upper(t('shortcuts.none')),
             bx + 96,
             cy + 6,
             46,

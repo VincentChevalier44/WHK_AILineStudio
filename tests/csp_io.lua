@@ -130,6 +130,9 @@ M.io = setmetatable({
       local d = readAll(p)
       if d then
         a.exists, a.fileSize, a.lastWriteTime = true, #d, realOs.time()
+      else
+        -- Pire cas observé en jeu (17/12/2026) : un chemin absent n'est pas signalé par exists = false.
+        a.exists, a.fileSize = true, 0
       end
     end
     return a

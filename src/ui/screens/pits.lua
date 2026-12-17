@@ -17,6 +17,7 @@ local trackPrefs = require('src/core/track_prefs')
 local view2d = require('src/core/view2d')
 local widgets = require('src/ui/widgets')
 local workspace = require('src/core/workspace')
+local upper = require('src/i18n/init').upper
 
 local M = {}
 local c = theme.c
@@ -241,7 +242,7 @@ local function leftRail(app, ws, p, x, y, w, h)
     end
     local label = t('pits.tool.' .. tool.id)
     draw.textBox(
-      label:upper(),
+      upper(label),
       'cond',
       14,
       px0 + 6,
@@ -345,7 +346,7 @@ local function center(app, ws, d, pd, p, x, y, w, h, profileH)
   local py = y + mapH
   draw.rect(x, py, w, profileH, c.bgPanel)
   draw.rect(x, py, w, 1, c.line)
-  draw.textBox(t('pits.profile'):upper(), 'label', 11, x + 14, py + 8, 300, 24, 'start', 'center', false, c.text)
+  draw.textBox(upper(t('pits.profile')), 'label', 11, x + 14, py + 8, 300, 24, 'start', 'center', false, c.text)
   if pd.prof then
     local lim = pitOps.limit(ws.game)
     local band = z and pit.total > 0 and { z.sFrom / pit.total, z.sTo / pit.total } or nil
@@ -362,7 +363,7 @@ local function rightPanel(app, ws, d, pd, p, x, y, w, h)
   local px0, cw = x + 18, w - 36
   local cy = y + 16
   local pit = pd.pit
-  draw.textBox(t('pits.title'):upper(), 'title', 18, px0, cy, cw, 26, 'start', 'center', false, c.text)
+  draw.textBox(upper(t('pits.title')), 'title', 18, px0, cy, cw, 26, 'start', 'center', false, c.text)
   cy = cy + 26
   draw.textBox(t('pits.file', { n = pit.n }), 'mono', 11, px0, cy, cw, 18, 'start', 'center', false, c.text3)
   cy = cy + 30
@@ -485,7 +486,7 @@ local function rightPanel(app, ws, d, pd, p, x, y, w, h)
     if
       widgets.button(
         '##white' .. which,
-        label:upper(),
+        upper(label),
         px0 + (k - 1) * (hw + 6),
         cy,
         hw,
@@ -502,7 +503,7 @@ local function rightPanel(app, ws, d, pd, p, x, y, w, h)
   cy = cy + 36
   if
     prefs.whiteLines
-    and widgets.button('##whiteClear', t('pits.white.clear'):upper(), px0, cy, cw, 28, 'dark', false, 11)
+    and widgets.button('##whiteClear', upper(t('pits.white.clear')), px0, cy, cw, 28, 'dark', false, 11)
   then
     prefs.whiteLines = nil
     savePrefs(app, ws)
@@ -527,10 +528,10 @@ local function rightPanel(app, ws, d, pd, p, x, y, w, h)
   local by = y + h - 18 - 38
   local origin = ws.origin.pit
   local changed = origin and ws.bundle.pit ~= origin
-  if widgets.button('##pitReset', t('pits.reset'):upper(), px0, by, hw, 38, 'dark', ro or not changed, 12) then
+  if widgets.button('##pitReset', upper(t('pits.reset')), px0, by, hw, 38, 'dark', ro or not changed, 12) then
     commitPit(ws, 'pits.cmd.reset', origin)
   end
-  if widgets.button('##pitApply', t('pits.apply'):upper(), px0 + hw + 6, by, hw, 38, 'gold', ro or not pd.zone, 12) then
+  if widgets.button('##pitApply', upper(t('pits.apply')), px0 + hw + 6, by, hw, 38, 'gold', ro or not pd.zone, 12) then
     local doc = spline.clone(pit.doc)
     local n = pitOps.applySpeed(doc, pit, pd.zone, target, prefs.pitEntryBrake)
     if n > 0 then

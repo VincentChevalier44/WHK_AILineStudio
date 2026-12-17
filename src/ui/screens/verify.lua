@@ -15,6 +15,7 @@ local theme = require('src/ui/theme')
 local versions = require('src/core/versions')
 local widgets = require('src/ui/widgets')
 local workspace = require('src/core/workspace')
+local upper = require('src/i18n/init').upper
 
 local M = {}
 local c = theme.c
@@ -151,7 +152,7 @@ local function leftColumn(app, ws, u, x, y, w, h)
   draw.rect(x + w - 1, y, 1, h, c.line)
   local px0, cw = x + 18, w - 36
   local cy = y + 16
-  draw.textBox(t('verify.title'):upper(), 'title', 18, px0, cy, cw, 26, 'start', 'center', false, c.text)
+  draw.textBox(upper(t('verify.title')), 'title', 18, px0, cy, cw, 26, 'start', 'center', false, c.text)
   cy = cy + 28
   local rows = checkRows(ws)
   local ok = 0
@@ -227,7 +228,7 @@ local function leftColumn(app, ws, u, x, y, w, h)
       draw.textBox(detail, 'body', 11, px0 + 28, ry + 20, cw - 110, 18, 'start', 'center', false, c.text3)
       if
         r.status == 'problem'
-        and widgets.button('##vfix' .. r.id, t('verify.fix'):upper(), px0 + cw - 76, ry + 6, 76, 28, 'dark', false, 11)
+        and widgets.button('##vfix' .. r.id, upper(t('verify.fix')), px0 + cw - 76, ry + 6, 76, 28, 'dark', false, 11)
       then
         local du = app.state().ui.diagnostic
         if du then
@@ -248,7 +249,7 @@ local function leftColumn(app, ws, u, x, y, w, h)
   if
     widgets.button(
       '##vsafe',
-      t('verify.fixAll', { n = safeN }):upper(),
+      upper(t('verify.fixAll', { n = safeN })),
       px0,
       by,
       cw,
@@ -298,7 +299,7 @@ local function centre(app, ws, u, x, y, w, h)
     local tx = px0 + (k - 1) * (tw + 8)
     draw.rect(tx, cy, tw, 74, c.bgPanel)
     draw.frame(tx, cy, tw, 74, c.line)
-    draw.textBox(it[1]:upper(), 'label', 10, tx + 12, cy + 8, tw - 24, 14, 'start', 'center', false, c.text3)
+    draw.textBox(upper(it[1]), 'label', 10, tx + 12, cy + 8, tw - 24, 14, 'start', 'center', false, c.text3)
     draw.textBox(it[2], 'display', 22, tx + 12, cy + 24, tw - 24, 28, 'start', 'center', false, c.text)
     draw.textBox(it[3], 'body', 11, tx + 12, cy + 52, tw - 24, 16, 'start', 'center', false, it[4])
   end
@@ -309,7 +310,7 @@ local function centre(app, ws, u, x, y, w, h)
   local hx = px0
   for k, hk in ipairs(heads) do
     draw.textBox(
-      t(hk):upper(),
+      upper(t(hk)),
       'label',
       10,
       hx,
@@ -373,7 +374,7 @@ local function centre(app, ws, u, x, y, w, h)
   local th = y + h - cy - 14
   draw.rect(px0, cy, cw, th, c.bgPanel)
   draw.frame(px0, cy, cw, th, c.line)
-  draw.textBox(t('verify.test'):upper(), 'cond', 15, px0 + 16, cy + 10, cw - 32, 20, 'start', 'center', false, c.text)
+  draw.textBox(upper(t('verify.test')), 'cond', 15, px0 + 16, cy + 10, cw - 32, 20, 'start', 'center', false, c.text)
   if trackTest then
     trackTest(app, ws, px0 + 16, cy + 36, cw - 32, th - 46)
   else
@@ -503,7 +504,7 @@ local function rightColumn(app, ws, u, x, y, w, h)
   draw.rect(x, y, 1, h, c.line)
   local px0, cw = x + 18, w - 36
   local cy = y + 16
-  draw.textBox(t('verify.save'):upper(), 'title', 18, px0, cy, cw, 26, 'start', 'center', false, c.text)
+  draw.textBox(upper(t('verify.save')), 'title', 18, px0, cy, cw, 26, 'start', 'center', false, c.text)
   cy = cy + 34
   for _, m in ipairs({ 'version', 'overwrite' }) do
     local on = u.mode == m
@@ -614,11 +615,11 @@ local function rightColumn(app, ws, u, x, y, w, h)
     draw.textBox(m[1], 'body', 11, px0, my, cw, 32, 'start', 'end', true, m[2])
   end
   local hw = (cw - 6) / 2
-  if widgets.button('##vback', t('verify.back'):upper(), px0, by - 44, hw, 34, 'dark', false, 11) then
+  if widgets.button('##vback', upper(t('verify.back')), px0, by - 44, hw, 34, 'dark', false, 11) then
     app.go('editor')
   end
   local dirty = workspace.dirty(ws)
-  if widgets.button('##vdrop', t('verify.drop'):upper(), px0 + hw + 6, by - 44, hw, 34, 'dark', not dirty, 11) then
+  if widgets.button('##vdrop', upper(t('verify.drop')), px0 + hw + 6, by - 44, hw, 34, 'dark', not dirty, 11) then
     app.dialog({
       title = t('verify.drop'),
       body = t('verify.dropBody'),
@@ -640,7 +641,7 @@ local function rightColumn(app, ws, u, x, y, w, h)
   local blockers = plan and #(plan.blockers or {}) > 0
   local canSave = plan and savePlan.ready(plan, true) and not busy
   local label = busy and t('verify.preparing') or (blockers and t('verify.saveAnyway') or t('verify.saveBtn'))
-  if widgets.button('##vsave', label:upper(), px0, by, cw, 38, blockers and 'amber' or 'gold', not canSave, 13) then
+  if widgets.button('##vsave', upper(label), px0, by, cw, 38, blockers and 'amber' or 'gold', not canSave, 13) then
     if blockers then
       app.dialog({
         title = t('verify.saveAnyway'),

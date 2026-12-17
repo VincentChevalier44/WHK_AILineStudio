@@ -9,4 +9,11 @@ return function(test)
     t.ok(not s:find('{', 1, true), s)
     t.ok(s:find('12.3', 1, true), s)
   end)
+
+  test('majuscules accentuées (essai en jeu : « DéTECTé »)', function()
+    t.eq(i18n.upper('Détecté sur le circuit'), 'DÉTECTÉ SUR LE CIRCUIT')
+    t.eq(i18n.upper('à revoir · après · sûre · œuvre · ÿ'), 'À REVOIR · APRÈS · SÛRE · ŒUVRE · Ÿ')
+    t.eq(i18n.upper('×÷'), '×÷', 'signes inchangés')
+    t.eq(i18n.upper('fast_lane.ai 3,17 km'), 'FAST_LANE.AI 3,17 KM')
+  end)
 end

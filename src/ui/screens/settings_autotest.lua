@@ -9,6 +9,7 @@ local jobs = require('src/core/jobs')
 local selftest = require('src/core/selftest')
 local theme = require('src/ui/theme')
 local widgets = require('src/ui/widgets')
+local upper = require('src/i18n/init').upper
 
 local M = {}
 local c = theme.c
@@ -99,7 +100,7 @@ end
 
 -- Boutons « Ça marche » / « Ça ne marche pas » d'une observation.
 local function verdict(app, id, x, y)
-  local okL, koL = t('autotest.works'):upper(), t('autotest.fails'):upper()
+  local okL, koL = upper(t('autotest.works')), upper(t('autotest.fails'))
   local w1, w2 = widgets.buttonWidth(okL, 11.5, 28), widgets.buttonWidth(koL, 11.5, 28)
   if widgets.button('##ok' .. id, okL, x - w1 - w2 - 8, y, w1, 30, 'green', false, 11.5) then
     record(app, id, true, nil)
@@ -129,7 +130,7 @@ function M.draw(app, x, y, w, h)
   st.ui.autotest = st.ui.autotest or {}
   local u = st.ui.autotest
   local x0, cw = x + M.PAD, w - 2 * M.PAD
-  draw.textBox(t('autotest.title'):upper(), 'title', 18, x0, y + 18, cw, 26, 'start', 'center', false, c.text)
+  draw.textBox(upper(t('autotest.title')), 'title', 18, x0, y + 18, cw, 26, 'start', 'center', false, c.text)
   draw.textBox(
     t('autotest.intro', { env = st.env or '?' }),
     'body',
@@ -217,7 +218,7 @@ function M.draw(app, x, y, w, h)
         c.warnText
       )
     elseif check.kind == 'auto' then
-      local l = t(u.busy == id and 'autotest.running' or 'autotest.run'):upper()
+      local l = upper(t(u.busy == id and 'autotest.running' or 'autotest.run'))
       local bw = widgets.buttonWidth(l, 11.5, 28)
       if
         widgets.button(
@@ -239,7 +240,7 @@ function M.draw(app, x, y, w, h)
       end
     elseif check.kind == 'load' then
       if u.loaded == id then
-        local rl = t('autotest.reset'):upper()
+        local rl = upper(t('autotest.reset'))
         local rw = widgets.buttonWidth(rl, 11.5, 28)
         if verdict(app, id, bx - rw - 8, by) then
           resetLine(app, u)
@@ -248,7 +249,7 @@ function M.draw(app, x, y, w, h)
           resetLine(app, u)
         end
       else
-        local l = t(u.busy == id and 'autotest.running' or 'autotest.load'):upper()
+        local l = upper(t(u.busy == id and 'autotest.running' or 'autotest.load'))
         local bw = widgets.buttonWidth(l, 11.5, 28)
         local can = hasTrack and st.sim and u.busy == nil and u.loaded == nil and not st.session.online
         if widgets.button('##load' .. id, l, bx - bw, by, bw, 30, 'gold', not can, 11.5) then
@@ -271,7 +272,7 @@ function M.draw(app, x, y, w, h)
         end
       end
     elseif check.kind == 'restart' then
-      local l = t('autotest.restart'):upper()
+      local l = upper(t('autotest.restart'))
       local bw = widgets.buttonWidth(l, 11.5, 28)
       local can = st.sim ~= nil and not st.session.online
       if widgets.button('##rs' .. id, l, bx - bw, by, bw, 30, 'gold', not can, 11.5) then

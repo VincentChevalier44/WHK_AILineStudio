@@ -8,6 +8,7 @@ local scale = require('src/ui/scale')
 local settings = require('src/core/settings')
 local theme = require('src/ui/theme')
 local widgets = require('src/ui/widgets')
+local upper = require('src/i18n/init').upper
 
 local M = {}
 local c = theme.c
@@ -34,7 +35,7 @@ end
 
 local function section(num, title, x, y, w)
   widgets.plate(num, x, y, true, 34, 24)
-  draw.textBox(title:upper(), 'title', 16, x + 44, y, w - 44, 24, 'start', 'center', false, c.text)
+  draw.textBox(upper(title), 'title', 16, x + 44, y, w - 44, 24, 'start', 'center', false, c.text)
   draw.rect(x, y + 32, w, 1, c.line)
   return y + 44
 end
@@ -99,7 +100,7 @@ end
 -- Ligne « toujours » (sauvegardes non désactivables, PDR §15.4).
 local function always(text, x, y, w)
   draw.textBox(text, 'body', 12.5, x, y, w - 90, 22, 'start', 'center', false, c.textButton)
-  draw.textBox(t('settings.always'):upper(), 'cond', 11, x + w - 90, y, 90, 22, 'end', 'center', false, c.ok)
+  draw.textBox(upper(t('settings.always')), 'cond', 11, x + w - 90, y, 90, 22, 'end', 'center', false, c.ok)
   return y + 28
 end
 
@@ -181,7 +182,7 @@ function M.draw(app, x, y, w, h)
   cy = slider(store, 'brushStrength', t('settings.smoothDefault'), 'pct', 0.05, x2, cy, colW)
   slider(store, 'edgeMargin', t('settings.edgeMargin'), 'm', 0.1, x2, cy, colW)
   -- Réinitialiser (confirmation).
-  local rl = t('settings.reset'):upper()
+  local rl = upper(t('settings.reset'))
   local rw = widgets.buttonWidth(rl, 12, 36)
   if widgets.button('##setReset', rl, x + w - M.PAD - rw, y + h - 52, rw, 34, 'amber', false, 12) then
     app.dialog({
