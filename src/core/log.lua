@@ -203,7 +203,15 @@ function M.sanitize(s)
   end
   -- E-mails avant les noms appris : « alice@x.fr » doit devenir <email>, pas « <user>@x.fr ».
   s = maskEmails(s)
+  -- Les plus longs d'abord : « jean dupont » avant « jean » (sinon « <user> DUPONT » selon l'ordre de pairs).
+  local names = {}
   for name in pairs(S.secrets) do
+    names[#names + 1] = name
+  end
+  table.sort(names, function(a, b)
+    return #a > #b or (#a == #b and a < b)
+  end)
+  for _, name in ipairs(names) do
     s = replaceInsensitive(s, name, '<user>')
   end
   -- Identifiants : SteamID64 (17 chiffres commençant par 7656119, isolés), SteamID3, compte Steam des dossiers
