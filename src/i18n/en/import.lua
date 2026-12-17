@@ -82,4 +82,5 @@ return {
   ['import.ev.adopted'] = 'Existing original copy {file} kept as is.',
   ['import.ev.recovered'] = 'An interrupted write was repaired ({file}).',
   ['import.firstImportNote'] = 'The original is the state of the files at this first import. If another tool already changed them, that state is what is kept.',
+  ['import.ev.interrupted'] = 'A save was interrupted (game closed?): the game files may mix before and after. The previous state is in Settings › Versions ("Before save").',
 }

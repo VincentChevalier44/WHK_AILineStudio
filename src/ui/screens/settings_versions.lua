@@ -82,6 +82,12 @@ local function restore(app, st, row, u)
             if res.ok then
               u.msg = { key = 'versions.restored', color = c.ok }
               require('src/ui/screens/import').startImport(app, cur.layout)
+            elseif res.newOrigin then
+              u.msg = {
+                key = 'verify.newOriginBody',
+                params = { files = table.concat(res.newOrigin, ', ') },
+                color = c.warnText,
+              }
             else
               u.msg =
                 { key = 'versions.restoreFailed', params = { message = tostring(res.error) }, color = c.errorText }
@@ -176,7 +182,10 @@ local function detail(app, st, row, x, y, w, h, u, canWrite)
   local pl = t(e.pinned and 'versions.unpin' or 'versions.pin'):upper()
   local half = (cw - 8) / 2
   if widgets.button('##vpin', pl, cx, ty, half, 30, 'dark', u.busy, 11.5) then
-    versions.setPinned(st, e.id, not e.pinned)
+    local ok, err = versions.setPinned(st, e.id, not e.pinned)
+    if not ok then
+      u.msg = { key = 'versions.error', params = { message = tostring(err) }, color = c.errorText }
+    end
   end
   if widgets.button('##vdel', t('versions.delete'):upper(), cx + half + 8, ty, half, 30, 'red', u.busy, 11.5) then
     app.dialog({
@@ -273,7 +282,27 @@ function M.draw(app, x, y, w, h)
       14
     )
   then
-    versions.setRetention(bst, keep - 1)
+    -- Baisser la rétention supprime aussitôt les plus anciennes versions non épinglées : confirmation d'abord.
+    local n = versions.wouldDrop(bst, keep - 1)
+    local function apply()
+      local ok, err = versions.setRetention(bst, keep - 1)
+      if not ok then
+        u.msg = { key = 'versions.error', params = { message = tostring(err) }, color = c.errorText }
+      end
+    end
+    if n > 0 then
+      app.dialog({
+        title = t('versions.retention'),
+        body = t('versions.retentionDrop', { n = n }),
+        color = c.error,
+        buttons = {
+          { label = t('common.cancel') },
+          { label = t('versions.delete'), style = 'red', action = apply },
+        },
+      })
+    else
+      apply()
+    end
   end
   draw.textBox(tostring(keep), 'monoSemi', 14, x0 + lw - 84, ry, 48, 30, 'center', 'center', false, c.text)
   if

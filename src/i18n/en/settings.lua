@@ -115,4 +115,5 @@ return {
   ['versions.error'] = 'Operation not possible: {message}',
   ['versions.retention'] = 'Versions kept for this layout (origins and pinned versions do not count)',
   ['versions.footer'] = 'Restoring archives the version in game first: nothing is ever lost.',
+  ['versions.retentionDrop'] = 'Keeping one version less immediately deletes {n:int} archived version(s), the oldest unpinned ones. This cannot be undone.',
 }

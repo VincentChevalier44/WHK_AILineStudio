@@ -82,4 +82,5 @@ return {
   ['import.ev.adopted'] = 'Copie d’origine existante {file} gardée telle quelle.',
   ['import.ev.recovered'] = 'Une écriture interrompue a été réparée ({file}).',
   ['import.firstImportNote'] = 'L’origine est l’état des fichiers à ce premier import. Si un autre outil les avait déjà modifiés, c’est cet état qui est gardé.',
+  ['import.ev.interrupted'] = "Un enregistrement a été interrompu (jeu fermé ?) : les fichiers en jeu peuvent mélanger l'avant et l'après. L'état d'avant est dans Réglages › Versions (« Avant enregistrement »).",
 }

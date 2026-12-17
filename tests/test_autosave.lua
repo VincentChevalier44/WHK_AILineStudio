@@ -17,7 +17,7 @@ local autosave = require('src/core/autosave')
 local SET = 'D:\\Documents\\Assetto Corsa\\cfg\\apps\\whk_ailinestudio'
 local SET_KEY = SET:lower()
 local CIRCUIT, LAYOUT = 'ks_piste', 'gp'
-local SESS = SET .. '\\sessions\\ks_piste__gp'
+local SESS = autosave.dirFor(SET, CIRCUIT, LAYOUT)
 local MANIFEST = SESS .. '\\session.json'
 
 local FAST = synth.ai({ n = 120, grid = 'nested' })
@@ -247,8 +247,15 @@ return function(test)
     untouched(updated)
     local hintsChanged = newWs(FAST, PIT, HINTS .. '\n')
     t.eq(select(2, autosave.load(SET, CIRCUIT, LAYOUT, hintsChanged)), 'stale')
-    -- Même nom de dossier, autre tracé : jamais proposée.
+    -- Autre tracé (même nom à la casse près) : dossier distinct, rien à proposer.
+    t.eq(select(2, autosave.load(SET, 'KS_PISTE', LAYOUT, newWs(FAST, PIT, HINTS))), 'none')
+    -- Manifeste d'un autre tracé posé dans ce dossier : jamais proposé, jamais effacé.
+    local otherDir = autosave.dirFor(SET, 'KS_PISTE', LAYOUT)
+    fs:put(otherDir .. '\\session.json', fs:get(MANIFEST))
     t.eq(select(2, autosave.load(SET, 'KS_PISTE', LAYOUT, newWs(FAST, PIT, HINTS))), 'other')
+    t.eq(autosave.clear(SET, 'KS_PISTE', LAYOUT), false, 'session d’un autre tracé non effacée')
+    t.ok(fs:get(otherDir .. '\\session.json'))
+    platform.deleteFile(otherDir .. '\\session.json')
     -- Document déjà modifié : la session ne l'écrase pas.
     local busy = newWs(FAST, PIT, HINTS)
     commitFast(busy, moved(busy.bundle.fast, 1, 2, 1), { key = 'x' })
@@ -677,7 +684,7 @@ return function(test)
     t.ok(autosave.load(SET, CIRCUIT, LAYOUT, newWs(FAST, PIT, HINTS)))
     -- Noms de tracé dangereux : refus propre, jamais d'exception.
     t.ok(autosave.new(SET, 'a', 'CON'), 'nom réservé nettoyé')
-    t.ok(autosave.new(SET, 'a', 'b.').dir:find('a__b_$'), 'point final remplacé')
+    t.ok(autosave.new(SET, 'a', 'b.').dir:find('a__b%.%-%x+$'), 'nom terminé par l’empreinte')
     local bad = autosave.new('relatif', CIRCUIT, LAYOUT)
     t.eq(bad, nil)
     t.eq(autosave.clear('relatif', CIRCUIT, LAYOUT), false)

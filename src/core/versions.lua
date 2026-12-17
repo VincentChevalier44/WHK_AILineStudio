@@ -97,15 +97,63 @@ function M.load(st)
     return nil, 'index des versions endommagé : enregistrement bloqué, aucun fichier modifié'
   end
   st.versions = idx
+  st.versionsSha = platform.sha256(text)
   return idx
 end
 
 local function saveIndex(st)
   local text = json.encode(st.versions)
-  return atomic.write(st.ctx.base, indexPath(st), text, function(back)
+  local ok, e = atomic.write(st.ctx.base, indexPath(st), text, function(back)
     local idx = json.decode(back)
     return idx ~= nil and checkIndex(st, idx), 'index relu invalide'
   end)
+  if ok then
+    st.versionsSha = platform.sha256(text)
+  end
+  return ok, e
+end
+
+M.BUSY = 'une autre opération d’écriture est en cours sur ce tracé'
+
+-- Toute opération qui écrit : une seule à la fois par tracé (une tâche de fond peut s'étaler sur plusieurs
+-- images), et seulement si le manifeste et l'index sur le disque sont ceux que cette instance connaît (§17).
+local function guard(st)
+  if st.writing then
+    return M.BUSY
+  end
+  local ok, e = backup.checkFresh(st)
+  if not ok then
+    return e
+  end
+  if st.versions then
+    local text = platform.readFile(indexPath(st))
+    local sha = text and platform.sha256(text) or nil
+    if sha ~= st.versionsSha then
+      return 'l’index des versions a été modifié ailleurs (autre instance de l’app ?) : réimportez le tracé'
+    end
+  end
+  return nil
+end
+
+-- Exécute fn sous le verrou d'écriture du tracé. fail(msg) construit la valeur de refus.
+local function locked(st, fail, fn, ...)
+  local e = guard(st)
+  if e then
+    return fail(e)
+  end
+  st.writing = true
+  local res = { pcall(fn, ...) }
+  st.writing = nil
+  if not res[1] then
+    error(res[2], 0)
+  end
+  return unpack(res, 2, table.maxn(res))
+end
+local function failPair(e)
+  return false, e
+end
+local function failSet(e)
+  return { ok = false, written = {}, error = e, busy = e == M.BUSY }
 end
 
 ---Liste des entrées, la plus récente en premier.
@@ -174,7 +222,7 @@ end
 ---@param kind string
 ---@param reuse boolean?
 ---@return versions.Entry?, string?
-function M.archive(st, name, kind, reuse)
+function M.archive(st, name, kind, reuse, protect)
   local idx, ie = M.load(st)
   if not idx then
     return nil, ie
@@ -232,13 +280,15 @@ function M.archive(st, name, kind, reuse)
     table.remove(idx.entries)
     return undo('index des versions impossible à écrire (' .. tostring(se) .. ')')
   end
-  M.prune(st)
+  M.prune(st, protect)
   return entry
 end
 
----Applique la rétention (non bloquant : un fichier impossible à supprimer reste sur le disque).
+---Applique la rétention (non bloquant : un fichier impossible à supprimer reste sur le disque). protect : entrée
+---jamais retirée (l'archive « avant » de l'opération en cours, R5, même avec une rétention de 1).
 ---@param st backup.State
-function M.prune(st)
+---@param protect string?
+function M.prune(st, protect)
   local idx = st.versions
   local unpinned = 0
   for _, e in ipairs(idx.entries) do
@@ -251,8 +301,11 @@ function M.prune(st)
     return
   end
   local removed, kept = {}, {}
+  local newest = idx.entries[#idx.entries]
   for _, e in ipairs(idx.entries) do
-    if excess > 0 and not e.pinned then
+    -- Jamais l'entrée protégée ni la plus récente : la rétention peut être dépassée d'une entrée le temps qu'une
+    -- opération suivante la ramène.
+    if excess > 0 and not e.pinned and e.id ~= protect and e ~= newest then
       removed[#removed + 1] = e
       excess = excess - 1
     else
@@ -306,7 +359,7 @@ end
 ---@param st backup.State
 ---@param id string
 ---@return boolean ok, string? err
-function M.remove(st, id)
+local function do_remove(st, id)
   local idx, e = M.load(st)
   if not idx then
     return false, e
@@ -338,7 +391,7 @@ end
 ---@param id string
 ---@param name string
 ---@return boolean ok, string? err
-function M.rename(st, id, name)
+local function do_rename(st, id, name)
   local idx, e = M.load(st)
   if not idx then
     return false, e
@@ -365,7 +418,7 @@ end
 ---@param st backup.State
 ---@param n integer
 ---@return boolean ok, string? err
-function M.setRetention(st, n)
+local function do_setRetention(st, n)
   local idx, e = M.load(st)
   if not idx then
     return false, e
@@ -384,7 +437,7 @@ end
 ---@param id string
 ---@param pinned boolean
 ---@return boolean ok, string? err
-function M.setPinned(st, id, pinned)
+local function do_setPinned(st, id, pinned)
   local idx, e = M.load(st)
   if not idx then
     return false, e
@@ -463,6 +516,10 @@ local function writeSet(st, contents, validate, from)
       end
       if not wok then
         local notRestored = rollback(st, written, from)
+        -- Tout est remis : plus d'enregistrement « en cours » à signaler (sinon le repère reste, pour l'import).
+        if #notRestored == 0 then
+          backup.setPending(st, nil)
+        end
         -- Les empreintes en cache ne sont plus sûres pour ces fichiers : recalcul à la prochaine lecture.
         local keys = {}
         for key in pairs(contents) do
@@ -490,15 +547,37 @@ end
 ---@param contents table<string, string|false>
 ---@param opts {mode:string, name:string?, validate:table<string,function>?}
 ---@return versions.WriteResult
-function M.save(st, contents, opts)
+local function newOriginStop(st)
+  local added, re = backup.recheck(st)
+  if not added then
+    return { ok = false, written = {}, error = 'relecture des fichiers en jeu impossible : ' .. tostring(re) }
+  end
+  if #added > 0 then
+    -- R4 : le mod a changé pendant l'édition ; sa nouvelle ligne est gardée comme origine datée. Rien n'est écrit :
+    -- l'utilisateur est prévenu (§17) et peut relancer l'enregistrement en connaissance de cause.
+    local files = {}
+    for _, ev in ipairs(added) do
+      files[#files + 1] = ev.key
+    end
+    return { ok = false, written = {}, newOrigin = files, error = 'nouvelle origine : ' .. table.concat(files, ', ') }
+  end
+  return nil
+end
+
+local function do_save(st, contents, opts)
+  local stop = newOriginStop(st)
+  if stop then
+    return stop
+  end
   local before, e = M.archive(st, 'Avant enregistrement', 'beforeSave', true)
   if not before then
     return { ok = false, written = {}, error = 'archivage avant enregistrement impossible : ' .. tostring(e) }
   end
+  backup.setPending(st, before.id)
   local res = writeSet(st, contents, opts.validate, before.files)
   res.archived = before
   if res.ok and opts.mode == 'version' then
-    local saved, se = M.archive(st, opts.name or 'Version', 'save')
+    local saved, se = M.archive(st, opts.name or 'Version', 'save', false, before.id)
     if not saved then
       -- Les fichiers sont écrits et l'état précédent est archivé : seul le nom de cette version manque.
       res.error = "enregistré, mais la version nommée n'a pas pu être archivée : " .. tostring(se)
@@ -539,7 +618,11 @@ end
 ---@param st backup.State
 ---@param spec {id:string?, origin:string?}
 ---@return versions.WriteResult
-function M.restore(st, spec)
+local function do_restore(st, spec)
+  local stop = newOriginStop(st)
+  if stop then
+    return stop
+  end
   local files, e = M.target(st, spec)
   if not files then
     return { ok = false, written = {}, error = e }
@@ -573,6 +656,7 @@ function M.restore(st, spec)
   if not before then
     return { ok = false, written = {}, error = 'archivage avant restauration impossible : ' .. tostring(ae) }
   end
+  backup.setPending(st, before.id)
   local validate = {}
   for key, data in pairs(contents) do
     if data then
@@ -585,6 +669,77 @@ function M.restore(st, spec)
   local res = writeSet(st, contents, validate, before.files)
   res.archived = before
   return res
+end
+
+-- Opérations publiques : sous le verrou d'écriture du tracé (voir guard).
+
+---Supprime une version (jamais une origine). L'index est réécrit d'abord ; si l'écriture échoue, rien n'est supprimé.
+---@param st backup.State
+---@param id string
+---@return boolean ok, string? err
+function M.remove(st, id)
+  return locked(st, failPair, do_remove, st, id)
+end
+
+---Renomme une version (nom affiché seulement).
+---@param st backup.State
+---@param id string
+---@param name string
+---@return boolean ok, string? err
+function M.rename(st, id, name)
+  return locked(st, failPair, do_rename, st, id, name)
+end
+
+---Règle la rétention (bornée) et l'applique.
+---@param st backup.State
+---@param n integer
+---@return boolean ok, string? err
+function M.setRetention(st, n)
+  return locked(st, failPair, do_setRetention, st, n)
+end
+
+---Épingle ou libère une entrée.
+---@param st backup.State
+---@param id string
+---@param pinned boolean
+---@return boolean ok, string? err
+function M.setPinned(st, id, pinned)
+  return locked(st, failPair, do_setPinned, st, id, pinned)
+end
+
+---Enregistrement (§14) : contrôle R4 sans cache, archivage (R5), puis écriture atomique (R6).
+---@param st backup.State
+---@param contents table<string, string|false>
+---@param opts {mode:string, name:string?, validate:table<string,function>?}
+---@return versions.WriteResult
+function M.save(st, contents, opts)
+  return locked(st, failSet, do_save, st, contents, opts)
+end
+
+---Restauration (R7) : contrôle R4, vérification de la cible, archivage, écriture atomique.
+---@param st backup.State
+---@param spec {id:string?, origin:string?}
+---@return versions.WriteResult
+function M.restore(st, spec)
+  return locked(st, failSet, do_restore, st, spec)
+end
+
+---Nombre d'entrées que la rétention n retirerait (confirmation avant de baisser la rétention).
+---@param st backup.State
+---@param n integer
+---@return integer
+function M.wouldDrop(st, n)
+  local idx = M.load(st)
+  if not idx then
+    return 0
+  end
+  local unpinned = 0
+  for _, e in ipairs(idx.entries) do
+    if not e.pinned then
+      unpinned = unpinned + 1
+    end
+  end
+  return math.max(0, unpinned - math.max(M.RETENTION_MIN, math.min(M.RETENTION_MAX, math.floor(n))))
 end
 
 return M

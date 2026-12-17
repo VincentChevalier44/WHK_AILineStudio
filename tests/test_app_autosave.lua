@@ -10,7 +10,7 @@ local hints = require('src/core/hints_io')
 local workspace = require('src/core/workspace')
 
 local SET = 'D:\\Documents\\Assetto Corsa\\cfg\\apps\\whk_ailinestudio'
-local SESSION = SET .. '\\sessions\\ks_piste__gp\\session.json'
+local SESSION = require('src/core/autosave').dirFor(SET, 'ks_piste', 'gp') .. '\\session.json'
 local TRACKS = 'D:\\AC\\content\\tracks'
 local FAST = synth.ai({ n = 120, grid = 'nested' })
 

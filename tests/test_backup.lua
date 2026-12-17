@@ -463,4 +463,99 @@ return function(test)
     t.ok(e.blocked)
     t.eq(fs:get(AI .. 'fast_lane.ai'), FAST)
   end)
+
+  test('J9 C1 : mod mis à jour pendant l’édition : nouvelle origine gardée, rien écrit', function()
+    local fs = layout()
+    local st = assert(backup.open(L))
+    local MODV2 = ('M'):rep(3100)
+    fs:put(AI .. 'fast_lane.ai', MODV2)
+    local res = versions.save(st, { fast_lane = 'MA LIGNE' }, { mode = 'overwrite' })
+    t.eq(res.ok, false)
+    t.ok(res.newOrigin and res.newOrigin[1] == 'fast_lane', 'nouvelle origine signalée')
+    t.eq(fs:get(AI .. 'fast_lane.ai'), MODV2, 'ligne du mod non écrasée')
+    local origins = st.manifest.files.fast_lane.origins
+    t.eq(#origins, 2)
+    t.eq(fs:get(WHK .. origins[2].file:gsub('/', '\\')), MODV2, 'nouvelle origine copiée')
+    -- Second essai, en connaissance de cause : écrit, la ligne du mod reste dans les origines.
+    t.ok(versions.save(st, { fast_lane = 'MA LIGNE' }, { mode = 'overwrite' }).ok)
+    t.eq(fs:get(AI .. 'fast_lane.ai'), 'MA LIGNE')
+    originsIntact(fs)
+  end)
+
+  test('J9 C2 : une seule écriture à la fois sur un tracé', function()
+    local fs = layout()
+    local jobs = require('src/core/jobs')
+    local platform = require('src/core/platform')
+    local yield = platform.yield
+    platform.yield = function()
+      if jobs.inJob() then
+        coroutine.yield()
+      end
+    end
+    local st = assert(backup.open(L))
+    assert(versions.save(st, { fast_lane = ('1'):rep(3000) }, { mode = 'version', name = 'v1' }).ok)
+    local v1 = versions.list(st)[1]
+    local job = jobs.start('save', function()
+      return versions.save(st, { fast_lane = ('2'):rep(3000) }, { mode = 'overwrite' })
+    end)
+    job:step(os.clock, 0)
+    t.ok(not job.done, 'enregistrement en cours sur plusieurs reprises')
+    local ok, e = versions.remove(st, v1.id)
+    t.eq(ok, false)
+    t.eq(e, versions.BUSY)
+    t.eq(versions.restore(st, { origin = 'first' }).busy, true)
+    t.eq((versions.setRetention(st, 1)), false)
+    while not job.done do
+      job:step(os.clock, 1)
+    end
+    platform.yield = yield
+    t.ok(job.result.ok, job.result.error)
+    t.ok(versions.remove(st, v1.id), 'libre après la fin')
+    t.eq(fs:get(AI .. 'fast_lane.ai'), ('2'):rep(3000))
+  end)
+
+  test('J9 C3 : deux instances sur le même tracé : la seconde refuse d’écrire', function()
+    layout()
+    local a = assert(backup.open(L))
+    local b = assert(backup.open(L))
+    assert(versions.save(a, { fast_lane = 'A' }, { mode = 'version', name = 'de A' }).ok)
+    local res = versions.save(b, { fast_lane = 'B' }, { mode = 'overwrite' })
+    t.eq(res.ok, false)
+    t.ok(res.error:find('ailleurs', 1, true), res.error)
+    t.eq((versions.rename(b, versions.list(a)[1].id, 'x')), false)
+    -- Réimport : la seconde instance repart de l'état réel et peut écrire.
+    local b2 = assert(backup.open(L))
+    t.ok(versions.save(b2, { fast_lane = 'B' }, { mode = 'overwrite' }).ok)
+    t.eq(#b2.manifest.files.fast_lane.origins, 1, 'pas de fausse nouvelle origine')
+  end)
+
+  test('J9 C5 : rétention 1 et mode version : l’état d’avant reste restaurable', function()
+    local fs = layout()
+    local st = assert(backup.open(L))
+    assert(versions.setRetention(st, 1))
+    local S1 = ('1'):rep(3000)
+    assert(versions.save(st, { fast_lane = S1 }, { mode = 'version', name = 'v1' }).ok)
+    local r = versions.save(st, { fast_lane = ('2'):rep(3000) }, { mode = 'version', name = 'v2' })
+    t.ok(r.ok)
+    t.ok(versions.restore(st, { id = r.archived.id }).ok, 'archive « avant » restaurable')
+    t.eq(fs:get(AI .. 'fast_lane.ai'), S1)
+  end)
+
+  test('J9 C9 : jeu fermé pendant un enregistrement : signalé au prochain import', function()
+    local fs = layout()
+    local st = assert(backup.open(L))
+    fs:fail('move', 'pit_lane.ai', 'jeu fermé')
+    local res = versions.save(st, { fast_lane = 'N', pit_lane = 'NP' }, { mode = 'overwrite' })
+    fs:clearFailures()
+    t.eq(res.ok, false)
+    -- Retour arrière complet : rien à signaler.
+    local st2 = assert(backup.open(L))
+    t.eq(count(st2.events, 'interrupted'), 0)
+    -- Repère laissé (fermeture brutale entre deux fichiers) : signalé une fois.
+    st2.manifest.pending = { archive = 'x', date = 1 }
+    fs:put(WHK .. 'manifest.json', json.encode(st2.manifest))
+    local st3 = assert(backup.open(L))
+    t.eq(count(st3.events, 'interrupted'), 1)
+    t.eq(count(assert(backup.open(L)).events, 'interrupted'), 0, 'signalé une seule fois')
+  end)
 end

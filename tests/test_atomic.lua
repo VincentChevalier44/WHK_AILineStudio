@@ -123,6 +123,27 @@ return function(test)
     end
   end)
 
+  test('double panne (relecture finale fausse, cible impossible à retirer) : ancien contenu à l’abri', function()
+    local fs = fresh()
+    local platform = require('src/core/platform')
+    local realRead = platform.readFile
+    platform.readFile = function(p)
+      if p == TARGET then
+        return 'corrompu'
+      end
+      return realRead(p)
+    end
+    fs:fail('delete', 'ai\\fast_lane.ai', 'accès refusé')
+    local ok, e = atomic.write(BASE, TARGET, NEW_DATA)
+    platform.readFile = realRead
+    fs:clearFailures()
+    t.eq(ok, false)
+    t.ok(e:find('whk.keep', 1, true), e)
+    atomic.recover(BASE, TARGET)
+    t.eq(fs:get(TARGET .. '.whk.keep'), OLD_DATA, 'ancien contenu gardé après recover')
+    mockfs.uninstall()
+  end)
+
   test('create ne remplace jamais un fichier existant', function()
     local fs = fresh()
     local ok, e = atomic.create(BASE, TARGET, NEW_DATA)

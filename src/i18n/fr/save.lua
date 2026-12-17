@@ -79,4 +79,6 @@ return {
   ['save.note.gridRebuilt'] = '{file} : grille de fin reconstruite à l’identique de la règle du jeu.',
   ['save.note.gridFailed'] = '{file} : grille de fin non reconstruite ({message}).',
   ['save.note.gridRemoved'] = '{file} : écrit sans grille de fin.',
+  ['verify.newOrigin'] = "Le mod a changé pendant l'édition",
+  ['verify.newOriginBody'] = "Les fichiers en jeu ({files}) ont été modifiés hors de l'app depuis l'import (mod mis à jour ?). Leur nouvelle version est gardée comme origine datée ; rien n'a été écrit. Votre document part de l'ancienne version : vérifiez-le, puis enregistrez de nouveau si vous voulez remplacer la nouvelle ligne du mod.",
 }

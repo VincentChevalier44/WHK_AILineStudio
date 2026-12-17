@@ -115,4 +115,5 @@ return {
   ['versions.error'] = 'Opération impossible : {message}',
   ['versions.retention'] = 'Versions gardées pour ce tracé (les origines et les versions épinglées ne comptent pas)',
   ['versions.footer'] = 'Restaurer archive d’abord la version en jeu : rien n’est jamais perdu.',
+  ['versions.retentionDrop'] = 'Garder une version de moins supprime aussitôt {n:int} version(s) archivée(s), les plus anciennes non épinglées. Cette suppression est définitive.',
 }

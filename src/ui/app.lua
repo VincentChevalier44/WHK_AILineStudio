@@ -242,11 +242,17 @@ autosaveTick = function()
       if ok and r[1] then
         as.phase = 'offer'
         autosaveOffer(as, r[1])
-      else
-        if ok and r[2] ~= 'none' then
-          log.info('autosave.peek', { reason = tostring(r[2]) })
+      elseif ok and (r[2] == 'none' or r[2] == 'stale') then
+        -- Aucune session, ou une session d'avant une mise à jour du mod (R4, inutilisable) : nouvelle session.
+        if r[2] == 'stale' then
+          log.info('autosave.peek', { reason = 'stale' })
         end
         autosaveActive(as)
+      else
+        -- Session illisible, d'un autre tracé, ou erreur de lecture passagère : rien n'est écrasé, pas de
+        -- sauvegarde automatique pour ce document.
+        log.warn('autosave.peek', { reason = tostring(ok and r[2] or r), detail = ok and r[3] or nil })
+        as.phase = 'off'
       end
     end)
   end

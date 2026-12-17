@@ -3,6 +3,7 @@
 -- mesurées au test en piste.
 -- Fichier : <réglages>/tracks/<circuit>__<tracé>.json, écrit de façon atomique ; relu comme une donnée
 -- (json.decode, jamais exécuté) et validé champ par champ.
+local sha256 = require('src/core/sha256')
 local atomic = require('src/core/atomic')
 local json = require('src/core/json')
 local paths = require('src/core/paths')
@@ -36,12 +37,17 @@ M.CALIB_CATS = { f1 = true, gt3 = true, touring = true }
 ---@field pitEntryBrake number           -- m, freinage avant l'entrée de la zone
 ---@field calib table<string, {aLong:number, dMax:number}>?  -- mesures du test en piste par catégorie (§13)
 
--- Nom de fichier sûr pour un tracé : lettres, chiffres, « - », « _ », « . » seulement.
+-- Nom de fichier sûr pour un tracé : lettres, chiffres, « - », « _ », « . » seulement, suivis des 8 premiers
+-- caractères de l'empreinte du couple exact (circuit, tracé). La partie lisible seule n'est pas injective
+-- (« a b » / « a_b », accents, noms non latins, casse) : sans l'empreinte, deux tracés partageraient réglages et
+-- session automatique, et l'un effacerait l'autre.
+M.HASH_LEN = 8 -- caractères hexadécimaux
 local function fileName(circuit, layout)
   local function clean(s)
-    return (tostring(s or ''):lower():gsub('[^%w%-_%.]', '_'):gsub('^%.+', '_'))
+    return (tostring(s or ''):lower():gsub('[^%w%-_%.]', '_'):gsub('^%.+', '_'):sub(1, 60))
   end
-  return clean(circuit) .. '__' .. clean(layout ~= '' and layout or 'default') .. '.json'
+  local id = sha256.hex(tostring(circuit or '') .. '\0' .. tostring(layout or '')):sub(1, M.HASH_LEN)
+  return clean(circuit) .. '__' .. clean(layout ~= '' and layout or 'default') .. '-' .. id .. '.json'
 end
 M.fileName = fileName
 

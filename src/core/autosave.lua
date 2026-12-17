@@ -1212,6 +1212,12 @@ function M.clear(settingsDir, circuit, layout, sess)
       return true
     end
     local manifest = paths.assertInside(settingsDir, paths.join(dir, M.MANIFEST))
+    -- Jamais la session d'un autre tracé : le manifeste doit porter ce circuit et ce tracé exacts.
+    local text = platform.readFile(manifest)
+    local m = text and #text <= M.MAX_MANIFEST_BYTES and json.decode(text)
+    if type(m) == 'table' and (m.circuit ~= circuit or m.layout ~= layout) then
+      return false, 'session d’un autre tracé : non effacée'
+    end
     if platform.exists(manifest) then
       local okDel, eDel = platform.deleteFile(manifest)
       if not okDel then

@@ -154,10 +154,14 @@ M.fileState = fileState
 
 local function saveManifest(st)
   local text = json.encode(st.manifest)
-  return atomic.write(st.ctx.base, st.ctx.manifest, text, function(back)
+  local ok, e = atomic.write(st.ctx.base, st.ctx.manifest, text, function(back)
     local m = json.decode(back)
     return m ~= nil and checkManifest(m), 'manifeste relu invalide'
   end)
+  if ok then
+    st.manifestSha = platform.sha256(text)
+  end
+  return ok, e
 end
 
 -- Crée la copie d'origine (jamais d'écrasement). Si une copie du même nom existe déjà (manifeste perdu),
@@ -338,6 +342,18 @@ function M.open(layoutDir)
       return blocked('E_MANIFEST', 'manifeste de sauvegarde endommagé : édition bloquée, aucun fichier modifié')
     end
     st.manifest = m
+    st.manifestSha = platform.sha256(text)
+    -- Enregistrement interrompu (jeu fermé entre deux fichiers) : signalé, l'état d'avant est dans les versions.
+    if type(m.pending) == 'table' then
+      st.events[#st.events + 1] = { kind = 'interrupted', file = tostring(m.pending.archive or '') }
+      m.pending = nil
+      -- Signalé une seule fois : le repère retiré est réécrit (échec sans gravité : signalé de nouveau).
+      local r, re = M.reopen(st)
+      if r then
+        saveManifest(r)
+      end
+      return r, re
+    end
     return M.reopen(st)
   end
   return M.firstImport(st)
@@ -409,15 +425,16 @@ function M.firstImport(st)
   return M.reopen(st)
 end
 
--- R3/R4 : réouverture.
+-- R3/R4 : réouverture. force : empreintes recalculées sans cache (contrôle avant une écriture).
 ---@param st backup.State
+---@param force boolean?
 ---@return backup.State?, backup.Error?
-function M.reopen(st)
+function M.reopen(st, force)
   local ctx = st.ctx
   local changed = false
   for _, f in ipairs(M.FILES) do
     local entry = st.manifest.files[f.key]
-    local state, e = fileState(ctx.path[f.key], entry.cache, false)
+    local state, e = fileState(ctx.path[f.key], (not force) and entry.cache or nil, false)
     if not state then
       return blocked('E_READ', e)
     end
@@ -473,6 +490,47 @@ function M.reopen(st)
   return st
 end
 
+---Avant toute écriture : le manifeste sur le disque est-il encore celui que cette instance a lu ou écrit ?
+---(Deux instances de l'app sur le même tracé, §17 : la seconde refuse au lieu d'effacer ce que l'autre a noté.)
+---@param st backup.State
+---@return boolean ok, string? err
+function M.checkFresh(st)
+  local text = platform.readFile(st.ctx.manifest)
+  if not text or platform.sha256(text) ~= st.manifestSha then
+    return false,
+      'les sauvegardes de ce tracé ont été modifiées ailleurs (autre instance de l’app ?) : réimportez le tracé'
+  end
+  return true
+end
+
+---Avant une écriture (R4, §17) : les fichiers en jeu sont relus et hachés sans cache. Un fichier changé hors de
+---l'app (mod mis à jour pendant l'édition) devient une nouvelle origine datée, gardée. Renvoie les événements
+---« newOrigin » ajoutés (liste vide : rien n'a changé), ou nil et l'erreur.
+---@param st backup.State
+---@return backup.Event[]?, string?
+function M.recheck(st)
+  local n0 = #st.events
+  local ok, e = M.reopen(st, true)
+  if not ok then
+    return nil, e and e.message or 'relecture impossible'
+  end
+  local added = {}
+  for i = n0 + 1, #st.events do
+    if st.events[i].kind == 'newOrigin' then
+      added[#added + 1] = st.events[i]
+    end
+  end
+  return added
+end
+
+---Repère « enregistrement en cours » (archive d'avant), posé avant d'écrire et retiré après : si le jeu se ferme
+---entre deux fichiers, l'import suivant le signale.
+---@param st backup.State
+---@param archiveId string?
+function M.setPending(st, archiveId)
+  st.manifest.pending = archiveId and { archive = archiveId, date = platform.now() } or nil
+end
+
 ---Enregistre, AVANT l'écriture, les empreintes que l'app va écrire (R3). Échec = ne pas écrire.
 ---@param st backup.State
 ---@param shas table<string,string|false>   -- clé -> empreinte du contenu à écrire ; false : suppression
@@ -526,6 +584,7 @@ function M.afterWrites(st, shas)
       st.current[key] = { absent = true }
     end
   end
+  st.manifest.pending = nil
   saveManifest(st)
 end
 

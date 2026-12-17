@@ -11,6 +11,7 @@ local M = {}
 
 M.TMP = '.whk.tmp'
 M.OLD = '.whk.old'
+M.KEEP = '.whk.keep' -- copie mise à l'abri après une double panne : jamais supprimée par l'app
 
 ---Remet en état une cible après une écriture interrompue. Renvoie une description de ce qui a été fait, ou nil.
 ---Chemin refusé par la garde : rien n'est fait.
@@ -100,10 +101,28 @@ function M.write(base, target, data, validate)
     return false, 'remplacement impossible (' .. tostring(e) .. ')'
   end
   if platform.readFile(target) ~= data then
-    -- Cas extrême : on remet l'ancien fichier.
-    platform.deleteFile(target)
+    -- Cas extrême : on remet l'ancien fichier. Si la cible fautive ne peut pas être retirée, .whk.old est gardé
+    -- tel quel (jamais supprimé) et l'échec est dit tel qu'il est.
+    local delOk, de = platform.deleteFile(target)
+    if not delOk then
+      -- .whk.old serait retiré par le prochain recover() (cible présente) : il est mis à l'abri sous .whk.keep,
+      -- nom que ce module ne supprime jamais.
+      local kept = hadTarget and platform.moveFile(old, target .. M.KEEP, false)
+      return false,
+        'relecture finale différente et fichier écrit impossible à retirer ('
+          .. tostring(de)
+          .. ') : '
+          .. (
+            hadTarget
+              and ('le fichier précédent est gardé dans ' .. paths.basename(kept and (target .. M.KEEP) or old))
+            or 'aucun fichier précédent'
+          )
+    end
     if hadTarget then
-      platform.moveFile(old, target, false)
+      local mvOk = platform.moveFile(old, target, false)
+      if not mvOk then
+        return false, 'relecture finale différente : fichier précédent gardé dans ' .. paths.basename(old)
+      end
     end
     return false, 'relecture finale différente : fichier précédent remis en place'
   end

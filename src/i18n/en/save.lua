@@ -79,4 +79,6 @@ return {
   ['save.note.gridRebuilt'] = '{file}: end grid rebuilt exactly with the game’s rule.',
   ['save.note.gridFailed'] = '{file}: end grid not rebuilt ({message}).',
   ['save.note.gridRemoved'] = '{file}: written without an end grid.',
+  ['verify.newOrigin'] = 'The mod changed while editing',
+  ['verify.newOriginBody'] = "The game files ({files}) were changed outside the app since the import (mod updated?). Their new version is kept as a dated origin; nothing was written. Your document is based on the previous version: check it, then save again if you want to replace the mod's new line.",
 }

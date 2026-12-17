@@ -131,7 +131,21 @@ return function(test)
     t.eq(q.pitLimiter.sTo, 400)
     t.ok(q.ignored['D04:fast_lane:120'])
     -- Nom de fichier sûr, même avec des caractères hostiles.
-    t.eq(prefs.fileName('..\\evil', 'a/b'), '__evil__a_b.json')
+    t.ok(prefs.fileName('..\\evil', 'a/b'):match('^__evil__a_b%-%x%x%x%x%x%x%x%x%.json$'))
+    -- Noms proches : fichiers distincts (empreinte du couple exact).
+    local seen = {}
+    for _, pair in ipairs({
+      { 'a b', 'gp' },
+      { 'a_b', 'gp' },
+      { 'côte', '' },
+      { 'cète', '' },
+      { 'trk', '' },
+      { 'trk', 'default' },
+    }) do
+      local n = prefs.fileName(pair[1], pair[2])
+      t.eq(seen[n], nil, 'collision ' .. n)
+      seen[n] = true
+    end
     -- Données invalides : ignorées champ par champ.
     local v = prefs.validate({
       schema = 1,

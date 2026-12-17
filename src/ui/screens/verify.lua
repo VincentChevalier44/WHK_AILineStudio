@@ -440,6 +440,15 @@ local function startSave(app, ws, u)
         color = c.ok,
         buttons = { { label = t('common.ok'), style = 'gold' } },
       })
+    elseif res.newOrigin then
+      -- R4 pendant l'édition (§17) : le mod a changé ; sa nouvelle ligne est gardée comme origine, rien n'est écrit.
+      log.warn('save.newOrigin', { files = table.concat(res.newOrigin, ',') })
+      app.dialog({
+        title = t('verify.newOrigin'),
+        body = t('verify.newOriginBody', { files = table.concat(res.newOrigin, ', ') }),
+        color = c.warn,
+        buttons = { { label = t('common.ok'), style = 'gold' } },
+      })
     else
       log.error('save.failed', { error = tostring(res.error) })
       local body = t('verify.failedBody', { message = tostring(res.error) })

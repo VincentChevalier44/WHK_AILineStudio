@@ -12,6 +12,7 @@ local M = {}
 M.MAX_UI_JSON = 256 * 1024 -- octets lus dans ui_track.json
 M.MAX_NAME = 120 -- octets du nom affiché
 M.PIT_SPEED_DEFAULT_KMH = 80 -- §7 : valeur par défaut si la session ne la donne pas (V-08)
+M.MAX_AI_BYTES = 768 * 1024 * 1024 -- octets : .ai plus gros jamais lu (Isle of Man, le plus gros connu : 151 Mo)
 M.MAX_LINE_KM = 20 -- §17 : au-delà, avertissement « ligne > 20 km »
 
 -- Lit un champ texte de ui_track.json sans décoder tout le JSON : beaucoup de fichiers de mods ne sont pas du JSON
@@ -237,6 +238,27 @@ end
 ---('notFound' | 'link' | 'notTrack', texte : import.folder.<code>).
 ---@param dir string
 ---@return scan.Layout?, string?
+-- Signe d'un vrai circuit dans un dossier sans ui_track.json : un modèle .kn5, un models*.ini, data/surfaces.ini,
+-- ou une ligne ai/fast_lane.ai lisible. Un dossier quelconque qui contient seulement ai/ est refusé (§17).
+local function looksLikeTrack(d)
+  for _, name in ipairs(platform.listDir(d) or {}) do
+    local low = name:lower()
+    if low:match('%.kn5$') or low:match('^models.*%.ini$') then
+      return true
+    end
+  end
+  if platform.exists(paths.join(d, 'data', 'surfaces.ini') or '') then
+    return true
+  end
+  local fast = paths.join(d, 'ai', 'fast_lane.ai')
+  local size = fast and platform.fileSize(fast)
+  if size and size <= M.MAX_AI_BYTES then
+    local data = platform.readFile(fast)
+    return data ~= nil and spline.read(data) ~= nil
+  end
+  return false
+end
+
 function M.validateFolder(dir)
   local d = paths.normalize(dir)
   if not d or not platform.dirExists(d) then
@@ -260,8 +282,9 @@ function M.validateFolder(dir)
     end
   end
   -- Sans ui_track.json mais avec un dossier ai/ : tracé mal rangé (mod). Tracé à la racine si le dossier a son
-  -- propre ui/ ou si le parent n'en a pas ; sinon tracé du circuit parent.
-  if platform.dirExists(paths.join(d, 'ai') or '') and parent then
+  -- propre ui/ ou si le parent n'en a pas ; sinon tracé du circuit parent. §17 : un dossier quelconque qui
+  -- contient ai/ ne suffit pas, il faut un signe de circuit (voir looksLikeTrack).
+  if platform.dirExists(paths.join(d, 'ai') or '') and parent and looksLikeTrack(d) then
     local grand = paths.dirname(parent)
     local asLayout = grand
       and not platform.dirExists(paths.join(d, 'ui') or '')
@@ -296,6 +319,11 @@ local function loadSpline(info)
   platform.yield()
   if not info.exists then
     return nil, { code = 'E_ABSENT', message = 'fichier absent' }
+  end
+  local size = platform.fileSize(info.path)
+  if size and size > M.MAX_AI_BYTES then
+    return nil,
+      { code = 'E_TOO_BIG', message = ('fichier de %d Mo, au-delà de la limite'):format(math.floor(size / 1048576)) }
   end
   local data, e = platform.readFile(info.path)
   if not data then
