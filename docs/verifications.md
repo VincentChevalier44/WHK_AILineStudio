@@ -272,6 +272,8 @@ Le détail et les SHA-256 sont dans `tests/fixtures/PROVENANCE.md`. Seuls les fi
 
 ## Tests en jeu à mener (à faire par l'utilisateur ou avec lui, sur **copies** de circuits)
 
-T-01 écritures, renommage et attributs sous `content/tracks` (primitives d'`atomic`) · T-02 ligne sans grille (`hasGrid = 0`) acceptée · T-03 champs recalculés · T-04 effet de `HINT VALUE` · T-05 nœuds `AC_*` · T-06 bords et vibreurs · T-07 lignes blanches · T-09 panneaux · T-10/T-10b `setAISpline` et enregistreur natif · T-11 relance de session · T-13 caches · T-15 capture du clavier · T-16 `Ctrl+Alt+lettre`.
+T-01 écritures, renommage et attributs sous `content/tracks` (primitives d'`atomic`) · T-02 ligne sans grille (`hasGrid = 0`) acceptée · T-03 champs recalculés · T-04 effet de `HINT VALUE` · T-05 nœuds `AC_*` · T-06 bords et vibreurs · T-07 lignes blanches · T-09 panneaux · T-10/T-10b `setAISpline` et enregistreur natif · T-11 relance de session · T-13 caches · T-15 capture du clavier · T-16 `Ctrl+Alt+lettre`. · T-17 écran Importer (rendu, clics, inventaire, « Vérifier l'écriture puis importer » ; voir `docs/revues/J3.md`).
+
+**T-01 est exécuté par l'app** (« Vérifier l'écriture puis importer », `src/core/selftest.lua`) ; son résultat est gardé dans `cfg/apps/whk_ailinestudio/selftest.json`, lié à la version de CSP.
 
 **État de J0 : non accepté.** Les preuves hors jeu sont réunies. Les points marqués « en attente » demandent une session de jeu. **J1** (lecture et écriture octet pour octet) repose sur V-02, qui est confirmé, et sur le format de V-04. Pour V-04, l'inventaire des sections et des clés suffit à lire et écrire `ai_hints.ini` en préservant tout. L'effet en jeu n'est pas nécessaire à J1. Il peut démarrer dès que les outils de qualité sont disponibles, si l'utilisateur l'accepte.

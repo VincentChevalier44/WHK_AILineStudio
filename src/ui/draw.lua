@@ -1,0 +1,139 @@
+-- Primitives de dessin en coordonnées logiques (1440 × 900), converties par scale.px().
+-- Toutes les positions sont locales à la fenêtre ; les zones cliquables passent par ui.invisibleButton pour que
+-- la fenêtre capte la souris (le jeu ne reçoit pas le clic).
+local scale = require('src/ui/scale')
+local theme = require('src/ui/theme')
+
+local M = {}
+local px = scale.px
+
+local function v(x, y)
+  return vec2(px(x), px(y))
+end
+M.v = v
+
+---Rectangle plein.
+function M.rect(x, y, w, h, color, rounding)
+  if w > 0 and h > 0 then
+    ui.drawRectFilled(v(x, y), v(x + w, y + h), color, rounding and px(rounding) or 0)
+  end
+end
+
+---Contour (épaisseur ≥ 1 px).
+function M.frame(x, y, w, h, color, thickness, rounding)
+  ui.drawRect(v(x, y), v(x + w, y + h), color, rounding and px(rounding) or 0, nil, math.max(1, px(thickness or 1)))
+end
+
+---Dégradé vertical.
+function M.vgradient(x, y, w, h, top, bottom)
+  ui.drawRectFilledMultiColor(v(x, y), v(x + w, y + h), top, top, bottom, bottom)
+end
+
+---Trait.
+function M.line(x1, y1, x2, y2, color, thickness)
+  ui.drawLine(v(x1, y1), v(x2, y2), color, math.max(1, px(thickness or 1)))
+end
+
+---Parallélogramme (bouton coupé, PDR §15.2 : coupe de 9 px). Dégradé simulé par deux bandes.
+function M.cut(x, y, w, h, color, cut, top)
+  cut = cut or 9
+  ui.drawQuadFilled(v(x + cut, y), v(x + w, y), v(x + w - cut, y + h), v(x, y + h), color)
+  if top then
+    -- Bande claire en haut : rappel du dégradé or/vert/ambre de la maquette.
+    local hh = h * 0.42
+    local c2 = cut * (hh / h)
+    ui.drawQuadFilled(v(x + cut, y), v(x + w, y), v(x + w - c2, y + hh), v(x + cut - c2, y + hh), top)
+  end
+end
+
+---Cercle plein.
+function M.circle(x, y, r, color)
+  ui.drawCircleFilled(v(x, y), math.max(1, px(r)), color, 16)
+end
+
+---Texte à une position (police, taille logique).
+function M.text(str, face, size, x, y, color)
+  ui.pushDWriteFont(theme.font(face))
+  ui.dwriteDrawText(str, scale.font(size), v(x, y), color or theme.c.text)
+  ui.popDWriteFont()
+end
+
+---Texte dans un cadre, aligné ('start' | 'center' | 'end'), avec retour à la ligne facultatif.
+function M.textBox(str, face, size, x, y, w, h, ha, va, wrap, color)
+  local A = ui.Alignment
+  local function al(a)
+    return a == 'center' and A.Center or a == 'end' and A.End or A.Start
+  end
+  ui.pushDWriteFont(theme.font(face))
+  ui.dwriteDrawTextClipped(
+    str,
+    scale.font(size),
+    v(x, y),
+    v(x + w, y + h),
+    al(ha),
+    al(va or 'center'),
+    wrap == true,
+    color or theme.c.text
+  )
+  ui.popDWriteFont()
+end
+
+---Taille d'un texte en unités logiques.
+---@return number w, number h
+function M.measure(str, face, size, wrapWidth)
+  ui.pushDWriteFont(theme.font(face))
+  local s = ui.measureDWriteText(str, scale.font(size), wrapWidth and px(wrapWidth) or -1)
+  ui.popDWriteFont()
+  return s.x / scale.k, s.y / scale.k
+end
+
+---Image (chemin relatif à l'app).
+function M.image(path, x, y, w, h, color)
+  ui.drawImage(path, v(x, y), v(x + w, y + h), color or rgbm.colors.white)
+end
+
+-- Quand un dialogue est ouvert, l'écran en dessous est inerte : ses zones ne réagissent plus.
+M.inert = false
+
+---Zone cliquable : renvoie cliqué, survolé.
+---@return boolean clicked, boolean hovered
+function M.hit(id, x, y, w, h)
+  if M.inert then
+    return false, false
+  end
+  ui.setCursor(v(x, y))
+  local clicked = ui.invisibleButton(id, vec2(math.max(1, px(w)), math.max(1, px(h))))
+  local hovered = ui.itemHovered()
+  if hovered then
+    ui.setMouseCursor(ui.MouseCursor.Hand)
+  end
+  return clicked == true, hovered
+end
+
+---Rognage dans un cadre logique.
+function M.clip(x, y, w, h)
+  ui.pushClipRect(v(x, y), v(x + w, y + h), true)
+end
+
+function M.unclip()
+  ui.popClipRect()
+end
+
+---La souris est-elle dans le cadre ?
+function M.hovered(x, y, w, h)
+  return ui.rectHovered(v(x, y), v(x + w, y + h), true)
+end
+
+---Rayures jaunes sous les zones de réglage (PDR §15.2).
+function M.hatch(x, y, w, h)
+  local c = rgbm(theme.c.accent.r, theme.c.accent.g, theme.c.accent.b, 0.45)
+  M.clip(x, y, w, h)
+  local step = 20
+  for i = -1, math.ceil(w / step) + 1 do
+    local x0 = x + i * step
+    ui.drawQuadFilled(v(x0, y + h), v(x0 + 10, y + h), v(x0 + 10 + h * 0.58, y), v(x0 + h * 0.58, y), c)
+  end
+  M.unclip()
+end
+
+return M

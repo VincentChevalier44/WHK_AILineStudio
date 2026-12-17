@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>WHK AI LineStudio — langues</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;1,600;1,700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#050607}
+button,input{font-family:inherit;color:inherit}
+button{cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:1px solid #FFD84D;outline-offset:2px}
+.k{font:600 11px/1 'Barlow Condensed',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#7F8E96}
+.m{font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums}
+.n{font-family:'Barlow Condensed',sans-serif;font-variant-numeric:tabular-nums}
+.cut{clip-path:polygon(9px 0,100% 0,calc(100% - 9px) 100%,0 100%);font-style:italic}
+.chk{background-image:linear-gradient(45deg,#1A2227 25%,transparent 25%,transparent 75%,#1A2227 75%),linear-gradient(45deg,#1A2227 25%,transparent 25%,transparent 75%,#1A2227 75%);background-size:8px 8px;background-position:0 0,4px 4px}
+header{position:relative}
+header::after{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:linear-gradient(90deg,#F5C518,#FFE38A 35%,transparent 75%)}
+.hatch{height:4px;background:repeating-linear-gradient(-60deg,#F5C518 0 10px,transparent 10px 20px);opacity:.45}
+.row:hover{background:#12181C}
+.tool:hover{background:#12181C}
+input[type=range]{width:100%;accent-color:#F5C518;height:16px;margin:0}
+.plate{display:grid;place-items:center;flex:none;width:34px;height:24px;background:linear-gradient(180deg,#FFE38A 0%,#F5C518 52%,#D9A400 100%);color:#1A1300;font:italic 700 14px/1 'Barlow Condensed',sans-serif;clip-path:polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%)}
+.ov{position:absolute;box-sizing:border-box;border-radius:18px;background:linear-gradient(180deg,rgba(24,32,39,.82),rgba(9,12,16,.82));backdrop-filter:blur(18px) saturate(1.25);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07),inset 0 1px 0 rgba(255,255,255,.12),0 18px 40px rgba(0,0,0,.42);color:#EEF3F5;overflow:hidden;display:flex;flex-direction:column}
+.ov::before{content:"";position:absolute;left:18px;top:0;width:40px;height:2px;border-radius:0 0 2px 2px;background:linear-gradient(90deg,#F5C518,#FFE38A)}
+.ov::after{content:"";position:absolute;right:6px;bottom:6px;width:14px;height:14px;background:radial-gradient(circle at 11.5px 11.5px,rgba(255,255,255,.34) 1.4px,transparent 1.9px),radial-gradient(circle at 5.5px 11.5px,rgba(255,255,255,.34) 1.4px,transparent 1.9px),radial-gradient(circle at 11.5px 5.5px,rgba(255,255,255,.34) 1.4px,transparent 1.9px)}
+.hd{display:flex;align-items:center;gap:8px;padding:14px 16px 10px;font:600 13px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#AEBBC2}
+.chip{padding:4px 9px;border-radius:999px;background:rgba(255,255,255,.07);font:600 11px/1 'Barlow Condensed',sans-serif;letter-spacing:.08em;color:#EEF3F5;text-transform:uppercase}
+.grid{background-image:linear-gradient(#10161A 1px,transparent 1px),linear-gradient(90deg,#10161A 1px,transparent 1px);background-size:40px 40px}
+@keyframes pulse{from{box-shadow:0 0 0 0 rgba(255,216,77,.55)}to{box-shadow:0 0 0 14px rgba(255,216,77,0)}}
+@media (prefers-reduced-motion:reduce){.pulse{animation:none!important}}
+</style>
+</helmet>
+<div style="width:1440px;height:900px;display:grid;grid-template-rows:44px 40px minmax(0,1fr) 28px;background:#0B0E11;color:#E8EEF0;font-family:'Barlow',sans-serif;font-size:13px;overflow:hidden;box-shadow:inset 0 0 0 1px #1A2227">
+<header style="display:flex;align-items:stretch;border-bottom:1px solid #1A2227;background:#080A0C">
+<div class="chk" style="width:44px;border-right:1px solid #1A2227" aria-hidden="true"></div>
+<div style="display:flex;align-items:center;gap:8px;padding:0 18px;border-right:1px solid #1A2227">
+<img src="./assets/whk-ai-linestudio-casque.png" alt="" width="28" height="28" style="display:block;width:28px;height:28px">
+<span style="font:italic 700 18px/1 'Barlow Condensed',sans-serif;letter-spacing:.04em">WHK <span style="color:#FFD84D">AI LINE</span></span>
+<span style="padding:3px 9px;background:linear-gradient(180deg,#FFE38A 0%,#F5C518 52%,#D9A400 100%);color:#1A1300;font:italic 700 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.08em;clip-path:polygon(5px 0,100% 0,calc(100% - 5px) 100%,0 100%)">STUDIO</span>
+</div>
+<nav aria-label="Étapes" style="display:flex"><a href="Accueil.dc.html" style="display:flex;align-items:center;gap:8px;padding:0 16px;text-decoration:none;color:#8FA0A8;font:italic 600 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.12em;text-transform:uppercase"><span style="display:grid;place-items:center;width:22px;height:16px;background:#1E262C;color:#C9D3D7;font:italic 700 11px/1 'Barlow Condensed',sans-serif;clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%)">01</span>Importer</a><a href="Diagnostic.dc.html" style="display:flex;align-items:center;gap:8px;padding:0 16px;text-decoration:none;color:#8FA0A8;font:italic 600 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.12em;text-transform:uppercase"><span style="display:grid;place-items:center;width:22px;height:16px;background:#1E262C;color:#C9D3D7;font:italic 700 11px/1 'Barlow Condensed',sans-serif;clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%)">02</span>Diagnostic</a><a href="Main.dc.html" style="display:flex;align-items:center;gap:8px;padding:0 16px;text-decoration:none;color:#8FA0A8;font:italic 600 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.12em;text-transform:uppercase"><span style="display:grid;place-items:center;width:22px;height:16px;background:#1E262C;color:#C9D3D7;font:italic 700 11px/1 'Barlow Condensed',sans-serif;clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%)">03</span>Éditer</a><a href="Verifier.dc.html" style="display:flex;align-items:center;gap:8px;padding:0 16px;text-decoration:none;color:#8FA0A8;font:italic 600 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.12em;text-transform:uppercase"><span style="display:grid;place-items:center;width:22px;height:16px;background:#1E262C;color:#C9D3D7;font:italic 700 11px/1 'Barlow Condensed',sans-serif;clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%)">04</span>Enregistrer</a></nav>
+<div style="margin-left:auto;display:flex;align-items:center;gap:10px;padding:0 12px"><a href="Reglages.dc.html" aria-label="Réglages de l'app" title="Réglages" style="width:30px;height:30px;display:grid;place-items:center"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="#8FA0A8" stroke-width="1.8"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" stroke="#8FA0A8" stroke-width="1.8" stroke-linecap="round"></path></svg></a>
+<button aria-label="Fermer WHK AI LineStudio" style="width:28px;height:28px;border:0;background:transparent;display:grid;place-items:center"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12" stroke="#8FA0A8" stroke-width="1.6"></path></svg></button>
+</div>
+</header>
+<nav aria-label="Réglages" style="display:flex;align-items:stretch;gap:2px;padding:0 0 0 16px;border-bottom:1px solid #1A2227;background:#0D1114"><span style="align-self:center;margin-right:8px;padding:3px 9px;background:linear-gradient(180deg,#FFE38A,#F5C518 52%,#D9A400);color:#1A1300;font:italic 700 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.08em;clip-path:polygon(5px 0,100% 0,calc(100% - 5px) 100%,0 100%)">RÉGLAGES</span><a href="Reglages.dc.html" style="display:flex;align-items:center;padding:0 14px;text-decoration:none;white-space:nowrap;color:#8FA0A8;font:600 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase">Général et affichage</a><a href="Langues.dc.html" aria-current="page" style="display:flex;align-items:center;padding:0 14px;text-decoration:none;white-space:nowrap;color:#E8EEF0;background:#141B20;box-shadow:inset 0 -2px 0 #F5C518;font:600 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase">Langues</a><a href="Versions.dc.html" style="display:flex;align-items:center;padding:0 14px;text-decoration:none;white-space:nowrap;color:#8FA0A8;font:600 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase">Versions et restauration</a><a href="APropos.dc.html" style="display:flex;align-items:center;padding:0 14px;text-decoration:none;white-space:nowrap;color:#8FA0A8;font:600 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase">WHK Racing</a></nav>
+<main style="display:grid;grid-template-columns:minmax(0,1fr) 440px;min-height:0">
+<section style="border-right:1px solid #1A2227;padding:24px;display:flex;flex-direction:column;gap:14px">
+<div style="display:flex;align-items:center"><span class="k" style="color:#E8EEF0">Packs de langue</span><span class="k" style="margin-left:auto">dépôt GitHub WHK Racing · vérifié</span></div>
+<div style="display:grid;grid-template-columns:56px minmax(0,1fr) 110px 120px 230px;gap:12px;padding:0 14px 6px" class="k"><span style="font-size:10px">Code</span><span style="font-size:10px">Langue</span><span style="font-size:10px">Version</span><span style="font-size:10px">État</span><span></span></div>
+<sc-for list="{{packs}}" as="p" hint-placeholder-count="5">
+<div style="display:grid;grid-template-columns:56px minmax(0,1fr) 110px 120px 230px;gap:12px;align-items:center;min-height:56px;padding:0 14px;background:#0D1114;box-shadow:inset 3px 0 0 {{p.bar}}">
+<span style="display:grid;place-items:center;width:40px;height:26px;background:{{p.codeBg}};color:{{p.codeFg}};font:italic 700 13px/1 'Barlow Condensed',sans-serif;clip-path:polygon(5px 0,100% 0,calc(100% - 5px) 100%,0 100%)">{{p.code}}</span>
+<span><span style="display:block;font-size:14px;font-weight:600">{{p.name}}</span><span style="display:block;font-size:11.5px;color:#8FA0A8;margin-top:3px">{{p.note}}</span></span>
+<span class="m" style="font-size:11.5px;color:#C9D3D7">{{p.ver}}</span>
+<span style="font-size:12.5px;color:{{p.stFg}}">{{p.st}}</span>
+<div style="display:flex;gap:4px;justify-content:flex-end">
+<sc-if value="{{p.canDefault}}" hint-placeholder-val="{{true}}"><button onClick="{{p.makeDefault}}" class="cut" style="height:28px;padding:0 12px;border:0;background:#151C21;color:#C9D3D7;font:700 11px/1 'Barlow Condensed',sans-serif;letter-spacing:.08em;text-transform:uppercase">Par défaut</button></sc-if>
+<button onClick="{{p.act}}" class="cut" style="height:28px;padding:0 12px;border:0;background:{{p.actBg}};color:{{p.actFg}};box-shadow:{{p.actLine}};font:700 11px/1 'Barlow Condensed',sans-serif;letter-spacing:.08em;text-transform:uppercase">{{p.actLabel}}</button>
+</div>
+</div>
+</sc-for>
+<span style="font-size:12px;color:#8FA0A8;line-height:1.45;margin-top:auto">Seules les langues installées apparaissent dans le sélecteur de langue. L’anglais est intégré à l’app et ne peut pas être désinstallé.</span>
+</section>
+<aside style="padding:24px 22px;display:flex;flex-direction:column;gap:14px;background:#0A0D10">
+<span class="k" style="color:#E8EEF0">Langue utilisée</span>
+<div style="display:flex;align-items:center;gap:12px;padding:14px;background:#0D1114;box-shadow:inset 0 0 0 1.5px #F5C518"><span class="plate" style="width:46px;height:32px;font-size:16px">{{defCode}}</span><span style="font:italic 700 20px/1 'Barlow Condensed',sans-serif;text-transform:uppercase">{{defName}}</span></div>
+<div class="hatch" style="margin:4px 0"></div>
+<span class="k">Sécurité des packs</span>
+<ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:7px;font-size:13px;line-height:1.45;color:#C9D3D7">
+<li>Téléchargés uniquement depuis le dépôt officiel, en HTTPS</li>
+<li>Empreinte vérifiée avant installation</li>
+<li>Uniquement du texte : un pack ne peut pas exécuter de code</li>
+</ul>
+<button onClick="{{checkAll}}" class="cut" style="margin-top:auto;height:40px;border:0;background:linear-gradient(180deg,#FFE38A 0%,#F5C518 52%,#D9A400 100%);color:#1A1300;font:700 13px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase">{{checkLabel}}</button>
+</aside>
+</main>
+<footer style="display:flex;align-items:center;gap:18px;padding:0 14px;border-top:1px solid #1A2227;background:#080A0C">
+<span class="k"><span style="color:#5BE38D">●</span> Packs dans Documents/Assetto Corsa/cfg/apps/whk_ailinestudio/lang/</span>
+<button aria-label="Redimensionner la fenêtre (double-clic : 100 %)" title="Glisser pour redimensionner · double-clic : 100 %" style="flex:none;margin-left:12px;width:18px;height:18px;border:0;padding:0;cursor:nwse-resize;background:radial-gradient(circle at 14px 14px,#AEBBC2 1.5px,transparent 2px),radial-gradient(circle at 8px 14px,#AEBBC2 1.5px,transparent 2px),radial-gradient(circle at 14px 8px,#AEBBC2 1.5px,transparent 2px),radial-gradient(circle at 2px 14px,#6A7880 1.5px,transparent 2px),radial-gradient(circle at 8px 8px,#6A7880 1.5px,transparent 2px),radial-gradient(circle at 14px 2px,#6A7880 1.5px,transparent 2px)"></button></footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { inst: { EN: '1.0.0', FR: '1.0.0', IT: '0.9.2' }, def: 'FR', checked: false }; }
+  renderVals() {
+    const st = this.state;
+    const GOLD = 'linear-gradient(180deg,#FFE38A 0%,#F5C518 52%,#D9A400 100%)';
+    const P = [['EN', 'English', '1.0.0', 'Intégrée'], ['FR', 'Français', '1.0.0', ''], ['IT', 'Italiano', '1.0.0', ''], ['ES', 'Español', '1.0.0', ''], ['DE', 'Deutsch', '1.0.0', '']];
+    const N = Object.fromEntries(P.map((p) => [p[0], p[1]]));
+    const set = (k, v) => { const i = { ...st.inst }; if (v) i[k] = v; else delete i[k]; this.setState({ inst: i, def: !v && st.def === k ? 'EN' : st.def }); };
+    return {
+      packs: P.map((p) => {
+        const iv = st.inst[p[0]], builtin = p[0] === 'EN', old = iv && iv !== p[2];
+        const lab = !iv ? 'Installer' : old ? 'Mettre à jour' : builtin ? 'Intégrée' : 'Désinstaller';
+        return { code: p[0], name: p[1], note: builtin ? 'Langue de base de l’app' : (st.def === p[0] ? 'Langue utilisée' : ''), ver: iv ? (old ? iv + ' → ' + p[2] : iv) : p[2], st: !iv ? 'Non installée' : old ? 'Mise à jour dispo' : 'Installée', stFg: !iv ? '#8FA0A8' : old ? '#FFC247' : '#5BE38D', bar: st.def === p[0] ? '#F5C518' : 'transparent', codeBg: iv ? GOLD : '#1E262C', codeFg: iv ? '#1A1300' : '#8FA0A8', canDefault: !!iv && st.def !== p[0], makeDefault: () => this.setState({ def: p[0] }), actLabel: lab, actBg: !iv || old ? GOLD : (builtin ? '#0B0E11' : 'rgba(255,90,101,.12)'), actFg: !iv || old ? '#1A1300' : (builtin ? '#7F8E96' : '#FF9AA1'), actLine: !iv || old || builtin ? 'none' : 'inset 0 0 0 1px rgba(255,90,101,.55)', act: builtin ? () => {} : () => set(p[0], !iv || old ? p[2] : null) };
+      }),
+      defCode: st.def, defName: N[st.def],
+      checkAll: () => this.setState({ checked: true }), checkLabel: st.checked ? 'À jour · vérifié à l’instant' : 'Rechercher les mises à jour'
+    };
+  }
+}
+</script>
+</body>
+</html>

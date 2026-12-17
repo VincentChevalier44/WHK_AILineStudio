@@ -128,6 +128,7 @@ end
 -- État d'un fichier en jeu. L'empreinte en cache est réutilisée si taille et date n'ont pas bougé (date connue).
 ---@return backup.FileState?, string?
 local function fileState(path, cache, needData)
+  platform.yield()
   local attr = platform.attributes(path)
   if not attr then
     return { absent = true }
@@ -142,6 +143,7 @@ local function fileState(path, cache, needData)
   if not data then
     return nil, 'lecture impossible de ' .. paths.basename(path) .. ' (' .. tostring(e) .. ')'
   end
+  platform.yield()
   local sha = platform.sha256(data)
   if not sha then
     return nil, 'empreinte SHA-256 indisponible'

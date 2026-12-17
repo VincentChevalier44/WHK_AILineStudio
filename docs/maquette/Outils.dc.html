@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>WHK AI LineStudio — options des outils et consignes IA</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;1,600;1,700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#050607}
+button,input{font-family:inherit;color:inherit}
+button{cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:1px solid #FFD84D;outline-offset:2px}
+.k{font:600 11px/1 'Barlow Condensed',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#7F8E96}
+.m{font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums}
+.n{font-family:'Barlow Condensed',sans-serif;font-variant-numeric:tabular-nums}
+.cut{clip-path:polygon(9px 0,100% 0,calc(100% - 9px) 100%,0 100%);font-style:italic}
+.chk{background-image:linear-gradient(45deg,#1A2227 25%,transparent 25%,transparent 75%,#1A2227 75%),linear-gradient(45deg,#1A2227 25%,transparent 25%,transparent 75%,#1A2227 75%);background-size:8px 8px;background-position:0 0,4px 4px}
+header{position:relative}
+header::after{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:linear-gradient(90deg,#F5C518,#FFE38A 35%,transparent 75%)}
+.hatch{height:4px;background:repeating-linear-gradient(-60deg,#F5C518 0 10px,transparent 10px 20px);opacity:.45}
+.row:hover{background:#12181C}
+.tool:hover{background:#12181C}
+input[type=range]{width:100%;accent-color:#F5C518;height:16px;margin:0}
+.plate{display:grid;place-items:center;flex:none;width:34px;height:24px;background:linear-gradient(180deg,#FFE38A 0%,#F5C518 52%,#D9A400 100%);color:#1A1300;font:italic 700 14px/1 'Barlow Condensed',sans-serif;clip-path:polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%)}
+.ov{position:absolute;box-sizing:border-box;border-radius:18px;background:linear-gradient(180deg,rgba(24,32,39,.82),rgba(9,12,16,.82));backdrop-filter:blur(18px) saturate(1.25);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07),inset 0 1px 0 rgba(255,255,255,.12),0 18px 40px rgba(0,0,0,.42);color:#EEF3F5;overflow:hidden;display:flex;flex-direction:column}
+.ov::before{content:"";position:absolute;left:18px;top:0;width:40px;height:2px;border-radius:0 0 2px 2px;background:linear-gradient(90deg,#F5C518,#FFE38A)}
+.ov::after{content:"";position:absolute;right:6px;bottom:6px;width:14px;height:14px;background:radial-gradient(circle at 11.5px 11.5px,rgba(255,255,255,.34) 1.4px,transparent 1.9px),radial-gradient(circle at 5.5px 11.5px,rgba(255,255,255,.34) 1.4px,transparent 1.9px),radial-gradient(circle at 11.5px 5.5px,rgba(255,255,255,.34) 1.4px,transparent 1.9px)}
+.hd{display:flex;align-items:center;gap:8px;padding:14px 16px 10px;font:600 13px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#AEBBC2}
+.chip{padding:4px 9px;border-radius:999px;background:rgba(255,255,255,.07);font:600 11px/1 'Barlow Condensed',sans-serif;letter-spacing:.08em;color:#EEF3F5;text-transform:uppercase}
+.grid{background-image:linear-gradient(#10161A 1px,transparent 1px),linear-gradient(90deg,#10161A 1px,transparent 1px);background-size:40px 40px}
+@keyframes pulse{from{box-shadow:0 0 0 0 rgba(255,216,77,.55)}to{box-shadow:0 0 0 14px rgba(255,216,77,0)}}
+@media (prefers-reduced-motion:reduce){.pulse{animation:none!important}}
+</style>
+</helmet>
+<div style="width:1440px;height:900px;box-sizing:border-box;padding:28px 32px;background:#0B0E11;color:#E8EEF0;font-family:'Barlow',sans-serif;font-size:13px;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:18px;box-shadow:inset 0 0 0 1px #1A2227">
+<header style="display:flex;align-items:flex-end;gap:20px">
+<div><div class="k" style="color:#FFD84D">Éditeur · panneau d’options</div><h1 style="margin:8px 0 0;font:italic 700 30px/1 'Barlow Condensed',sans-serif;text-transform:uppercase">Options de chaque outil</h1></div>
+<p style="margin:0 0 3px auto;max-width:620px;font-size:13.5px;line-height:1.5;color:#C5D0D5">Le panneau s’affiche sous l’astuce, au-dessus de la carte, pour l’outil actif seulement. Chaque réglage est mémorisé.</p>
+</header>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;min-height:0">
+<sc-for list="{{tools}}" as="t" hint-placeholder-count="6">
+<article style="display:flex;flex-direction:column;gap:11px;padding:16px;background:#0D1114;box-shadow:inset 0 0 0 1px #1A2227">
+<div style="display:flex;align-items:center;gap:10px"><span style="display:grid;place-items:center;width:30px;height:30px;background:linear-gradient(180deg,#FFE38A,#F5C518 52%,#D9A400);clip-path:polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%)"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="{{t.icon}}" fill="none" stroke="#1A1300" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"></path></svg></span><span style="font:italic 700 18px/1 'Barlow Condensed',sans-serif;text-transform:uppercase">{{t.name}}</span><span class="m" style="margin-left:auto;font-size:10px;color:#8FA0A8;border:1px solid #1E262C;padding:2px 6px;border-radius:2px">{{t.key}}</span></div>
+<sc-for list="{{t.opts}}" as="o" hint-placeholder-count="3">
+<div style="display:flex;flex-direction:column;gap:5px"><div style="display:flex;justify-content:space-between"><span style="font-size:12.5px;color:#C9D3D7">{{o.label}}</span><span class="m" style="font-size:11.5px">{{o.val}}</span></div><div style="height:4px;border-radius:2px;background:#1E262C"><div style="height:4px;border-radius:2px;width:{{o.pct}}%;background:#F5C518"></div></div></div>
+</sc-for>
+<span style="font-size:12px;color:#8FA0A8;line-height:1.4;margin-top:auto">{{t.note}}</span>
+</article>
+</sc-for>
+</div>
+<section aria-label="Consignes IA" style="padding:16px;background:#0D1114;box-shadow:inset 0 0 0 1px #1A2227;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:10px"><span class="k" style="color:#E8EEF0">Consignes de vitesse · ai_hints.ini</span><span class="k" style="margin-left:auto">{{hintCount}} zones · aucune ne se chevauche</span><button onClick="{{addHint}}" class="cut" style="height:28px;padding:0 14px;border:0;background:linear-gradient(180deg,#FFE38A,#F5C518 52%,#D9A400);color:#1A1300;font:700 11.5px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase">Ajouter une zone</button></div>
+<div style="position:relative;height:22px;background:#0A0D10;box-shadow:inset 0 0 0 1px #1E262C"><sc-for list="{{hints}}" as="h" hint-placeholder-count="4"><span style="position:absolute;top:3px;bottom:3px;left:{{h.l}}%;width:{{h.w}}%;background:{{h.col}};opacity:.85"></span></sc-for></div>
+<div style="display:grid;grid-template-columns:70px repeat(3,minmax(0,1fr)) 120px 90px;gap:10px;padding:0 10px" class="k"><span style="font-size:10px">Zone</span><span style="font-size:10px">Début</span><span style="font-size:10px">Fin</span><span style="font-size:10px">Virage</span><span style="font-size:10px;text-align:right">Vitesse IA</span><span></span></div>
+<sc-for list="{{hints}}" as="h" hint-placeholder-count="4">
+<div style="display:grid;grid-template-columns:70px repeat(3,minmax(0,1fr)) 120px 90px;gap:10px;align-items:center;min-height:30px;padding:0 10px;background:#0B0E11"><span class="m" style="font-size:11.5px">HINT_{{h.i}}</span><span class="m" style="font-size:12px">{{h.from}} m</span><span class="m" style="font-size:12px">{{h.to}} m</span><span style="font-size:12.5px;color:#C9D3D7">{{h.corner}}</span><span class="n" style="font-size:15px;font-weight:700;text-align:right;color:{{h.col}}">{{h.val}} %</span><button onClick="{{h.del}}" aria-label="Supprimer la zone {{h.i}}" style="justify-self:end;border:0;background:transparent;color:#FF9AA1;font:700 11px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase;padding:6px 0">Supprimer</button></div>
+</sc-for>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { hints: [[1024, 1208, 'V1 · freinage', 96], [2000, 2192, 'V3 · épingle', 98], [3520, 3672, 'V5 · sortie', 98], [4420, 4600, 'V7', 102]] }; }
+  renderVals() {
+    const st = this.state;
+    const T = [
+      ['Sélectionner', 'V', 'M5 3l13 8-6 1.5L9 19z', [['Rayon d’influence', '40 m', 40], ['Atténuation aux bords', 'douce', 60], ['Aimanter au bord de piste', '0,3 m', 20]], 'Maj + clic : plusieurs points. Flèches : déplacer de 0,1 m.'],
+      ['Redessiner', 'D', 'M4 20c3-1 4-6 8-8s6-6 8-8M4 20l2-5 3 3z', [['Lissage du tracé', '50 %', 50], ['Raccord aux extrémités', '15 m', 30], ['Rester sur la piste', 'oui', 100]], 'Le nouveau tracé remplace l’ancien entre les deux points d’ancrage.'],
+      ['Lisser', 'S', 'M3 15c3 0 3-6 6-6s3 6 6 6 3-6 6-6', [['Taille du pinceau', '30 m', 30], ['Force', '40 %', 40], ['Garder la corde', 'oui', 100]], 'Molette : taille du pinceau. Les points d’ancrage ne bougent pas.'],
+      ['Freinage', 'B', 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18M9 8h4a2 2 0 0 1 0 4H9zm0 4h4.5a2 2 0 0 1 0 4H9z', [['Pas de déplacement', '5 m', 25], ['Consigne liée', 'auto', 100], ['Catégorie de référence', 'F1 · DRS', 70]], 'Glisser un repère B écrit la ligne et la consigne ai_hints de la zone.'],
+      ['Vitesse cible', 'T', 'M4 18a8 8 0 1 1 16 0M12 18l4-6', [['Valeur peinte', '96 %', 53], ['Longueur minimale', '40 m', 20], ['Transition', '20 m', 35]], 'Écrit uniquement dans ai_hints.ini. 100 % = vitesse calculée par le jeu.'],
+      ['Marges de piste', 'M', 'M6 3v18M18 3v18M9 12h6', [['Marge gauche', '4,8 m', 80], ['Marge droite', '4,8 m', 80], ['Garde au bord', '0,4 m', 15]], 'Largeur que les IA peuvent utiliser pour dépasser et se défendre.']
+    ];
+    const tot = 5120;
+    return {
+      tools: T.map((t) => ({ name: t[0], key: t[1], icon: t[2], note: t[4], opts: t[3].map((o) => ({ label: o[0], val: o[1], pct: o[2] })) })),
+      hintCount: st.hints.length,
+      addHint: () => this.setState({ hints: st.hints.concat([[4700, 4800, 'V8', 100]]) }),
+      hints: st.hints.map((h, i) => ({ i, from: h[0], to: h[1], corner: h[2], val: h[3], l: h[0] / tot * 100, w: (h[1] - h[0]) / tot * 100, col: h[3] < 100 ? '#FFB020' : (h[3] > 100 ? '#5AA9FF' : '#AEBBC2'), del: () => this.setState({ hints: st.hints.filter((_, j) => j !== i) }) }))
+    };
+  }
+}
+</script>
+</body>
+</html>

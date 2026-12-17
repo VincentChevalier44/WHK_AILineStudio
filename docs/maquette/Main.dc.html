@@ -1,0 +1,659 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>WHK AI LineStudio — éditeur de trajectoire</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;1,600;1,700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#050607}
+button,input{font-family:inherit;color:inherit}
+button{cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:1px solid #FFD84D;outline-offset:2px}
+.k{font:600 11px/1 'Barlow Condensed',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#7F8E96}
+.m{font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums}
+.n{font-family:'Barlow Condensed',sans-serif;font-variant-numeric:tabular-nums}
+.cut{clip-path:polygon(9px 0,100% 0,calc(100% - 9px) 100%,0 100%);font-style:italic}
+.chk{background-image:linear-gradient(45deg,#1A2227 25%,transparent 25%,transparent 75%,#1A2227 75%),linear-gradient(45deg,#1A2227 25%,transparent 25%,transparent 75%,#1A2227 75%);background-size:8px 8px;background-position:0 0,4px 4px}
+header{position:relative}
+header::after{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:linear-gradient(90deg,#F5C518,#FFE38A 35%,transparent 75%)}
+.hatch{height:4px;background:repeating-linear-gradient(-60deg,#F5C518 0 10px,transparent 10px 20px);opacity:.45}
+.row:hover{background:#12181C}
+.tool:hover{background:#12181C}
+input[type=range]{width:100%;accent-color:#F5C518;height:16px;margin:0}
+.grid{background-image:linear-gradient(#10161A 1px,transparent 1px),linear-gradient(90deg,#10161A 1px,transparent 1px);background-size:40px 40px}
+@keyframes pulse{from{box-shadow:0 0 0 0 rgba(255,216,77,.55)}to{box-shadow:0 0 0 14px rgba(255,216,77,0)}}
+@media (prefers-reduced-motion:reduce){.pulse{animation:none!important}}
+</style>
+</helmet>
+<div style="width:1440px;height:900px;display:grid;grid-template-rows:44px minmax(0,1fr) 28px;background:#0B0E11;color:#E8EEF0;font-family:'Barlow',sans-serif;font-size:13px;overflow:hidden;box-shadow:inset 0 0 0 1px #1A2227">
+
+<header style="display:flex;align-items:stretch;border-bottom:1px solid #1A2227;background:#080A0C">
+<div class="chk" style="width:44px;border-right:1px solid #1A2227" aria-hidden="true"></div>
+<div style="display:flex;align-items:center;gap:8px;padding:0 18px;border-right:1px solid #1A2227">
+<img src="./assets/whk-ai-linestudio-casque.png" alt="" width="28" height="28" style="display:block;width:28px;height:28px">
+<span style="font:italic 700 18px/1 'Barlow Condensed',sans-serif;letter-spacing:.04em">WHK <span style="color:#FFD84D">AI LINE</span></span>
+<span style="padding:3px 9px;background:linear-gradient(180deg,#FFE38A 0%,#F5C518 52%,#D9A400 100%);color:#1A1300;font:italic 700 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.08em;clip-path:polygon(5px 0,100% 0,calc(100% - 5px) 100%,0 100%)">STUDIO</span>
+</div>
+<nav aria-label="Étapes" style="display:flex"><a href="Accueil.dc.html" style="display:flex;align-items:center;gap:8px;padding:0 16px;text-decoration:none;color:#8FA0A8;font:italic 600 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.12em;text-transform:uppercase"><span style="display:grid;place-items:center;width:22px;height:16px;background:#1E262C;color:#5BE38D;font:italic 700 11px/1 'Barlow Condensed',sans-serif;clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%)">✓</span>Importer</a><a href="Diagnostic.dc.html" style="display:flex;align-items:center;gap:8px;padding:0 16px;text-decoration:none;color:#8FA0A8;font:italic 600 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.12em;text-transform:uppercase"><span style="display:grid;place-items:center;width:22px;height:16px;background:#1E262C;color:#5BE38D;font:italic 700 11px/1 'Barlow Condensed',sans-serif;clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%)">✓</span>Diagnostic</a><a href="Main.dc.html" aria-current="page" style="display:flex;align-items:center;gap:8px;padding:0 16px;text-decoration:none;color:#E8EEF0;box-shadow:inset 0 -2px 0 #F5C518;font:italic 600 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.12em;text-transform:uppercase"><span style="display:grid;place-items:center;width:22px;height:16px;background:linear-gradient(180deg,#FFE38A,#F5C518 52%,#D9A400);color:#1A1300;font:italic 700 11px/1 'Barlow Condensed',sans-serif;clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%)">03</span>Éditer</a><a href="Verifier.dc.html" style="display:flex;align-items:center;gap:8px;padding:0 16px;text-decoration:none;color:#8FA0A8;font:italic 600 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.12em;text-transform:uppercase"><span style="display:grid;place-items:center;width:22px;height:16px;background:#1E262C;color:#C9D3D7;font:italic 700 11px/1 'Barlow Condensed',sans-serif;clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%)">04</span>Enregistrer</a></nav>
+<div style="margin-left:auto;display:flex;align-items:center;gap:10px;padding:0 12px">
+<span class="k" style="display:flex;align-items:center;gap:7px"><span style="width:8px;height:8px;background:#F5C518;transform:rotate(45deg)"></span><span class="m" style="letter-spacing:0;font-size:11.5px;color:#E8EEF0;text-transform:none">fast_lane.ai · ai_hints.ini</span><span style="color:#FFB020">· {{editsLabel}}</span></span>
+<div style="display:flex;gap:2px">
+<button aria-label="Annuler la dernière modification (Ctrl+Z)" title="Annuler · Ctrl+Z" onClick="{{undo}}" style="width:32px;height:28px;border:0;background:#151C21;display:grid;place-items:center"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" fill="none" stroke="#C9D3D7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+<button aria-label="Rétablir (Ctrl+Maj+Z)" title="Rétablir · Ctrl+Maj+Z" style="width:32px;height:28px;border:0;background:#151C21;display:grid;place-items:center"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3" fill="none" stroke="#7F8E96" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+</div>
+<a href="Verifier.dc.html" class="cut" style="display:flex;align-items:center;height:30px;padding:0 18px;text-decoration:none;background:linear-gradient(180deg,#74D99E 0%,#3FAE6B 52%,#2E8A52 100%);color:#04180C;font:700 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase">Enregistrer</a>
+<a href="Reglages.dc.html" aria-label="Réglages de l'app" title="Réglages" style="width:30px;height:30px;display:grid;place-items:center"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="#8FA0A8" stroke-width="1.8"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" stroke="#8FA0A8" stroke-width="1.8" stroke-linecap="round"></path></svg></a>
+<button aria-label="Fermer WHK AI LineStudio" style="width:28px;height:28px;border:0;background:transparent;display:grid;place-items:center"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12" stroke="#8FA0A8" stroke-width="1.6"></path></svg></button>
+</div>
+</header>
+
+<div style="display:grid;grid-template-columns:212px minmax(0,1fr) 336px;min-height:0">
+
+<!-- Rail gauche : outils et calques -->
+<aside aria-label="Outils" style="border-right:1px solid #1A2227;background:#0D1114;display:flex;flex-direction:column;min-height:0">
+<div style="padding:14px 14px 8px" class="k">Outils</div>
+<div role="radiogroup" aria-label="Outil actif" style="display:flex;flex-direction:column">
+<sc-for list="{{tools}}" as="t" hint-placeholder-count="6">
+<button role="radio" aria-checked="{{t.checked}}" onClick="{{t.pick}}" class="tool" style="display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:8px;height:44px;padding:0 12px 0 14px;border:0;text-align:left;background:{{t.bg}};box-shadow:inset 3px 0 0 {{t.bar}}">
+<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="{{t.icon}}" fill="none" stroke="{{t.ic}}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+<span style="font:600 14px/1 'Barlow Condensed',sans-serif;letter-spacing:.05em;text-transform:uppercase;color:{{t.fg}}">{{t.label}}</span>
+<span class="m" style="font-size:10px;color:#8FA0A8;border:1px solid #1E262C;padding:2px 5px;border-radius:2px">{{t.key}}</span>
+</button>
+</sc-for>
+</div>
+<div class="hatch" style="margin:12px 14px 0"></div>
+<div style="padding:14px 14px 6px" class="k">Calques</div>
+<div style="display:flex;flex-direction:column;padding:0 6px">
+<sc-for list="{{layers}}" as="l" hint-placeholder-count="6">
+<label style="display:grid;grid-template-columns:14px minmax(0,1fr) auto;align-items:center;gap:9px;height:33px;padding:0 8px;cursor:pointer">
+<span style="width:14px;height:4px;border-radius:2px;background:{{l.sw}}"></span>
+<span style="font-size:13px;color:{{l.fg}}">{{l.label}}</span>
+<button role="switch" aria-checked="{{l.on}}" aria-label="{{l.label}}" onClick="{{l.toggle}}" style="width:32px;height:18px;border:0;border-radius:9px;padding:2px;background:{{l.trk}};display:flex;justify-content:{{l.jus}}"><span style="width:14px;height:14px;border-radius:50%;background:{{l.knob}}"></span></button>
+</label>
+</sc-for>
+</div>
+<div style="margin-top:auto;padding:14px;border-top:1px solid #1A2227;display:flex;flex-direction:column;gap:10px;background:#0A0D10">
+<span class="k" style="color:#E8EEF0">En piste</span>
+<span style="font-size:12.5px;line-height:1.45;color:#AEBBC2">Roulez un tour : votre trajectoire devient la nouvelle ligne IA.</span>
+<a href="EnPiste.dc.html" class="cut" style="display:flex;align-items:center;justify-content:center;gap:8px;height:36px;text-decoration:none;background:#151C21;box-shadow:inset 0 0 0 1px rgba(245,197,24,.5);color:#FFD84D;font:700 13px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase"><span style="width:8px;height:8px;border-radius:50%;background:#FF5A65"></span>Enregistrer en roulant</a>
+</div>
+</aside>
+
+<!-- Centre : vue du circuit + profil -->
+<div style="display:grid;grid-template-rows:minmax(0,1fr) 196px;min-width:0;min-height:0">
+<section aria-label="Vue du circuit" class="grid" style="position:relative;background-color:#080B0D;overflow:hidden">
+
+<div style="position:absolute;left:11px;top:40px;width:880px;height:560px">
+<svg width="880" height="560" viewBox="50 20 880 560" aria-hidden="true" style="position:absolute;inset:0"><path d="M200.0 505.0 L207.4 505.2 L214.8 505.3 L222.2 505.5 L229.6 505.7 L237.0 505.8 L244.4 505.9 L251.7 506.1 L259.1 506.2 L266.5 506.3 L273.9 506.4 L281.3 506.5 L288.7 506.7 L296.1 506.8 L303.5 506.9 L310.9 507.0 L318.3 507.1 L325.7 507.1 L333.1 507.2 L340.5 507.3 L347.9 507.4 L355.3 507.5 L362.7 507.5 L370.0 507.6 L377.4 507.7 L384.8 507.7 L392.2 507.8 L399.6 507.8 L407.0 507.9 L414.4 507.9 L421.8 507.9 L429.2 508.0 L436.6 508.0 L444.0 508.0 L451.4 508.0 L458.8 508.0 L466.2 508.0 L473.6 508.0 L481.0 507.9 L488.3 507.9 L495.7 507.9 L503.1 507.8 L510.5 507.8 L517.9 507.7 L525.3 507.6 L532.7 507.6 L540.1 507.5 L547.5 507.4 L554.9 507.3 L562.3 507.3 L569.7 507.2 L577.1 507.1 L584.5 507.0 L591.9 506.9 L599.3 506.8 L606.6 506.7 L614.0 506.5 L621.4 506.4 L628.8 506.3 L636.2 506.2 L643.6 506.0 L651.0 505.9 L658.4 505.7 L665.8 505.6 L673.2 505.4 L680.6 505.2 L688.0 505.1 L695.4 504.9 L702.8 504.7 L710.1 504.5 L717.5 504.3 L724.9 504.1 L732.3 503.4 L739.3 501.0 L746.1 498.2 L752.5 494.5 L758.1 489.7 L762.9 484.1 L766.9 477.9 L770.1 471.3 L772.1 464.1 L773.1 456.8 L773.6 449.4 L773.9 442.1 L774.1 434.7 L773.8 427.3 L773.4 419.9 L772.9 412.5 L772.4 405.1 L772.0 397.8 L771.7 390.4 L771.8 383.0 L772.3 375.6 L773.0 368.2 L773.8 360.9 L775.0 353.6 L776.4 346.3 L778.4 339.2 L781.0 332.3 L784.4 325.7 L788.9 319.8 L794.0 314.5 L799.4 309.5 L804.8 304.4 L809.8 298.9 L814.1 293.0 L818.4 286.9 L822.6 280.8 L826.4 274.5 L829.9 268.0 L832.6 261.1 L834.4 254.0 L834.7 246.6 L834.0 239.2 L832.7 231.9 L831.4 224.7 L830.4 217.3 L830.0 210.0 L829.9 202.6 L829.8 195.2 L829.8 187.8 L829.8 180.4 L829.9 173.0 L830.1 165.6 L830.4 158.2 L830.9 150.8 L831.6 143.5 L832.6 136.2 L834.4 129.0 L836.6 121.9 L839.2 115.0 L841.9 108.1 L844.2 101.1 L845.8 93.9 L845.8 86.5 L844.4 79.2 L841.8 72.3 L838.0 66.0 L833.0 60.5 L827.3 55.9 L821.1 51.9 L814.0 49.9 L806.7 49.0 L799.3 48.5 L791.9 48.1 L784.5 47.8 L777.1 47.7 L769.7 47.6 L762.3 47.6 L754.9 47.6 L747.5 47.6 L740.1 47.7 L732.8 47.8 L725.4 47.9 L718.0 48.1 L710.6 48.2 L703.2 48.4 L695.8 48.6 L688.4 48.7 L681.0 48.9 L673.6 49.1 L666.2 49.3 L658.8 49.5 L651.4 49.7 L644.0 49.9 L636.7 50.1 L629.3 50.3 L621.9 50.5 L614.5 50.7 L607.1 51.0 L599.7 51.2 L592.3 51.5 L584.9 51.7 L577.5 52.0 L570.1 52.3 L562.8 52.6 L555.4 52.9 L548.0 53.2 L540.6 53.4 L533.2 53.7 L525.8 54.1 L518.4 54.4 L511.0 54.7 L503.7 55.0 L496.3 55.3 L488.9 55.6 L481.5 55.9 L474.1 56.2 L466.7 56.5 L459.3 56.7 L451.9 56.8 L444.5 57.0 L437.1 57.1 L429.8 57.4 L422.4 58.0 L415.1 59.0 L407.8 60.6 L400.9 63.1 L394.5 66.7 L388.6 71.3 L383.1 76.1 L377.2 80.6 L371.4 85.2 L366.0 90.2 L360.3 94.9 L353.9 98.6 L346.8 100.9 L339.6 102.2 L332.2 103.0 L324.8 103.4 L317.4 103.6 L310.1 103.7 L302.7 103.9 L295.3 104.1 L287.9 104.0 L280.5 103.7 L273.1 103.4 L265.7 103.1 L258.3 102.9 L250.9 102.8 L243.5 103.0 L236.2 103.8 L228.9 105.3 L221.8 107.3 L215.0 110.0 L208.5 113.7 L202.9 118.4 L198.6 124.4 L195.9 131.3 L194.4 138.5 L193.9 145.9 L194.4 153.2 L196.2 160.4 L199.7 166.9 L204.6 172.4 L210.2 177.2 L216.4 181.2 L223.1 184.5 L230.2 186.5 L237.5 187.5 L244.8 188.1 L252.2 188.7 L259.6 189.6 L266.8 190.9 L274.1 192.0 L281.4 193.2 L288.7 194.8 L295.6 197.4 L301.7 201.4 L306.8 206.8 L311.0 212.9 L314.3 219.5 L316.7 226.5 L318.2 233.7 L318.6 241.1 L317.9 248.4 L316.6 255.7 L314.6 262.8 L312.1 269.8 L309.0 276.5 L305.3 282.9 L301.0 288.9 L296.1 294.4 L290.7 299.4 L284.9 304.0 L278.9 308.3 L272.5 312.1 L265.8 315.2 L258.8 317.7 L251.7 319.6 L244.4 321.0 L237.1 321.9 L229.7 322.6 L222.4 323.0 L215.0 323.4 L207.6 323.7 L200.2 324.0 L192.8 324.3 L185.4 324.7 L178.1 325.2 L170.7 325.9 L163.4 326.8 L156.0 327.6 L148.7 328.6 L141.4 329.8 L134.3 331.8 L127.6 335.0 L121.6 339.4 L116.5 344.7 L112.2 350.7 L108.7 357.2 L105.9 364.0 L103.7 371.1 L102.3 378.3 L101.5 385.7 L101.3 393.1 L101.3 400.5 L101.5 407.9 L101.8 415.3 L102.1 422.7 L102.3 430.0 L102.6 437.4 L103.1 444.8 L103.8 452.2 L104.9 459.5 L106.8 466.6 L109.5 473.5 L112.7 480.1 L116.7 486.4 L121.6 491.9 L127.5 496.3 L134.1 499.6 L141.1 502.2 L148.3 503.8 L155.6 504.3 L163.0 504.4 L170.4 504.5 L177.8 504.6 L185.2 504.7 L192.6 504.8 Z" fill="none" stroke="#11181C" stroke-width="50" stroke-linejoin="round"></path>
+<path d="M200.0 505.0 L207.4 505.2 L214.8 505.3 L222.2 505.5 L229.6 505.7 L237.0 505.8 L244.4 505.9 L251.7 506.1 L259.1 506.2 L266.5 506.3 L273.9 506.4 L281.3 506.5 L288.7 506.7 L296.1 506.8 L303.5 506.9 L310.9 507.0 L318.3 507.1 L325.7 507.1 L333.1 507.2 L340.5 507.3 L347.9 507.4 L355.3 507.5 L362.7 507.5 L370.0 507.6 L377.4 507.7 L384.8 507.7 L392.2 507.8 L399.6 507.8 L407.0 507.9 L414.4 507.9 L421.8 507.9 L429.2 508.0 L436.6 508.0 L444.0 508.0 L451.4 508.0 L458.8 508.0 L466.2 508.0 L473.6 508.0 L481.0 507.9 L488.3 507.9 L495.7 507.9 L503.1 507.8 L510.5 507.8 L517.9 507.7 L525.3 507.6 L532.7 507.6 L540.1 507.5 L547.5 507.4 L554.9 507.3 L562.3 507.3 L569.7 507.2 L577.1 507.1 L584.5 507.0 L591.9 506.9 L599.3 506.8 L606.6 506.7 L614.0 506.5 L621.4 506.4 L628.8 506.3 L636.2 506.2 L643.6 506.0 L651.0 505.9 L658.4 505.7 L665.8 505.6 L673.2 505.4 L680.6 505.2 L688.0 505.1 L695.4 504.9 L702.8 504.7 L710.1 504.5 L717.5 504.3 L724.9 504.1 L732.3 503.4 L739.3 501.0 L746.1 498.2 L752.5 494.5 L758.1 489.7 L762.9 484.1 L766.9 477.9 L770.1 471.3 L772.1 464.1 L773.1 456.8 L773.6 449.4 L773.9 442.1 L774.1 434.7 L773.8 427.3 L773.4 419.9 L772.9 412.5 L772.4 405.1 L772.0 397.8 L771.7 390.4 L771.8 383.0 L772.3 375.6 L773.0 368.2 L773.8 360.9 L775.0 353.6 L776.4 346.3 L778.4 339.2 L781.0 332.3 L784.4 325.7 L788.9 319.8 L794.0 314.5 L799.4 309.5 L804.8 304.4 L809.8 298.9 L814.1 293.0 L818.4 286.9 L822.6 280.8 L826.4 274.5 L829.9 268.0 L832.6 261.1 L834.4 254.0 L834.7 246.6 L834.0 239.2 L832.7 231.9 L831.4 224.7 L830.4 217.3 L830.0 210.0 L829.9 202.6 L829.8 195.2 L829.8 187.8 L829.8 180.4 L829.9 173.0 L830.1 165.6 L830.4 158.2 L830.9 150.8 L831.6 143.5 L832.6 136.2 L834.4 129.0 L836.6 121.9 L839.2 115.0 L841.9 108.1 L844.2 101.1 L845.8 93.9 L845.8 86.5 L844.4 79.2 L841.8 72.3 L838.0 66.0 L833.0 60.5 L827.3 55.9 L821.1 51.9 L814.0 49.9 L806.7 49.0 L799.3 48.5 L791.9 48.1 L784.5 47.8 L777.1 47.7 L769.7 47.6 L762.3 47.6 L754.9 47.6 L747.5 47.6 L740.1 47.7 L732.8 47.8 L725.4 47.9 L718.0 48.1 L710.6 48.2 L703.2 48.4 L695.8 48.6 L688.4 48.7 L681.0 48.9 L673.6 49.1 L666.2 49.3 L658.8 49.5 L651.4 49.7 L644.0 49.9 L636.7 50.1 L629.3 50.3 L621.9 50.5 L614.5 50.7 L607.1 51.0 L599.7 51.2 L592.3 51.5 L584.9 51.7 L577.5 52.0 L570.1 52.3 L562.8 52.6 L555.4 52.9 L548.0 53.2 L540.6 53.4 L533.2 53.7 L525.8 54.1 L518.4 54.4 L511.0 54.7 L503.7 55.0 L496.3 55.3 L488.9 55.6 L481.5 55.9 L474.1 56.2 L466.7 56.5 L459.3 56.7 L451.9 56.8 L444.5 57.0 L437.1 57.1 L429.8 57.4 L422.4 58.0 L415.1 59.0 L407.8 60.6 L400.9 63.1 L394.5 66.7 L388.6 71.3 L383.1 76.1 L377.2 80.6 L371.4 85.2 L366.0 90.2 L360.3 94.9 L353.9 98.6 L346.8 100.9 L339.6 102.2 L332.2 103.0 L324.8 103.4 L317.4 103.6 L310.1 103.7 L302.7 103.9 L295.3 104.1 L287.9 104.0 L280.5 103.7 L273.1 103.4 L265.7 103.1 L258.3 102.9 L250.9 102.8 L243.5 103.0 L236.2 103.8 L228.9 105.3 L221.8 107.3 L215.0 110.0 L208.5 113.7 L202.9 118.4 L198.6 124.4 L195.9 131.3 L194.4 138.5 L193.9 145.9 L194.4 153.2 L196.2 160.4 L199.7 166.9 L204.6 172.4 L210.2 177.2 L216.4 181.2 L223.1 184.5 L230.2 186.5 L237.5 187.5 L244.8 188.1 L252.2 188.7 L259.6 189.6 L266.8 190.9 L274.1 192.0 L281.4 193.2 L288.7 194.8 L295.6 197.4 L301.7 201.4 L306.8 206.8 L311.0 212.9 L314.3 219.5 L316.7 226.5 L318.2 233.7 L318.6 241.1 L317.9 248.4 L316.6 255.7 L314.6 262.8 L312.1 269.8 L309.0 276.5 L305.3 282.9 L301.0 288.9 L296.1 294.4 L290.7 299.4 L284.9 304.0 L278.9 308.3 L272.5 312.1 L265.8 315.2 L258.8 317.7 L251.7 319.6 L244.4 321.0 L237.1 321.9 L229.7 322.6 L222.4 323.0 L215.0 323.4 L207.6 323.7 L200.2 324.0 L192.8 324.3 L185.4 324.7 L178.1 325.2 L170.7 325.9 L163.4 326.8 L156.0 327.6 L148.7 328.6 L141.4 329.8 L134.3 331.8 L127.6 335.0 L121.6 339.4 L116.5 344.7 L112.2 350.7 L108.7 357.2 L105.9 364.0 L103.7 371.1 L102.3 378.3 L101.5 385.7 L101.3 393.1 L101.3 400.5 L101.5 407.9 L101.8 415.3 L102.1 422.7 L102.3 430.0 L102.6 437.4 L103.1 444.8 L103.8 452.2 L104.9 459.5 L106.8 466.6 L109.5 473.5 L112.7 480.1 L116.7 486.4 L121.6 491.9 L127.5 496.3 L134.1 499.6 L141.1 502.2 L148.3 503.8 L155.6 504.3 L163.0 504.4 L170.4 504.5 L177.8 504.6 L185.2 504.7 L192.6 504.8 Z" fill="none" stroke="#262E34" stroke-width="22" stroke-linejoin="round"></path>
+<path d="M200.0 505.0 L207.4 505.2 L214.8 505.3 L222.2 505.5 L229.6 505.7 L237.0 505.8 L244.4 505.9 L251.7 506.1 L259.1 506.2 L266.5 506.3 L273.9 506.4 L281.3 506.5 L288.7 506.7 L296.1 506.8 L303.5 506.9 L310.9 507.0 L318.3 507.1 L325.7 507.1 L333.1 507.2 L340.5 507.3 L347.9 507.4 L355.3 507.5 L362.7 507.5 L370.0 507.6 L377.4 507.7 L384.8 507.7 L392.2 507.8 L399.6 507.8 L407.0 507.9 L414.4 507.9 L421.8 507.9 L429.2 508.0 L436.6 508.0 L444.0 508.0 L451.4 508.0 L458.8 508.0 L466.2 508.0 L473.6 508.0 L481.0 507.9 L488.3 507.9 L495.7 507.9 L503.1 507.8 L510.5 507.8 L517.9 507.7 L525.3 507.6 L532.7 507.6 L540.1 507.5 L547.5 507.4 L554.9 507.3 L562.3 507.3 L569.7 507.2 L577.1 507.1 L584.5 507.0 L591.9 506.9 L599.3 506.8 L606.6 506.7 L614.0 506.5 L621.4 506.4 L628.8 506.3 L636.2 506.2 L643.6 506.0 L651.0 505.9 L658.4 505.7 L665.8 505.6 L673.2 505.4 L680.6 505.2 L688.0 505.1 L695.4 504.9 L702.8 504.7 L710.1 504.5 L717.5 504.3 L724.9 504.1 L732.3 503.4 L739.3 501.0 L746.1 498.2 L752.5 494.5 L758.1 489.7 L762.9 484.1 L766.9 477.9 L770.1 471.3 L772.1 464.1 L773.1 456.8 L773.6 449.4 L773.9 442.1 L774.1 434.7 L773.8 427.3 L773.4 419.9 L772.9 412.5 L772.4 405.1 L772.0 397.8 L771.7 390.4 L771.8 383.0 L772.3 375.6 L773.0 368.2 L773.8 360.9 L775.0 353.6 L776.4 346.3 L778.4 339.2 L781.0 332.3 L784.4 325.7 L788.9 319.8 L794.0 314.5 L799.4 309.5 L804.8 304.4 L809.8 298.9 L814.1 293.0 L818.4 286.9 L822.6 280.8 L826.4 274.5 L829.9 268.0 L832.6 261.1 L834.4 254.0 L834.7 246.6 L834.0 239.2 L832.7 231.9 L831.4 224.7 L830.4 217.3 L830.0 210.0 L829.9 202.6 L829.8 195.2 L829.8 187.8 L829.8 180.4 L829.9 173.0 L830.1 165.6 L830.4 158.2 L830.9 150.8 L831.6 143.5 L832.6 136.2 L834.4 129.0 L836.6 121.9 L839.2 115.0 L841.9 108.1 L844.2 101.1 L845.8 93.9 L845.8 86.5 L844.4 79.2 L841.8 72.3 L838.0 66.0 L833.0 60.5 L827.3 55.9 L821.1 51.9 L814.0 49.9 L806.7 49.0 L799.3 48.5 L791.9 48.1 L784.5 47.8 L777.1 47.7 L769.7 47.6 L762.3 47.6 L754.9 47.6 L747.5 47.6 L740.1 47.7 L732.8 47.8 L725.4 47.9 L718.0 48.1 L710.6 48.2 L703.2 48.4 L695.8 48.6 L688.4 48.7 L681.0 48.9 L673.6 49.1 L666.2 49.3 L658.8 49.5 L651.4 49.7 L644.0 49.9 L636.7 50.1 L629.3 50.3 L621.9 50.5 L614.5 50.7 L607.1 51.0 L599.7 51.2 L592.3 51.5 L584.9 51.7 L577.5 52.0 L570.1 52.3 L562.8 52.6 L555.4 52.9 L548.0 53.2 L540.6 53.4 L533.2 53.7 L525.8 54.1 L518.4 54.4 L511.0 54.7 L503.7 55.0 L496.3 55.3 L488.9 55.6 L481.5 55.9 L474.1 56.2 L466.7 56.5 L459.3 56.7 L451.9 56.8 L444.5 57.0 L437.1 57.1 L429.8 57.4 L422.4 58.0 L415.1 59.0 L407.8 60.6 L400.9 63.1 L394.5 66.7 L388.6 71.3 L383.1 76.1 L377.2 80.6 L371.4 85.2 L366.0 90.2 L360.3 94.9 L353.9 98.6 L346.8 100.9 L339.6 102.2 L332.2 103.0 L324.8 103.4 L317.4 103.6 L310.1 103.7 L302.7 103.9 L295.3 104.1 L287.9 104.0 L280.5 103.7 L273.1 103.4 L265.7 103.1 L258.3 102.9 L250.9 102.8 L243.5 103.0 L236.2 103.8 L228.9 105.3 L221.8 107.3 L215.0 110.0 L208.5 113.7 L202.9 118.4 L198.6 124.4 L195.9 131.3 L194.4 138.5 L193.9 145.9 L194.4 153.2 L196.2 160.4 L199.7 166.9 L204.6 172.4 L210.2 177.2 L216.4 181.2 L223.1 184.5 L230.2 186.5 L237.5 187.5 L244.8 188.1 L252.2 188.7 L259.6 189.6 L266.8 190.9 L274.1 192.0 L281.4 193.2 L288.7 194.8 L295.6 197.4 L301.7 201.4 L306.8 206.8 L311.0 212.9 L314.3 219.5 L316.7 226.5 L318.2 233.7 L318.6 241.1 L317.9 248.4 L316.6 255.7 L314.6 262.8 L312.1 269.8 L309.0 276.5 L305.3 282.9 L301.0 288.9 L296.1 294.4 L290.7 299.4 L284.9 304.0 L278.9 308.3 L272.5 312.1 L265.8 315.2 L258.8 317.7 L251.7 319.6 L244.4 321.0 L237.1 321.9 L229.7 322.6 L222.4 323.0 L215.0 323.4 L207.6 323.7 L200.2 324.0 L192.8 324.3 L185.4 324.7 L178.1 325.2 L170.7 325.9 L163.4 326.8 L156.0 327.6 L148.7 328.6 L141.4 329.8 L134.3 331.8 L127.6 335.0 L121.6 339.4 L116.5 344.7 L112.2 350.7 L108.7 357.2 L105.9 364.0 L103.7 371.1 L102.3 378.3 L101.5 385.7 L101.3 393.1 L101.3 400.5 L101.5 407.9 L101.8 415.3 L102.1 422.7 L102.3 430.0 L102.6 437.4 L103.1 444.8 L103.8 452.2 L104.9 459.5 L106.8 466.6 L109.5 473.5 L112.7 480.1 L116.7 486.4 L121.6 491.9 L127.5 496.3 L134.1 499.6 L141.1 502.2 L148.3 503.8 L155.6 504.3 L163.0 504.4 L170.4 504.5 L177.8 504.6 L185.2 504.7 L192.6 504.8 Z" fill="none" stroke="#1C2328" stroke-width="18" stroke-linejoin="round"></path>
+<path d="M199.8 515.0 L207.2 515.2 L214.6 515.3 L222.0 515.5 L229.4 515.7 L236.8 515.8 L244.2 515.9 L251.6 516.1 L259.0 516.2 L266.4 516.3 L273.8 516.4 L281.2 516.5 L288.6 516.7 L296.0 516.8 L303.4 516.9 L310.8 517.0 L318.2 517.1 L325.6 517.1 L333.0 517.2 L340.4 517.3 L347.8 517.4 L355.2 517.5 L362.6 517.5 L370.0 517.6 L377.4 517.7 L384.8 517.7 L392.2 517.8 L399.6 517.8 L407.0 517.9 L414.4 517.9 L421.8 517.9 L429.2 518.0 L436.6 518.0 L444.0 518.0 L451.4 518.0 L458.8 518.0 L466.2 518.0 L473.6 518.0 L481.0 517.9 L488.4 517.9 L495.8 517.9 L503.2 517.8 L510.6 517.8 L518.0 517.7 L525.4 517.6 L532.8 517.6 L540.2 517.5 L547.6 517.4 L555.0 517.3 L562.4 517.3 L569.8 517.2 L577.2 517.1 L584.6 517.0 L592.0 516.9 L599.4 516.8 L606.8 516.7 L614.2 516.5 L621.6 516.4 L629.0 516.3 L636.4 516.2 L643.8 516.0 L651.2 515.9 L658.6 515.7 L666.0 515.6 L673.4 515.4 L680.8 515.2 L688.2 515.1 L695.6 514.9 L703.0 514.7 L710.4 514.5 L717.8 514.3 L725.4 514.1 L734.3 513.2 L742.9 510.4 L750.5 507.2 L758.3 502.6 L765.2 496.8 L770.9 490.1 L775.6 482.9 L779.5 474.8 L781.9 466.1 L783.1 457.7 L783.6 449.9 L783.9 442.4 L784.1 434.6 L783.8 426.8 L783.4 419.2 L782.8 411.8 L782.3 404.5 L781.9 397.3 L781.7 390.3 L781.8 383.4 L782.3 376.4 L782.9 369.2 L783.8 362.2 L784.8 355.3 L786.2 348.6 L787.9 342.2 L790.2 336.2 L792.8 331.1 L796.4 326.4 L800.9 321.7 L806.2 316.8 L811.8 311.5 L817.5 305.3 L822.3 298.8 L826.6 292.7 L830.9 286.3 L835.1 279.5 L838.9 272.2 L842.1 264.2 L844.3 255.4 L844.7 246.2 L843.9 237.8 L842.5 230.1 L841.3 223.1 L840.4 216.4 L840.0 209.7 L839.9 202.4 L839.8 195.1 L839.8 187.8 L839.8 180.5 L839.9 173.2 L840.1 165.9 L840.4 158.7 L840.9 151.6 L841.5 144.6 L842.5 138.0 L844.0 131.7 L846.1 125.2 L848.5 118.6 L851.2 111.6 L853.8 103.9 L855.7 95.0 L855.7 85.5 L854.0 76.6 L850.8 68.0 L846.0 60.1 L839.8 53.2 L833.3 47.9 L825.2 42.8 L815.7 40.0 L807.6 39.0 L799.9 38.5 L792.3 38.1 L784.8 37.8 L777.3 37.7 L769.8 37.6 L762.3 37.6 L754.9 37.6 L747.4 37.6 L740.0 37.7 L732.6 37.8 L725.2 38.0 L717.8 38.1 L710.4 38.2 L703.0 38.4 L695.6 38.6 L688.2 38.8 L680.8 38.9 L673.4 39.1 L666.0 39.3 L658.6 39.5 L651.2 39.7 L643.8 39.9 L636.4 40.1 L629.0 40.3 L621.6 40.5 L614.2 40.7 L606.8 41.0 L599.4 41.2 L592.0 41.5 L584.6 41.8 L577.2 42.0 L569.8 42.3 L562.4 42.6 L555.0 42.9 L547.6 43.2 L540.2 43.5 L532.8 43.8 L525.4 44.1 L518.0 44.4 L510.6 44.7 L503.2 45.0 L495.8 45.3 L488.4 45.6 L481.1 45.9 L473.7 46.2 L466.4 46.5 L459.1 46.7 L451.7 46.8 L444.3 47.0 L436.9 47.1 L429.2 47.4 L421.4 48.0 L413.3 49.1 L405.1 50.9 L396.7 54.0 L388.9 58.4 L382.2 63.7 L376.7 68.5 L371.3 72.5 L364.8 77.7 L359.3 82.8 L354.5 86.7 L349.8 89.4 L344.5 91.1 L338.2 92.3 L331.5 93.0 L324.4 93.4 L317.2 93.6 L309.8 93.7 L302.4 93.9 L295.2 94.1 L288.1 94.0 L280.9 93.7 L273.5 93.4 L266.1 93.1 L258.5 92.9 L250.8 92.8 L242.9 93.1 L234.7 93.9 L226.6 95.5 L218.7 97.8 L210.7 101.0 L202.9 105.4 L195.6 111.6 L189.8 119.6 L186.3 128.5 L184.5 137.2 L183.9 145.9 L184.5 154.7 L186.8 164.0 L191.5 172.7 L197.6 179.6 L204.3 185.3 L211.5 189.9 L219.4 193.7 L228.2 196.3 L236.4 197.5 L244.1 198.1 L251.3 198.6 L258.0 199.4 L265.2 200.7 L272.6 201.9 L279.6 203.0 L285.9 204.4 L291.2 206.4 L295.2 209.0 L299.0 213.0 L302.3 217.9 L305.1 223.4 L307.1 229.2 L308.3 234.9 L308.6 240.8 L308.0 247.0 L306.8 253.4 L305.1 259.8 L302.8 266.0 L300.1 271.9 L296.9 277.5 L293.2 282.7 L289.0 287.4 L284.3 291.8 L278.8 296.1 L273.4 300.0 L267.8 303.3 L262.0 306.0 L255.9 308.1 L249.5 309.9 L242.9 311.1 L236.1 312.0 L229.0 312.6 L221.8 313.1 L214.5 313.4 L207.2 313.7 L199.8 314.0 L192.4 314.3 L184.9 314.7 L177.3 315.2 L169.5 316.0 L162.2 316.9 L154.8 317.7 L147.2 318.7 L139.3 320.1 L130.8 322.5 L122.5 326.4 L115.0 331.9 L108.8 338.3 L103.7 345.5 L99.7 352.9 L96.5 360.6 L94.0 368.6 L92.4 376.9 L91.6 385.0 L91.3 392.9 L91.3 400.7 L91.5 408.2 L91.8 415.7 L92.1 423.0 L92.3 430.4 L92.6 437.9 L93.1 445.6 L93.9 453.4 L95.1 461.4 L97.3 469.7 L100.4 477.6 L104.0 485.0 L108.7 492.4 L114.8 499.2 L122.3 504.8 L130.3 508.9 L138.1 511.7 L147.0 513.7 L155.3 514.3 L162.9 514.4 L170.3 514.5 L177.7 514.6 L185.0 514.7 L192.4 514.8 Z" fill="none" stroke="#3A454C" stroke-width="1"></path>
+<path d="M200.2 495.0 L207.6 495.2 L215.0 495.3 L222.4 495.5 L229.8 495.7 L237.2 495.8 L244.5 495.9 L251.9 496.1 L259.3 496.2 L266.7 496.3 L274.1 496.4 L281.5 496.5 L288.9 496.7 L296.2 496.8 L303.6 496.9 L311.0 497.0 L318.4 497.1 L325.8 497.1 L333.2 497.2 L340.6 497.3 L348.0 497.4 L355.4 497.5 L362.7 497.5 L370.1 497.6 L377.5 497.7 L384.9 497.7 L392.3 497.8 L399.7 497.8 L407.1 497.9 L414.5 497.9 L421.8 497.9 L429.2 498.0 L436.6 498.0 L444.0 498.0 L451.4 498.0 L458.8 498.0 L466.1 498.0 L473.5 498.0 L480.9 497.9 L488.3 497.9 L495.7 497.9 L503.1 497.8 L510.5 497.8 L517.8 497.7 L525.2 497.6 L532.6 497.6 L540.0 497.5 L547.4 497.4 L554.8 497.3 L562.2 497.3 L569.6 497.2 L576.9 497.1 L584.3 497.0 L591.7 496.9 L599.1 496.8 L606.5 496.7 L613.9 496.5 L621.3 496.4 L628.7 496.3 L636.0 496.2 L643.4 496.0 L650.8 495.9 L658.2 495.7 L665.6 495.6 L673.0 495.4 L680.3 495.2 L687.7 495.1 L695.1 494.9 L702.5 494.7 L709.9 494.5 L717.3 494.3 L724.5 494.1 L730.3 493.6 L735.6 491.7 L741.7 489.2 L746.7 486.3 L751.0 482.6 L754.9 478.1 L758.3 473.0 L760.8 467.7 L762.3 462.2 L763.2 455.9 L763.6 448.9 L763.9 441.7 L764.1 434.8 L763.8 427.8 L763.4 420.6 L762.9 413.2 L762.4 405.8 L762.0 398.2 L761.7 390.5 L761.8 382.5 L762.4 374.8 L763.1 367.2 L763.9 359.6 L765.1 351.8 L766.7 344.0 L768.9 336.2 L771.8 328.3 L776.0 320.3 L781.3 313.3 L787.0 307.3 L792.6 302.1 L797.7 297.3 L802.0 292.6 L806.0 287.2 L810.2 281.2 L814.2 275.4 L817.8 269.6 L820.8 263.8 L823.1 258.0 L824.5 252.5 L824.7 246.9 L824.1 240.7 L822.9 233.8 L821.5 226.3 L820.5 218.3 L820.0 210.2 L819.9 202.7 L819.8 195.2 L819.8 187.8 L819.8 180.3 L819.9 172.8 L820.1 165.3 L820.4 157.7 L820.9 150.1 L821.6 142.4 L822.8 134.3 L824.7 126.2 L827.2 118.6 L829.9 111.4 L832.5 104.6 L834.6 98.3 L835.9 92.7 L835.8 87.5 L834.8 81.9 L832.8 76.7 L829.9 72.0 L826.3 67.9 L821.2 63.9 L817.0 61.0 L812.2 59.7 L805.8 58.9 L798.7 58.4 L791.5 58.1 L784.2 57.8 L777.0 57.7 L769.7 57.6 L762.3 57.6 L755.0 57.6 L747.6 57.6 L740.3 57.7 L732.9 57.8 L725.5 57.9 L718.2 58.1 L710.8 58.2 L703.4 58.4 L696.0 58.6 L688.6 58.7 L681.3 58.9 L673.9 59.1 L666.5 59.3 L659.1 59.5 L651.7 59.7 L644.3 59.9 L636.9 60.1 L629.6 60.3 L622.2 60.5 L614.8 60.7 L607.4 61.0 L600.0 61.2 L592.7 61.5 L585.3 61.7 L577.9 62.0 L570.5 62.3 L563.1 62.6 L555.8 62.9 L548.4 63.1 L541.0 63.4 L533.6 63.7 L526.2 64.0 L518.8 64.3 L511.5 64.7 L504.1 65.0 L496.7 65.3 L489.3 65.6 L481.9 65.9 L474.5 66.2 L467.0 66.5 L459.6 66.7 L452.1 66.8 L444.7 67.0 L437.4 67.1 L430.3 67.4 L423.4 67.9 L416.8 68.8 L410.5 70.2 L405.1 72.2 L400.1 75.0 L395.1 78.9 L389.5 83.8 L383.1 88.6 L378.1 92.7 L372.7 97.7 L366.0 103.1 L357.9 107.7 L349.2 110.6 L340.9 112.1 L333.0 112.9 L325.2 113.4 L317.7 113.6 L310.3 113.7 L302.9 113.9 L295.3 114.1 L287.6 114.0 L280.1 113.7 L272.7 113.4 L265.3 113.1 L258.1 112.9 L251.0 112.8 L244.2 113.0 L237.7 113.7 L231.3 115.0 L225.0 116.8 L219.2 119.0 L214.2 121.9 L210.2 125.3 L207.4 129.1 L205.5 134.0 L204.3 139.8 L203.9 145.9 L204.3 151.8 L205.5 156.9 L207.8 161.1 L211.5 165.2 L216.1 169.1 L221.4 172.5 L226.8 175.2 L232.1 176.7 L238.5 177.6 L245.6 178.2 L253.1 178.7 L261.2 179.7 L268.5 181.0 L275.7 182.1 L283.3 183.4 L291.4 185.2 L300.0 188.4 L308.2 193.8 L314.7 200.5 L319.6 207.8 L323.5 215.6 L326.4 223.7 L328.2 232.4 L328.6 241.3 L327.8 249.8 L326.3 258.0 L324.1 265.8 L321.3 273.6 L317.9 281.1 L313.7 288.3 L308.8 295.1 L303.3 301.5 L297.1 307.1 L290.9 312.0 L284.4 316.7 L277.2 320.9 L269.6 324.5 L261.8 327.3 L254.0 329.4 L246.0 330.9 L238.1 331.9 L230.5 332.5 L222.9 333.0 L215.4 333.4 L208.0 333.7 L200.6 334.0 L193.3 334.3 L186.0 334.7 L178.8 335.2 L171.9 335.8 L164.5 336.7 L157.2 337.6 L150.1 338.5 L143.5 339.6 L137.7 341.2 L132.7 343.6 L128.3 346.9 L124.2 351.0 L120.8 356.0 L117.8 361.5 L115.3 367.4 L113.4 373.6 L112.2 379.8 L111.5 386.4 L111.3 393.2 L111.3 400.3 L111.5 407.5 L111.8 414.8 L112.1 422.3 L112.3 429.7 L112.6 437.0 L113.0 444.0 L113.7 450.9 L114.8 457.5 L116.3 463.5 L118.6 469.4 L121.5 475.3 L124.7 480.4 L128.4 484.5 L132.8 487.8 L137.9 490.4 L144.0 492.6 L149.6 493.9 L156.0 494.3 L163.2 494.4 L170.5 494.5 L178.0 494.6 L185.4 494.7 L192.8 494.8 Z" fill="none" stroke="#3A454C" stroke-width="1"></path>
+<polyline points="725,495 728,495 730,495 733,494 736,493 739,491 742,490 745,489 747,487 750,485 752,483 754,481 756,479 757,476 759,473 761,471 762,468 763,465 763,462" fill="none" stroke="#E8EEF0" stroke-width="3.5" stroke-dasharray="3 3"></polyline>
+<polyline points="725,495 728,495 730,495 733,494 736,493 739,491 742,490 745,489 747,487 750,485 752,483 754,481 756,479 757,476 759,473 761,471 762,468 763,465 763,462" fill="none" stroke="#D9434F" stroke-width="3.5" stroke-dasharray="3 3" stroke-dashoffset="3"></polyline>
+<polyline points="809,285 811,282 813,279 815,276 817,273 819,270 820,267 822,264 823,261 824,258 825,255 825,253 826,250 826,247 826,244 825,241 825,237 824,234 823,230" fill="none" stroke="#E8EEF0" stroke-width="3.5" stroke-dasharray="3 3"></polyline>
+<polyline points="809,285 811,282 813,279 815,276 817,273 819,270 820,267 822,264 823,261 824,258 825,255 825,253 826,250 826,247 826,244 825,241 825,237 824,234 823,230" fill="none" stroke="#D9434F" stroke-width="3.5" stroke-dasharray="3 3" stroke-dashoffset="3"></polyline>
+<polyline points="836,96 837,93 837,90 837,87 836,85 836,82 835,79 834,76 832,74 831,71 829,69 827,67 825,65 822,63 819,61 817,60 815,59 812,59 809,58" fill="none" stroke="#E8EEF0" stroke-width="3.5" stroke-dasharray="3 3"></polyline>
+<polyline points="836,96 837,93 837,90 837,87 836,85 836,82 835,79 834,76 832,74 831,71 829,69 827,67 825,65 822,63 819,61 817,60 815,59 812,59 809,58" fill="none" stroke="#D9434F" stroke-width="3.5" stroke-dasharray="3 3" stroke-dashoffset="3"></polyline>
+<polyline points="383,64 380,67 377,69 375,71 372,73 369,76 365,78 363,81 360,84 357,86 355,88 353,89 350,90 348,91 345,92 342,93 338,93 335,94 332,94" fill="none" stroke="#E8EEF0" stroke-width="3.5" stroke-dasharray="3 3"></polyline>
+<polyline points="383,64 380,67 377,69 375,71 372,73 369,76 365,78 363,81 360,84 357,86 355,88 353,89 350,90 348,91 345,92 342,93 338,93 335,94 332,94" fill="none" stroke="#D9434F" stroke-width="3.5" stroke-dasharray="3 3" stroke-dashoffset="3"></polyline>
+<polyline points="214,121 211,123 209,125 208,127 206,129 205,131 205,134 204,137 203,140 203,143 203,146 203,149 203,152 204,155 205,157 206,159 207,162 209,164 211,166" fill="none" stroke="#E8EEF0" stroke-width="3.5" stroke-dasharray="3 3"></polyline>
+<polyline points="214,121 211,123 209,125 208,127 206,129 205,131 205,134 204,137 203,140 203,143 203,146 203,149 203,152 204,155 205,157 206,159 207,162 209,164 211,166" fill="none" stroke="#D9434F" stroke-width="3.5" stroke-dasharray="3 3" stroke-dashoffset="3"></polyline>
+<polyline points="283,203 286,203 289,204 292,205 294,207 296,208 298,210 300,212 302,215 303,217 305,220 306,223 307,226 308,229 309,232 309,235 310,238 310,241 309,244" fill="none" stroke="#E8EEF0" stroke-width="3.5" stroke-dasharray="3 3"></polyline>
+<polyline points="283,203 286,203 289,204 292,205 294,207 296,208 298,210 300,212 302,215 303,217 305,220 306,223 307,226 308,229 309,232 309,235 310,238 310,241 309,244" fill="none" stroke="#D9434F" stroke-width="3.5" stroke-dasharray="3 3" stroke-dashoffset="3"></polyline>
+<polyline points="150,337 147,338 143,339 140,339 137,340 135,341 132,343 130,344 128,346 125,348 123,350 122,353 120,355 118,358 117,361 116,364 114,367 113,370 112,373" fill="none" stroke="#E8EEF0" stroke-width="3.5" stroke-dasharray="3 3"></polyline>
+<polyline points="150,337 147,338 143,339 140,339 137,340 135,341 132,343 130,344 128,346 125,348 123,350 122,353 120,355 118,358 117,361 116,364 114,367 113,370 112,373" fill="none" stroke="#D9434F" stroke-width="3.5" stroke-dasharray="3 3" stroke-dashoffset="3"></polyline>
+<polyline points="116,467 118,470 119,473 121,476 122,479 124,481 126,483 128,485 130,487 132,489 135,490 138,491 141,492 144,494 147,494 149,495 153,495 156,495 160,495" fill="none" stroke="#E8EEF0" stroke-width="3.5" stroke-dasharray="3 3"></polyline>
+<polyline points="116,467 118,470 119,473 121,476 122,479 124,481 126,483 128,485 130,487 132,489 135,490 138,491 141,492 144,494 147,494 149,495 153,495 156,495 160,495" fill="none" stroke="#D9434F" stroke-width="3.5" stroke-dasharray="3 3" stroke-dashoffset="3"></polyline><line x1="558.7" y1="517.3" x2="558.5" y2="497.3" stroke="#E8EEF0" stroke-width="3" stroke-dasharray="2 2"></line></svg>
+<sc-if value="{{showDrs}}" hint-placeholder-val="{{true}}"><svg width="880" height="560" viewBox="50 20 880 560" aria-hidden="true" style="position:absolute;inset:0"><polyline points="333,507 337,507 340,507 344,507 348,507 352,507 355,507 359,508 363,508 366,508 370,508 374,508 377,508 381,508 385,508 389,508 392,508 396,508 400,508 403,508 407,508 411,508 414,508 418,508 422,508 425,508 429,508 433,508 437,508 440,508 444,508 448,508 451,508 455,508 459,508 462,508 466,508 470,508 474,508 477,508 481,508 485,508 488,508 492,508 496,508 499,508 503,508 507,508 511,508 514,508 518,508 522,508 525,508 529,508 533,508 536,508 540,507 544,507 548,507 551,507 555,507 559,507 562,507 566,507 570,507 573,507 577,507 581,507 584,507 588,507 592,507 596,507 599,507 603,507 607,507 610,507 614,507 618,506 621,506 625,506 629,506 633,506 636,506 640,506 644,506 647,506 651,506 655,506 658,506 662,506 666,506 669,506 673,505 677,505 681,505 684,505 688,505" fill="none" stroke="#2DD4BF" stroke-opacity=".30" stroke-width="18" stroke-linecap="butt"></polyline>
+<line x1="333.0" y1="517.2" x2="333.2" y2="497.2" stroke="#2DD4BF" stroke-width="2.5"></line>
+<line x1="108.7" y1="492.4" x2="124.7" y2="480.4" stroke="#2DD4BF" stroke-width="2" stroke-dasharray="2 2"></line>
+<polyline points="770,48 766,48 762,48 759,48 755,48 751,48 748,48 744,48 740,48 736,48 733,48 729,48 725,48 722,48 718,48 714,48 711,48 707,48 703,48 699,48 696,49 692,49 688,49 685,49 681,49 677,49 674,49 670,49 666,49 663,49 659,50 655,50 651,50 648,50 644,50 640,50 637,50 633,50 629,50 626,50 622,51 618,51 614,51 611,51 607,51 603,51 600,51 596,51 592,51 589,52 585,52 581,52 578,52 574,52 570,52 566,52 563,53 559,53 555,53 552,53 548,53 544,53 541,53 537,54 533,54 530,54 526,54 522,54 518,54 515,55 511,55 507,55 504,55 500,55 496,55 493,55 489,56 485,56 481,56 478,56 474,56 470,56 467,56 463,57 459,57 456,57 452,57 448,57 445,57 441,57 437,57 433,57" fill="none" stroke="#2DD4BF" stroke-opacity=".30" stroke-width="18" stroke-linecap="butt"></polyline>
+<line x1="769.8" y1="37.6" x2="769.7" y2="57.6" stroke="#2DD4BF" stroke-width="2.5"></line>
+<line x1="840.0" y1="209.7" x2="820.0" y2="210.2" stroke="#2DD4BF" stroke-width="2" stroke-dasharray="2 2"></line></svg><span style="position:absolute;left:460px;top:462px;transform:translate(-50%,-50%);padding:3px 7px;background:#0B0E11;box-shadow:inset 0 0 0 1px #2DD4BF;color:#5EEAD4;font:700 11px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em">DRS 1</span><span style="position:absolute;left:551px;top:55px;transform:translate(-50%,-50%);padding:3px 7px;background:#0B0E11;box-shadow:inset 0 0 0 1px #2DD4BF;color:#5EEAD4;font:700 11px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em">DRS 2</span></sc-if>
+<svg width="880" height="560" viewBox="50 20 880 560" aria-hidden="true" style="position:absolute;inset:0"><rect x="270.6" y="521.4" width="6" height="6" fill="#0B0E11" stroke="#FFB020" stroke-width="1.6"></rect>
+<rect x="466.9" y="523.0" width="6" height="6" fill="#0B0E11" stroke="#FFB020" stroke-width="1.6"></rect>
+<rect x="663.2" y="520.6" width="6" height="6" fill="#0B0E11" stroke="#FFB020" stroke-width="1.6"></rect>
+<rect x="750.7" y="387.6" width="6" height="6" fill="#0B0E11" stroke="#FFB020" stroke-width="1.6"></rect>
+<rect x="809.2" y="211.7" width="6" height="6" fill="#0B0E11" stroke="#FFB020" stroke-width="1.6"></rect>
+<rect x="797.3" y="27.5" width="6" height="6" fill="#0B0E11" stroke="#FFB020" stroke-width="1.6"></rect>
+<rect x="596.1" y="30.2" width="6" height="6" fill="#0B0E11" stroke="#FFB020" stroke-width="1.6"></rect>
+<rect x="395.2" y="41.8" width="6" height="6" fill="#0B0E11" stroke="#FFB020" stroke-width="1.6"></rect>
+<rect x="213.1" y="87.2" width="6" height="6" fill="#0B0E11" stroke="#FFB020" stroke-width="1.6"></rect>
+<rect x="323.5" y="200.8" width="6" height="6" fill="#0B0E11" stroke="#FFB020" stroke-width="1.6"></rect>
+<rect x="192.8" y="303.2" width="6" height="6" fill="#0B0E11" stroke="#FFB020" stroke-width="1.6"></rect>
+<rect x="82.9" y="451.4" width="6" height="6" fill="#0B0E11" stroke="#FFB020" stroke-width="1.6"></rect></svg>
+<sc-if value="{{showPit}}" hint-placeholder-val="{{true}}"><svg width="880" height="560" viewBox="50 20 880 560" aria-hidden="true" style="position:absolute;inset:0"><polyline points="252,517 303,537 303,537 307,537 311,537 314,537 318,537 322,537 325,537 329,537 333,537 336,537 340,537 344,537 348,537 351,537 355,537 359,538 362,538 366,538 370,538 373,538 377,538 381,538 385,538 388,538 392,538 396,538 399,538 403,538 407,538 411,538 414,538 418,538 422,538 425,538 429,538 433,538 437,538 440,538 444,538 448,538 451,538 455,538 459,538 463,538 466,538 470,538 474,538 477,538 481,538 485,538 489,538 492,538 496,538 500,538 503,538 507,538 511,538 514,538 518,538 522,538 526,538 529,538 533,538 537,538 540,537 544,537 548,537 552,537 555,537 559,537 563,537 566,537 570,537 574,537 577,537 581,537 585,537 589,537 592,537 596,537 600,537 603,537 607,537 611,537 615,537 618,536 622,536 626,536 629,536 633,536 637,536 637,536 692,516" fill="none" stroke="#B98CFF" stroke-width="2.4" stroke-dasharray="7 4"></polyline>
+<rect x="329.1" y="543.7" width="7" height="5" fill="#2A2140" stroke="#5E4A85" stroke-width=".8"></rect>
+<rect x="351.4" y="544.0" width="7" height="5" fill="#2A2140" stroke="#5E4A85" stroke-width=".8"></rect>
+<rect x="373.6" y="544.2" width="7" height="5" fill="#2A2140" stroke="#5E4A85" stroke-width=".8"></rect>
+<rect x="395.9" y="544.3" width="7" height="5" fill="#2A2140" stroke="#5E4A85" stroke-width=".8"></rect>
+<rect x="418.2" y="544.4" width="7" height="5" fill="#2A2140" stroke="#5E4A85" stroke-width=".8"></rect>
+<rect x="440.4" y="544.5" width="7" height="5" fill="#2A2140" stroke="#5E4A85" stroke-width=".8"></rect>
+<rect x="462.8" y="544.5" width="7" height="5" fill="#2A2140" stroke="#5E4A85" stroke-width=".8"></rect>
+<rect x="485.1" y="544.4" width="7" height="5" fill="#2A2140" stroke="#5E4A85" stroke-width=".8"></rect>
+<rect x="507.3" y="544.3" width="7" height="5" fill="#2A2140" stroke="#5E4A85" stroke-width=".8"></rect>
+<rect x="529.6" y="544.1" width="7" height="5" fill="#2A2140" stroke="#5E4A85" stroke-width=".8"></rect>
+<rect x="551.8" y="543.8" width="7" height="5" fill="#2A2140" stroke="#5E4A85" stroke-width=".8"></rect>
+<rect x="574.1" y="543.6" width="7" height="5" fill="#2A2140" stroke="#5E4A85" stroke-width=".8"></rect>
+<rect x="596.3" y="543.3" width="7" height="5" fill="#2A2140" stroke="#5E4A85" stroke-width=".8"></rect><polyline points="640,521 644,521 648,520 651,520 655,519 659,519 662,518 666,518 670,517 673,517 677,516 681,516 685,515 688,514 692,514" fill="none" stroke="#E8EEF0" stroke-width="2.6"></polyline>
+<polyline points="248,515 252,515 255,516 259,516 263,517 266,517 270,518 274,518 277,519 281,519 285,520 289,520 292,521 296,521 300,522" fill="none" stroke="#E8EEF0" stroke-width="2.6" stroke-dasharray="5 3"></polyline></svg></sc-if>
+<sc-if value="{{showBrake}}" hint-placeholder-val="{{true}}"><svg width="880" height="560" viewBox="50 20 880 560" aria-hidden="true" style="position:absolute;inset:0"><polyline points="673,507 677,507 681,508 684,508 688,508 692,508 695,508 699,508 703,509 707,509 710,509 714,509 718,509 721,510 725,510 729,510 733,509 738,508 742,507 745,506 749,504 753,502 756,500 760,497" fill="none" stroke="#FF5A65" stroke-opacity=".28" stroke-width="13" stroke-linecap="round"></polyline>
+<polyline points="770,383 770,379 770,375 770,372 770,368 770,364 771,360 771,357 772,353 772,349 773,346" fill="none" stroke="#FF5A65" stroke-opacity=".28" stroke-width="13" stroke-linecap="round"></polyline>
+<polyline points="813,297 816,294 818,291 820,288 823,285 825,282 827,279 829,276" fill="none" stroke="#FF5A65" stroke-opacity=".28" stroke-width="13" stroke-linecap="round"></polyline>
+<polyline points="831,151 832,147 832,144 833,140 834,136 835,133 836,130 838,126 839,123 841,120 843,116 844,113 846,110 848,106 849,103 850,99 851,95 852,90 852,86 851,82 851,78 849,73 848,69 846,66" fill="none" stroke="#FF5A65" stroke-opacity=".28" stroke-width="13" stroke-linecap="round"></polyline>
+<polyline points="478,55 474,55 470,55 467,55 463,55 459,55 456,55 452,55 448,54 444,54 441,54 437,54 433,55 430,55 426,55 422,55 418,56 415,56 411,57 407,58 404,60 400,61 397,63 394,65 391,68 388,70 385,73 383,76 380,78 377,81" fill="none" stroke="#FF5A65" stroke-opacity=".28" stroke-width="13" stroke-linecap="round"></polyline>
+<polyline points="266,100 262,100 258,99 255,99 251,98 247,98 243,98 239,98 235,98 231,99 228,99 224,100 220,101 216,102 212,104 208,106 205,108 201,111 198,114 195,117 192,121 191,125 189,129 188,133" fill="none" stroke="#FF5A65" stroke-opacity=".28" stroke-width="13" stroke-linecap="round"></polyline>
+<polyline points="260,189 263,189 267,189 271,189 275,189 278,189 282,189 286,190 290,190 294,191 298,192 302,194 306,197 309,200 312,203 315,206" fill="none" stroke="#FF5A65" stroke-opacity=".28" stroke-width="13" stroke-linecap="round"></polyline>
+<polyline points="185,323 182,323 178,322 174,322 170,322 167,322 163,323 159,323 155,323 152,323 148,323 144,323 140,324 136,325 132,326 128,327 124,329 121,332 117,334 114,337 111,340" fill="none" stroke="#FF5A65" stroke-opacity=".28" stroke-width="13" stroke-linecap="round"></polyline>
+<polyline points="97,438 97,441 97,445 97,449 98,453 98,457 99,461 100,465 101,469 102,472 103,476 105,480 107,483 109,487 111,490 114,494" fill="none" stroke="#FF5A65" stroke-opacity=".28" stroke-width="13" stroke-linecap="round"></polyline></svg></sc-if>
+<sc-if value="{{showLine}}" hint-placeholder-val="{{true}}"><svg width="880" height="560" viewBox="50 20 880 560" role="img" aria-label="Ligne de course IA colorée selon la vitesse" style="position:absolute;inset:0"><polyline points="200,507 204,507" fill="none" stroke="#5AD4A9" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="204,507 207,507 211,507" fill="none" stroke="#5AD0B2" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="211,507 215,507 218,506" fill="none" stroke="#5ACBBA" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="218,506 222,506 226,506" fill="none" stroke="#5AC7C3" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="226,506 230,506 233,506" fill="none" stroke="#5AC3CB" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="233,506 237,506 241,506" fill="none" stroke="#5ABED4" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="241,506 244,506 248,506" fill="none" stroke="#5ABADC" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="248,506 252,506 255,506" fill="none" stroke="#5AB6E5" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="255,506 259,506 263,506 267,506" fill="none" stroke="#5AB1ED" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="267,506 270,506 274,506" fill="none" stroke="#5AADF6" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="274,506 278,507 281,507 285,507 289,507 292,507 296,507 300,507 304,507 307,507 311,507 315,507 318,507 322,507 326,507 329,507 333,507 337,507 340,507 344,507 348,507 352,507 355,508 359,508 363,508 366,508 370,508 374,508 377,508 381,508 385,508 389,508 392,508 396,508 400,508 403,508 407,508 411,508 414,508 418,508 422,508 425,508 429,508 433,508 437,508 440,508 444,508 448,508 451,508 455,508 459,508 462,508 466,508 470,508 474,508 477,508 481,508 485,508 488,508 492,508 496,508 499,508 503,508 507,508 511,508 514,508 518,508 522,508 525,508 529,508 533,508 536,508 540,508 544,508 548,507 551,507 555,507 559,507 562,507 566,507 570,507 573,507 577,507 581,507 584,507 588,507 592,507 596,507 599,507 603,507 607,507 610,507 614,507 618,507 621,506 625,506 629,506 633,506 636,506 640,506 644,506 647,506 651,507 655,507 658,507 662,507 666,507 670,507 673,507 677,507 681,508 684,508 688,508 692,508 695,508" fill="none" stroke="#5AA9FF" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="695,508 699,508" fill="none" stroke="#5AADF6" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="699,508 703,509" fill="none" stroke="#5AB1ED" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="703,509 707,509" fill="none" stroke="#5ABADC" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="707,509 710,509" fill="none" stroke="#5AC3CB" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="710,509 714,509" fill="none" stroke="#5ACBBA" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="714,509 718,509" fill="none" stroke="#5AD0B2" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="718,509 721,510" fill="none" stroke="#5AD8A0" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="721,510 725,510" fill="none" stroke="#5AE18F" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="725,510 729,510" fill="none" stroke="#64E086" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="729,510 733,509" fill="none" stroke="#80D774" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="733,509 738,508" fill="none" stroke="#8ED26A" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="738,508 742,507" fill="none" stroke="#9CCE61" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="742,507 745,506" fill="none" stroke="#AACA58" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="745,506 749,504" fill="none" stroke="#B8C54E" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="749,504 753,502 756,500" fill="none" stroke="#C6C145" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="756,500 760,497 763,495 766,491 768,488 771,485 773,481" fill="none" stroke="#D4BD3C" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="773,481 775,477 776,473" fill="none" stroke="#C6C145" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="776,473 777,469 778,465" fill="none" stroke="#B8C54E" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="778,465 778,461" fill="none" stroke="#AACA58" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="778,461 779,457 779,453" fill="none" stroke="#9CCE61" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="779,453 779,450" fill="none" stroke="#8ED26A" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="779,450 778,446 778,442" fill="none" stroke="#80D774" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="778,442 778,438 778,435" fill="none" stroke="#72DB7D" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="778,435 777,431" fill="none" stroke="#64E086" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="777,431 777,427 776,423" fill="none" stroke="#5AE18F" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="776,423 775,420 775,416" fill="none" stroke="#5ADD98" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="775,416 774,412 773,409" fill="none" stroke="#5AD8A0" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="773,409 772,405 772,401" fill="none" stroke="#5AD4A9" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="772,401 771,398 771,394" fill="none" stroke="#5AD0B2" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="771,394 770,390 770,387" fill="none" stroke="#5ACBBA" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="770,387 770,383 770,379" fill="none" stroke="#5AC7C3" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="770,379 770,375" fill="none" stroke="#5ACBBA" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="770,375 770,372" fill="none" stroke="#5AD0B2" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="770,372 770,368" fill="none" stroke="#5AD4A9" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="770,368 770,364" fill="none" stroke="#5AD8A0" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="770,364 771,360" fill="none" stroke="#5AE18F" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="771,360 771,357" fill="none" stroke="#64E086" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="771,357 772,353 772,349" fill="none" stroke="#72DB7D" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="772,349 773,346 774,342 775,338 777,335 778,331 780,328 782,324" fill="none" stroke="#80D774" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="782,324 785,321 787,319 790,316 793,314" fill="none" stroke="#8ED26A" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="793,314 796,311 799,309 802,307" fill="none" stroke="#80D774" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="802,307 805,305 808,302" fill="none" stroke="#72DB7D" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="808,302 811,300 813,297 816,294 818,291" fill="none" stroke="#64E086" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="818,291 820,288 823,285" fill="none" stroke="#72DB7D" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="823,285 825,282" fill="none" stroke="#80D774" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="825,282 827,279 829,276" fill="none" stroke="#8ED26A" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="829,276 831,273 833,269 835,266 836,262" fill="none" stroke="#9CCE61" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="836,262 837,258 838,255 838,250 838,246 838,243 837,239 836,235 836,231" fill="none" stroke="#8ED26A" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="836,231 835,228 834,224" fill="none" stroke="#80D774" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="834,224 833,221 832,217" fill="none" stroke="#72DB7D" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="832,217 831,214" fill="none" stroke="#64E086" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="831,214 831,210 831,206" fill="none" stroke="#5AE18F" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="831,206 830,203 830,199" fill="none" stroke="#5ADD98" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="830,199 830,195 830,191" fill="none" stroke="#5AD8A0" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="830,191 830,188 829,184" fill="none" stroke="#5AD4A9" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="829,184 829,180" fill="none" stroke="#5AD0B2" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="829,180 829,177 829,173" fill="none" stroke="#5ACBBA" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="829,173 830,169 830,166 830,162" fill="none" stroke="#5AC7C3" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="830,162 830,158 831,155 831,151 832,147 832,144" fill="none" stroke="#5AC3CB" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="832,144 833,140" fill="none" stroke="#5AC7C3" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="833,140 834,136" fill="none" stroke="#5ACBBA" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="834,136 835,133" fill="none" stroke="#5AD0B2" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="835,133 836,130" fill="none" stroke="#5AD8A0" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="836,130 838,126" fill="none" stroke="#5AE18F" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="838,126 839,123" fill="none" stroke="#64E086" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="839,123 841,120" fill="none" stroke="#80D774" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="841,120 843,116" fill="none" stroke="#8ED26A" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="843,116 844,113" fill="none" stroke="#9CCE61" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="844,113 846,110 848,106" fill="none" stroke="#AACA58" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="848,106 849,103" fill="none" stroke="#B8C54E" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="849,103 850,99 851,95 852,90" fill="none" stroke="#C6C145" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="852,90 852,86 851,82" fill="none" stroke="#D4BD3C" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="851,82 851,78 849,73" fill="none" stroke="#E2B832" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="849,73 848,69 846,66 843,62 841,59 838,55 835,53" fill="none" stroke="#F0B429" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="835,53 831,50 828,48" fill="none" stroke="#E2B832" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="828,48 824,46" fill="none" stroke="#D4BD3C" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="824,46 819,44 815,44" fill="none" stroke="#C6C145" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="815,44 811,43" fill="none" stroke="#B8C54E" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="811,43 807,43 803,43" fill="none" stroke="#AACA58" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="803,43 800,43" fill="none" stroke="#9CCE61" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="800,43 796,43 792,43" fill="none" stroke="#8ED26A" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="792,43 788,43" fill="none" stroke="#80D774" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="788,43 785,43 781,43" fill="none" stroke="#72DB7D" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="781,43 777,44 773,44" fill="none" stroke="#64E086" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="773,44 770,44" fill="none" stroke="#5AE18F" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="770,44 766,44 762,45" fill="none" stroke="#5ADD98" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="762,45 759,45 755,45" fill="none" stroke="#5AD8A0" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="755,45 751,45 748,46" fill="none" stroke="#5AD4A9" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="748,46 744,46 740,46" fill="none" stroke="#5AD0B2" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="740,46 736,47 733,47" fill="none" stroke="#5ACBBA" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="733,47 729,47 725,47" fill="none" stroke="#5AC7C3" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="725,47 722,47 718,48" fill="none" stroke="#5AC3CB" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="718,48 714,48 711,48" fill="none" stroke="#5ABED4" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="711,48 707,48 703,48" fill="none" stroke="#5ABADC" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="703,48 699,48 696,48 692,48" fill="none" stroke="#5AB6E5" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="692,48 688,49 685,49" fill="none" stroke="#5AB1ED" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="685,49 681,49 677,49" fill="none" stroke="#5AADF6" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="677,49 674,49 670,49 666,49 663,49 659,49 655,50 651,50 648,50 644,50 640,50 637,50 633,50 629,50 626,50 622,50 618,51 614,51 611,51 607,51 603,51 600,51 596,51 592,51 589,52 585,52 581,52 578,52 574,52 570,52 566,52 563,53 559,53 555,53 552,53 548,53 544,53 541,53 537,54 533,54 530,54 526,54 522,54 518,54 515,54 511,55 507,55 504,55 500,55 496,55 493,55 489,55 485,55 481,55 478,55 474,55 470,55 467,55 463,55 459,55 456,55 452,55" fill="none" stroke="#5AA9FF" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="452,55 448,54" fill="none" stroke="#5AADF6" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="448,54 444,54" fill="none" stroke="#5AB6E5" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="444,54 441,54" fill="none" stroke="#5ABED4" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="441,54 437,54" fill="none" stroke="#5AC3CB" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="437,54 433,55" fill="none" stroke="#5ACBBA" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="433,55 430,55" fill="none" stroke="#5AD4A9" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="430,55 426,55" fill="none" stroke="#5AD8A0" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="426,55 422,55" fill="none" stroke="#5ADD98" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="422,55 418,56" fill="none" stroke="#5AE18F" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="418,56 415,56 411,57" fill="none" stroke="#64E086" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="411,57 407,58 404,60 400,61" fill="none" stroke="#72DB7D" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="400,61 397,63 394,65 391,68" fill="none" stroke="#80D774" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="391,68 388,70 385,73" fill="none" stroke="#8ED26A" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="385,73 383,76" fill="none" stroke="#9CCE61" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="383,76 380,78 377,81 374,83 372,86 369,88 367,91" fill="none" stroke="#AACA58" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="367,91 364,94 361,96" fill="none" stroke="#9CCE61" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="361,96 358,99 355,101 351,102" fill="none" stroke="#8ED26A" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="351,102 347,103 344,104 340,105 336,105 332,106" fill="none" stroke="#80D774" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="332,106 329,106 325,106 321,106" fill="none" stroke="#72DB7D" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="321,106 318,106 314,106" fill="none" stroke="#64E086" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="314,106 310,106 306,106" fill="none" stroke="#5AE18F" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="306,106 303,105 299,105" fill="none" stroke="#5ADD98" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="299,105 295,105" fill="none" stroke="#5AD8A0" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="295,105 292,104 288,104" fill="none" stroke="#5AD4A9" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="288,104 284,103 281,103" fill="none" stroke="#5AD0B2" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="281,103 277,102 273,102" fill="none" stroke="#5ACBBA" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="273,102 270,101 266,100 262,100 258,99" fill="none" stroke="#5AC7C3" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="258,99 255,99" fill="none" stroke="#5ACBBA" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="255,99 251,98" fill="none" stroke="#5AD0B2" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="251,98 247,98" fill="none" stroke="#5AD4A9" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="247,98 243,98" fill="none" stroke="#5ADD98" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="243,98 239,98" fill="none" stroke="#64E086" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="239,98 235,98" fill="none" stroke="#72DB7D" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="235,98 231,99" fill="none" stroke="#8ED26A" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="231,99 228,99" fill="none" stroke="#9CCE61" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="228,99 224,100" fill="none" stroke="#B8C54E" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="224,100 220,101 216,102" fill="none" stroke="#C6C145" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="216,102 212,104 208,106" fill="none" stroke="#D4BD3C" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="208,106 205,108 201,111 198,114" fill="none" stroke="#E2B832" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="198,114 195,117 192,121 191,125" fill="none" stroke="#F0B429" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="191,125 189,129 188,133 187,138 187,142 187,146 187,150 187,154 188,159 190,163 192,167 194,171" fill="none" stroke="#FFB020" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="194,171 197,174 200,177 203,180 207,182" fill="none" stroke="#F0B429" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="207,182 210,184 214,186 217,188" fill="none" stroke="#E2B832" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="217,188 221,189" fill="none" stroke="#D4BD3C" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="221,189 225,190 229,190" fill="none" stroke="#C6C145" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="229,190 233,190" fill="none" stroke="#B8C54E" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="233,190 237,190 241,190" fill="none" stroke="#AACA58" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="241,190 245,190" fill="none" stroke="#9CCE61" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="245,190 248,190 252,189 256,189 260,189 263,189 267,189 271,189" fill="none" stroke="#8ED26A" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="271,189 275,189 278,189" fill="none" stroke="#9CCE61" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="278,189 282,189 286,190" fill="none" stroke="#AACA58" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="286,190 290,190 294,191" fill="none" stroke="#B8C54E" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="294,191 298,192 302,194" fill="none" stroke="#C6C145" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="302,194 306,197 309,200 312,203" fill="none" stroke="#D4BD3C" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="312,203 315,206 317,209 319,213 321,217 322,221 323,225" fill="none" stroke="#E2B832" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="323,225 324,229 325,233" fill="none" stroke="#D4BD3C" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="325,233 326,237 326,241" fill="none" stroke="#C6C145" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="326,241 325,245 325,249" fill="none" stroke="#B8C54E" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="325,249 324,253 323,257 322,261 321,265" fill="none" stroke="#AACA58" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="321,265 320,269 319,272 317,276" fill="none" stroke="#9CCE61" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="317,276 315,280 313,283 311,287" fill="none" stroke="#8ED26A" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="311,287 309,290 306,293 304,296 301,299 298,302 295,305 292,307 289,309 286,311 282,313 279,315 275,317" fill="none" stroke="#80D774" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="275,317 272,319 268,320" fill="none" stroke="#72DB7D" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="268,320 264,322 260,323" fill="none" stroke="#64E086" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="260,323 257,323 253,324" fill="none" stroke="#5AE18F" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="253,324 249,325" fill="none" stroke="#5ADD98" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="249,325 245,325 241,325" fill="none" stroke="#5AD8A0" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="241,325 237,325 234,325" fill="none" stroke="#5AD4A9" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="234,325 230,325 226,325" fill="none" stroke="#5AD0B2" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="226,325 222,325 219,325" fill="none" stroke="#5ACBBA" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="219,325 215,325 211,324" fill="none" stroke="#5AC7C3" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="211,324 208,324 204,324" fill="none" stroke="#5AC3CB" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="204,324 200,324 196,323" fill="none" stroke="#5ABED4" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="196,323 193,323 189,323 185,323 182,323 178,322 174,322" fill="none" stroke="#5ABADC" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="174,322 170,322" fill="none" stroke="#5ABED4" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="170,322 167,322" fill="none" stroke="#5AC7C3" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="167,322 163,323" fill="none" stroke="#5ACBBA" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="163,323 159,323" fill="none" stroke="#5AD4A9" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="159,323 155,323" fill="none" stroke="#5ADD98" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="155,323 152,323" fill="none" stroke="#5AE18F" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="152,323 148,323" fill="none" stroke="#72DB7D" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="148,323 144,323" fill="none" stroke="#80D774" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="144,323 140,324" fill="none" stroke="#8ED26A" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="140,324 136,325 132,326" fill="none" stroke="#9CCE61" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="132,326 128,327 124,329" fill="none" stroke="#AACA58" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="124,329 121,332 117,334" fill="none" stroke="#B8C54E" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="117,334 114,337 111,340 109,344 106,347 104,351 103,354" fill="none" stroke="#C6C145" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="103,354 101,358 100,362" fill="none" stroke="#B8C54E" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="100,362 99,366" fill="none" stroke="#AACA58" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="99,366 98,370 97,374" fill="none" stroke="#9CCE61" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="97,374 96,377" fill="none" stroke="#8ED26A" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="96,377 96,381 96,385" fill="none" stroke="#80D774" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="96,385 96,389" fill="none" stroke="#72DB7D" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="96,389 96,393 96,397" fill="none" stroke="#64E086" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="96,397 96,401 96,404" fill="none" stroke="#5AE18F" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="96,404 96,408 96,412" fill="none" stroke="#5ADD98" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="96,412 96,416 96,419" fill="none" stroke="#5AD8A0" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="96,419 96,423" fill="none" stroke="#5AD4A9" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="96,423 97,427 97,430" fill="none" stroke="#5AD0B2" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="97,430 97,434 97,438 97,441 97,445" fill="none" stroke="#5ACBBA" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="97,445 97,449" fill="none" stroke="#5AD0B2" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="97,449 98,453" fill="none" stroke="#5AD4A9" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="98,453 98,457" fill="none" stroke="#5AD8A0" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="98,457 99,461" fill="none" stroke="#5AE18F" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="99,461 100,465" fill="none" stroke="#64E086" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="100,465 101,469" fill="none" stroke="#80D774" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="101,469 102,472" fill="none" stroke="#8ED26A" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="102,472 103,476" fill="none" stroke="#9CCE61" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="103,476 105,480" fill="none" stroke="#AACA58" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="105,480 107,483 109,487" fill="none" stroke="#B8C54E" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="109,487 111,490 114,494 117,497 120,500 124,502 128,504 132,506" fill="none" stroke="#C6C145" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="132,506 135,507" fill="none" stroke="#B8C54E" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="135,507 139,508 143,509" fill="none" stroke="#AACA58" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="143,509 148,510 152,510" fill="none" stroke="#9CCE61" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="152,510 155,510" fill="none" stroke="#8ED26A" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="155,510 159,509 163,509" fill="none" stroke="#80D774" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="163,509 167,509 170,509" fill="none" stroke="#72DB7D" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="170,509 174,509" fill="none" stroke="#64E086" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="174,509 178,508 181,508" fill="none" stroke="#5AE18F" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="181,508 185,508 189,508" fill="none" stroke="#5ADD98" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="189,508 193,507 196,507" fill="none" stroke="#5AD8A0" stroke-width="3.2" stroke-linecap="round"></polyline>
+<polyline points="196,507 200,507" fill="none" stroke="#5AD4A9" stroke-width="3.2" stroke-linecap="round"></polyline></svg></sc-if>
+<sc-if value="{{showMarks}}" hint-placeholder-val="{{true}}"><svg width="880" height="560" viewBox="50 20 880 560" aria-hidden="true" style="position:absolute;inset:0"><g><circle cx="673.2" cy="507.2" r="5.5" fill="#FF5A65"></circle><text x="673.2" y="510.0" font-family="Barlow Condensed" font-weight="700" font-size="8" fill="#0B0E11" text-anchor="middle">B</text></g>
+<g><circle cx="813.2" cy="296.9" r="5.5" fill="#FF5A65"></circle><text x="813.2" y="299.7" font-family="Barlow Condensed" font-weight="700" font-size="8" fill="#0B0E11" text-anchor="middle">B</text></g>
+<g><circle cx="831.0" cy="150.8" r="5.5" fill="#FF5A65"></circle><text x="831.0" y="153.6" font-family="Barlow Condensed" font-weight="700" font-size="8" fill="#0B0E11" text-anchor="middle">B</text></g>
+<g><circle cx="477.7" cy="54.9" r="5.5" fill="#FF5A65"></circle><text x="477.7" y="57.7" font-family="Barlow Condensed" font-weight="700" font-size="8" fill="#0B0E11" text-anchor="middle">B</text></g>
+<g><circle cx="265.8" cy="100.3" r="5.5" fill="#FF5A65"></circle><text x="265.8" y="103.1" font-family="Barlow Condensed" font-weight="700" font-size="8" fill="#0B0E11" text-anchor="middle">B</text></g>
+<g><circle cx="259.6" cy="189.0" r="5.5" fill="#FF5A65"></circle><text x="259.6" y="191.8" font-family="Barlow Condensed" font-weight="700" font-size="8" fill="#0B0E11" text-anchor="middle">B</text></g>
+<g><circle cx="185.3" cy="322.7" r="5.5" fill="#FF5A65"></circle><text x="185.3" y="325.5" font-family="Barlow Condensed" font-weight="700" font-size="8" fill="#0B0E11" text-anchor="middle">B</text></g>
+<g><circle cx="96.9" cy="437.7" r="5.5" fill="#FF5A65"></circle><text x="96.9" y="440.5" font-family="Barlow Condensed" font-weight="700" font-size="8" fill="#0B0E11" text-anchor="middle">B</text></g></svg></sc-if>
+<sc-if value="{{showGhost}}" hint-placeholder-val="{{true}}"><svg width="880" height="560" viewBox="50 20 880 560" aria-hidden="true" style="position:absolute;inset:0"><polyline points="573,507 577,507 581,507 584,507 588,507 592,507 596,507 599,507 603,507 607,507 610,507 614,507 618,507 621,506 625,506 629,506 633,506 636,506 640,506 644,506 647,506 651,506 655,506 658,506 662,506 666,506 670,506 673,506 677,506 681,506 684,506 688,506 692,506 695,506 699,506 703,506 706,506 710,506 714,506 718,506 721,506 725,506 729,506 733,505 737,504 740,503 744,502 747,500 751,499 754,496 757,494 760,491 762,489 765,486 767,482 769,479 771,476 772,472 773,468 774,465 775,461 775,457 775,453 775,450 775,446 775,442 775,438 775,435 775,431 775,427 774,424 774,420 774,416 773,412 773,409 772,405 772,401 772,398 771,394 771,390 771,387 771,383 771,379" fill="none" stroke="#C9D3D7" stroke-opacity=".55" stroke-width="1.4" stroke-dasharray="4 4"></polyline></svg></sc-if>
+<sc-if value="{{genSel}}" hint-placeholder-val="{{true}}"><svg width="880" height="560" viewBox="50 20 880 560" aria-hidden="true" style="position:absolute;inset:0"><polyline points="573,507 577,507 581,507 584,507 588,507 592,507 596,507 599,507 603,507 607,507 610,507 614,507 618,507 621,506 625,506 629,506 633,506 636,506 640,506 644,506 647,506 651,507 655,507 658,507 662,507 666,507 670,507 673,507 677,507 681,508 684,508 688,508 692,508 695,508 699,508 703,509 707,509 710,509 714,509 718,509 721,510 725,510 729,510 733,509 738,508 742,507 745,506 749,504 753,502 756,500 760,497 763,495 766,491 768,488 771,485 773,481 775,477 776,473 777,469 778,465 778,461 779,457 779,453 779,450 778,446 778,442 778,438 778,435 777,431 777,427 776,423 775,420 775,416 774,412 773,409 772,405 772,401 771,398 771,394 770,390 770,387 770,383 770,379" fill="none" stroke="#FFD84D" stroke-opacity=".22" stroke-width="16" stroke-linecap="round"></polyline>
+<circle cx="573.4" cy="507.2" r="4.2" fill="#0B0E11" stroke="#FFD84D" stroke-width="2"></circle>
+<circle cx="599.3" cy="506.8" r="4.2" fill="#0B0E11" stroke="#FFD84D" stroke-width="2"></circle>
+<circle cx="625.1" cy="506.4" r="4.2" fill="#0B0E11" stroke="#FFD84D" stroke-width="2"></circle>
+<circle cx="651.0" cy="506.5" r="4.2" fill="#0B0E11" stroke="#FFD84D" stroke-width="2"></circle>
+<circle cx="676.9" cy="507.3" r="4.2" fill="#0B0E11" stroke="#FFD84D" stroke-width="2"></circle>
+<circle cx="702.8" cy="508.6" r="4.2" fill="#0B0E11" stroke="#FFD84D" stroke-width="2"></circle>
+<circle cx="729.1" cy="509.6" r="4.2" fill="#0B0E11" stroke="#FFD84D" stroke-width="2"></circle>
+<circle cx="756.4" cy="500.0" r="4.2" fill="#0B0E11" stroke="#FFD84D" stroke-width="2"></circle>
+<circle cx="774.5" cy="477.5" r="4.2" fill="#0B0E11" stroke="#FFD84D" stroke-width="2"></circle>
+<circle cx="778.5" cy="449.7" r="4.2" fill="#0B0E11" stroke="#FFD84D" stroke-width="2"></circle>
+<circle cx="776.0" cy="423.4" r="4.2" fill="#0B0E11" stroke="#FFD84D" stroke-width="2"></circle>
+<circle cx="771.1" cy="397.8" r="4.2" fill="#0B0E11" stroke="#FFD84D" stroke-width="2"></circle>
+<line x1="734.9" y1="514.7" x2="777.9" y2="485.3" stroke="#FFD84D" stroke-width="1.2"></line>
+<rect x="731.9" y="511.7" width="6" height="6" fill="#FFD84D" transform="rotate(45 734.9 514.7)"></rect>
+<rect x="774.9" y="482.3" width="6" height="6" fill="#FFD84D" transform="rotate(45 777.9 485.3)"></rect>
+<circle cx="756.4" cy="500.0" r="7" fill="#FFD84D" stroke="#0B0E11" stroke-width="2"></circle><g><rect x="678.5" y="518.5" width="20" height="11" rx="1.5" fill="#E8EEF0"></rect><text x="688.5" y="527.2" font-family="Barlow Condensed" font-weight="700" font-size="9" fill="#0B0E11" text-anchor="middle">150</text></g>
+<g><rect x="700.6" y="518.0" width="20" height="11" rx="1.5" fill="#E8EEF0"></rect><text x="710.6" y="526.7" font-family="Barlow Condensed" font-weight="700" font-size="9" fill="#0B0E11" text-anchor="middle">100</text></g>
+<g><rect x="732.0" y="514.9" width="20" height="11" rx="1.5" fill="#E8EEF0"></rect><text x="742.0" y="523.6" font-family="Barlow Condensed" font-weight="700" font-size="9" fill="#0B0E11" text-anchor="middle">50</text></g></svg></sc-if>
+<sc-if value="{{otherSel}}" hint-placeholder-val="{{false}}"><span class="pulse" aria-hidden="true" style="position:absolute;left:{{ringL}}px;top:{{ringT}}px;width:26px;height:26px;border-radius:50%;border:2px solid #FFD84D;background:rgba(255,216,77,.12);animation:pulse 1.4s ease-out infinite"></span></sc-if>
+<sc-for list="{{plates}}" as="p" hint-placeholder-count="8">
+<button onClick="{{p.pick}}" aria-label="{{p.aria}}" style="position:absolute;left:{{p.l}}px;top:{{p.t}}px;width:32px;height:22px;border:0;padding:0;display:grid;place-items:center;background:{{p.bg}};color:{{p.fg}};font:italic 700 13px/1 'Barlow Condensed',sans-serif;clip-path:polygon(5px 0,100% 0,calc(100% - 5px) 100%,0 100%)">{{p.label}}</button>
+</sc-for>
+</div>
+
+<div style="position:absolute;left:50%;top:10px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:7px 14px 7px 8px;background:rgba(8,10,12,.92);box-shadow:inset 0 0 0 1px #1E262C;max-width:640px">
+<span style="display:grid;place-items:center;width:24px;height:24px;background:linear-gradient(180deg,#FFE38A,#F5C518 52%,#D9A400);clip-path:polygon(5px 0,100% 0,calc(100% - 5px) 100%,0 100%)"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{toolIcon}}" fill="none" stroke="#1A1300" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path></svg></span>
+<span style="font-size:13px;color:#E8EEF0"><b style="font:700 13px/1 'Barlow Condensed',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#FFD84D;margin-right:6px">{{toolName}}</b>{{toolHint}}</span>
+</div>
+
+<div style="position:absolute;right:12px;top:10px;display:flex;flex-direction:column;gap:2px">
+<button aria-label="Zoom avant" style="width:32px;height:32px;border:0;background:#151C21;display:grid;place-items:center"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 2v10M2 7h10" stroke="#C9D3D7" stroke-width="1.8"></path></svg></button>
+<button aria-label="Zoom arrière" style="width:32px;height:32px;border:0;background:#151C21;display:grid;place-items:center"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7h10" stroke="#C9D3D7" stroke-width="1.8"></path></svg></button>
+<button aria-label="Voir tout le circuit" title="Ajuster · Ctrl+0" style="width:32px;height:32px;border:0;background:#151C21;display:grid;place-items:center"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="#C9D3D7" stroke-width="2"></path></svg></button>
+<button aria-label="Suivre ma voiture en piste" title="Suivre la voiture" style="width:32px;height:32px;border:0;background:#151C21;display:grid;place-items:center;margin-top:6px"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.5" fill="none" stroke="#C9D3D7" stroke-width="2"></circle><path d="M12 2v4M12 18v4M2 12h4M18 12h4" stroke="#C9D3D7" stroke-width="2"></path></svg></button>
+</div>
+
+<div style="position:absolute;left:12px;bottom:12px;display:flex;align-items:center;gap:16px;padding:8px 12px;background:rgba(8,10,12,.92);box-shadow:inset 0 0 0 1px #1E262C">
+<div style="display:flex;flex-direction:column;gap:5px"><span class="k" style="font-size:10px">Vitesse IA · km/h</span><div style="display:flex;align-items:center;gap:6px"><span class="m" style="font-size:10px;color:#AEBBC2">60</span><span style="width:120px;height:6px;border-radius:3px;background:linear-gradient(90deg,#FF5A65,#FFB020 30%,#5BE38D 62%,#5AA9FF)"></span><span class="m" style="font-size:10px;color:#AEBBC2">300</span></div></div>
+<span style="width:1px;height:26px;background:#1E262C"></span>
+<span style="display:flex;align-items:center;gap:6px;font-size:12px;color:#C9D3D7"><span style="display:grid;place-items:center;width:14px;height:14px;border-radius:50%;background:#FF5A65;color:#0B0E11;font:700 9px/1 'Barlow Condensed',sans-serif">B</span>Freinage</span>
+<span style="display:flex;align-items:center;gap:6px;font-size:12px;color:#C9D3D7"><span style="width:16px;border-top:1.5px dashed #C9D3D7"></span>Origine</span>
+<span style="display:flex;align-items:center;gap:6px;font-size:12px;color:#C9D3D7"><span style="width:16px;border-top:2px dashed #B98CFF"></span>Stands</span>
+<span style="display:flex;align-items:center;gap:6px;font-size:12px;color:#C9D3D7"><span style="width:16px;height:8px;background:rgba(45,212,191,.35);box-shadow:inset 2px 0 0 #2DD4BF"></span>DRS</span>
+</div>
+
+<div style="position:absolute;right:12px;bottom:12px;display:flex;align-items:baseline;gap:12px;padding:8px 12px;background:rgba(8,10,12,.92);box-shadow:inset 0 0 0 1px #1E262C">
+<span class="k" style="font-size:10px">Tour IA estimé</span><span class="n" style="font-size:20px;font-weight:700;font-style:italic">1:32.22</span><span class="n" style="font-size:14px;font-weight:600;color:#5BE38D">−0.41 s</span>
+</div>
+</section>
+
+<section aria-label="Profil de vitesse" style="border-top:1px solid #1A2227;background:#0D1114;padding:10px 16px 8px;display:flex;flex-direction:column;gap:6px;min-width:0">
+<div style="display:flex;align-items:center;gap:12px">
+<span class="k" style="color:#E8EEF0">Profil du tour <span style="color:#7F8E96">· 5 120 m</span></span>
+<div role="radiogroup" aria-label="Courbe affichée" style="display:flex;gap:2px">
+<sc-for list="{{chartModes}}" as="cm" hint-placeholder-count="3"><button role="radio" aria-checked="{{cm.checked}}" onClick="{{cm.pick}}" class="cut" style="height:24px;padding:0 14px;border:0;background:{{cm.bg}};color:{{cm.fg}};font:700 11px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase">{{cm.label}}</button></sc-for>
+</div>
+<span style="margin-left:auto;display:flex;gap:14px;font-size:12px;color:#AEBBC2"><span style="display:flex;align-items:center;gap:6px"><span style="width:16px;height:2px;background:#FFD84D"></span>Modifiée</span><span style="display:flex;align-items:center;gap:6px"><span style="width:16px;border-top:1.5px dashed #8FA0A8"></span>Origine</span><span style="display:flex;align-items:center;gap:6px"><span style="width:10px;height:10px;background:rgba(255,90,101,.35)"></span>Freinage</span></span>
+</div>
+<div style="position:relative;height:120px">
+<svg width="100%" height="120" viewBox="0 0 1000 150" preserveAspectRatio="none" role="img" aria-label="Vitesse le long du tour, de 120 à 300 km/h" style="display:block"><rect x="200.0" y="0" width="35.9" height="150" fill="#FF5A65" fill-opacity=".12"></rect>
+<rect x="284.4" y="0" width="15.6" height="150" fill="#FF5A65" fill-opacity=".12"></rect>
+<rect x="326.6" y="0" width="10.9" height="150" fill="#FF5A65" fill-opacity=".12"></rect>
+<rect x="390.6" y="0" width="35.9" height="150" fill="#FF5A65" fill-opacity=".12"></rect>
+<rect x="582.8" y="0" width="45.3" height="150" fill="#FF5A65" fill-opacity=".12"></rect>
+<rect x="678.1" y="0" width="35.9" height="150" fill="#FF5A65" fill-opacity=".12"></rect>
+<rect x="756.2" y="0" width="23.4" height="150" fill="#FF5A65" fill-opacity=".12"></rect>
+<rect x="868.8" y="0" width="31.2" height="150" fill="#FF5A65" fill-opacity=".12"></rect>
+<rect x="940.6" y="0" width="23.4" height="150" fill="#FF5A65" fill-opacity=".12"></rect>
+<line x1="0" x2="1000" y1="112.0" y2="112.0" stroke="#1E262C" stroke-width="1"></line>
+<line x1="0" x2="1000" y1="62.0" y2="62.0" stroke="#1E262C" stroke-width="1"></line>
+<line x1="0" x2="1000" y1="12.0" y2="12.0" stroke="#1E262C" stroke-width="1"></line>
+<polyline points="0,54 2,53 3,51 5,50 6,48 8,47 9,45 11,44 12,42 14,41 16,39 17,38 19,37 20,35 22,34 23,33 25,31 27,30 28,29 30,28 31,26 33,25 34,24 36,23 38,22 39,20 41,19 42,18 44,17 45,16 47,15 48,14 50,13 52,13 53,12 55,12 56,12 58,12 59,12 61,12 62,12 64,12 66,12 67,12 69,12 70,12 72,12 73,12 75,12 77,12 78,12 80,12 81,12 83,12 84,12 86,12 88,12 89,12 91,12 92,12 94,12 95,12 97,12 98,12 100,12 102,12 103,12 105,12 106,12 108,12 109,12 111,12 112,12 114,12 116,12 117,12 119,12 120,12 122,12 123,12 125,12 127,12 128,12 130,12 131,12 133,12 134,12 136,12 138,12 139,12 141,12 142,12 144,12 145,12 147,12 148,12 150,12 152,12 153,12 155,12 156,12 158,12 159,12 161,12 162,13 164,13 166,13 167,13 169,13 170,13 172,14 173,14 175,14 177,14 178,14 180,14 181,14 183,15 184,15 186,15 188,15 189,15 191,15 192,15 194,15 195,16 197,16 198,16 200,16 202,17 203,19 205,21 206,24 208,28 209,33 211,37 212,42 214,48 216,53 217,58 219,64 220,69 222,73 223,77 225,81 227,84 228,87 230,90 231,92 233,94 234,95 236,96 238,96 239,96 241,95 242,94 244,93 245,91 247,89 248,88 250,86 252,84 253,82 255,80 256,78 258,76 259,74 261,72 262,70 264,68 266,66 267,64 269,62 270,61 272,59 273,57 275,55 277,54 278,52 280,50 281,49 283,48 284,48 286,49 288,52 289,55 291,59 292,63 294,67 295,70 297,72 298,73 300,73 302,74 303,74 305,74 306,74 308,75 309,75 311,76 312,75 314,75 316,74 317,73 319,72 320,71 322,70 323,69 325,68 327,68 328,68 330,70 331,71 333,74 334,76 336,77 338,78 339,78 341,78 342,78 344,78 345,78 347,78 348,78 350,78 352,78 353,77 355,76 356,74 358,73 359,71 361,69 362,67 364,66 366,64 367,62 369,61 370,59 372,57 373,56 375,54 377,53 378,51 380,49 381,48 383,47 384,45 386,44 388,43 389,43 391,43 392,44 394,47 395,50 397,54 398,59 400,63 402,68 403,72 405,76 406,79 408,82 409,84 411,86 412,87 414,89 416,90 417,91 419,93 420,94 422,96 423,97 425,98 427,99 428,99 430,98 431,97 433,96 434,94 436,92 438,90 439,88 441,86 442,83 444,81 445,79 447,77 448,75 450,73 452,71 453,70 455,68 456,66 458,64 459,63 461,61 462,59 464,58 466,56 467,54 469,53 470,51 472,50 473,48 475,47 477,45 478,44 480,43 481,41 483,40 484,38 486,37 488,36 489,34 491,33 492,32 494,30 495,29 497,28 498,27 500,25 502,24 503,23 505,22 506,21 508,19 509,18 511,17 512,16 514,15 516,14 517,13 519,13 520,12 522,12 523,12 525,12 527,12 528,12 530,12 531,12 533,12 534,12 536,12 538,12 539,12 541,12 542,12 544,12 545,12 547,12 548,12 550,12 552,12 553,12 555,12 556,12 558,12 559,12 561,12 562,12 564,12 566,12 567,12 569,12 570,12 572,12 573,12 575,12 577,12 578,12 580,12 581,12 583,12 584,13 586,14 588,16 589,18 591,21 592,25 594,30 595,35 597,40 598,45 600,50 602,55 603,58 605,62 606,65 608,67 609,68 611,69 612,70 614,71 616,72 617,73 619,75 620,76 622,78 623,80 625,81 627,82 628,83 630,83 631,82 633,81 634,80 636,78 638,77 639,76 641,75 642,74 644,74 645,74 647,73 648,73 650,72 652,71 653,70 655,69 656,67 658,65 659,64 661,62 662,60 664,59 666,57 667,55 669,54 670,52 672,51 673,49 675,48 677,47 678,47 680,48 681,49 683,52 684,56 686,61 688,67 689,72 691,77 692,81 694,85 695,88 697,90 698,92 700,93 702,94 703,95 705,96 706,97 708,98 709,99 711,100 712,101 714,101 716,102 717,102 719,102 720,102 722,101 723,101 725,100 727,99 728,99 730,98 731,97 733,97 734,96 736,95 738,93 739,92 741,90 742,88 744,86 745,84 747,82 748,80 750,78 752,76 753,76 755,75 756,76 758,76 759,77 761,79 762,80 764,82 766,83 767,85 769,86 770,88 772,89 773,91 775,92 777,93 778,94 780,95 781,95 783,95 784,95 786,94 788,93 789,91 791,89 792,88 794,86 795,85 797,84 798,83 800,82 802,82 803,81 805,80 806,78 808,77 809,76 811,75 812,74 814,74 816,74 817,74 819,74 820,75 822,75 823,75 825,75 827,74 828,73 830,72 831,71 833,70 834,68 836,66 838,65 839,63 841,61 842,60 844,58 845,56 847,55 848,53 850,52 852,50 853,49 855,47 856,46 858,44 859,43 861,41 862,40 864,39 866,37 867,36 869,36 870,37 872,39 873,42 875,45 877,50 878,56 880,61 881,66 883,70 884,74 886,77 888,79 889,81 891,82 892,84 894,85 895,86 897,87 898,88 900,89 902,89 903,88 905,87 906,86 908,84 909,83 911,81 912,78 914,76 916,75 917,73 919,71 920,69 922,67 923,65 925,64 927,62 928,60 930,59 931,57 933,55 934,54 936,52 938,51 939,50 941,49 942,50 944,52 945,55 947,59 948,63 950,68 952,73 953,77 955,80 956,83 958,85 959,87 961,88 962,89 964,90 966,90 967,89 969,88 970,87 972,86 973,84 975,82 977,81 978,79 980,77 981,75 983,73 984,71 986,69 988,67 989,66 991,64 992,62 994,61 995,59 997,57 998,56" fill="none" stroke="#8FA0A8" stroke-width="1.2" stroke-dasharray="4 3"></polyline>
+<polyline points="0,54 2,53 3,51 5,50 6,48 8,47 9,45 11,44 12,42 14,41 16,39 17,38 19,37 20,35 22,34 23,33 25,31 27,30 28,29 30,28 31,26 33,25 34,24 36,23 38,22 39,20 41,19 42,18 44,17 45,16 47,15 48,14 50,13 52,13 53,12 55,12 56,12 58,12 59,12 61,12 62,12 64,12 66,12 67,12 69,12 70,12 72,12 73,12 75,12 77,12 78,12 80,12 81,12 83,12 84,12 86,12 88,12 89,12 91,12 92,12 94,12 95,12 97,12 98,12 100,12 102,12 103,12 105,12 106,12 108,12 109,12 111,12 112,12 114,12 116,12 117,12 119,12 120,12 122,12 123,12 125,12 127,12 128,12 130,12 131,12 133,12 134,12 136,12 138,12 139,12 141,12 142,12 144,12 145,12 147,12 148,12 150,12 152,12 153,12 155,12 156,12 158,12 159,12 161,12 162,12 164,12 166,12 167,12 169,12 170,12 172,12 173,12 175,12 177,12 178,12 180,12 181,12 183,12 184,12 186,12 188,12 189,12 191,12 192,12 194,12 195,12 197,12 198,12 200,12 202,13 203,15 205,17 206,20 208,24 209,28 211,33 212,38 214,43 216,48 217,54 219,59 220,64 222,69 223,73 225,77 227,80 228,83 230,85 231,87 233,89 234,91 236,92 238,92 239,92 241,91 242,90 244,89 245,87 247,86 248,84 250,83 252,81 253,79 255,77 256,75 258,73 259,71 261,69 262,68 264,66 266,64 267,62 269,61 270,59 272,57 273,56 275,54 277,53 278,51 280,50 281,48 283,47 284,48 286,49 288,52 289,55 291,59 292,63 294,67 295,70 297,72 298,73 300,73 302,74 303,74 305,74 306,74 308,75 309,75 311,76 312,75 314,75 316,74 317,73 319,72 320,71 322,70 323,69 325,68 327,68 328,68 330,70 331,71 333,74 334,76 336,77 338,78 339,78 341,78 342,78 344,78 345,78 347,78 348,78 350,78 352,78 353,77 355,76 356,74 358,73 359,71 361,69 362,67 364,66 366,64 367,62 369,61 370,59 372,57 373,56 375,54 377,53 378,51 380,49 381,48 383,47 384,45 386,44 388,43 389,43 391,43 392,44 394,47 395,50 397,54 398,59 400,63 402,68 403,72 405,76 406,79 408,82 409,84 411,86 412,87 414,89 416,90 417,91 419,93 420,94 422,96 423,97 425,98 427,99 428,99 430,98 431,97 433,96 434,94 436,92 438,90 439,88 441,86 442,83 444,81 445,79 447,77 448,75 450,73 452,71 453,70 455,68 456,66 458,64 459,63 461,61 462,59 464,58 466,56 467,54 469,53 470,51 472,50 473,48 475,47 477,45 478,44 480,43 481,41 483,40 484,38 486,37 488,36 489,34 491,33 492,32 494,30 495,29 497,28 498,27 500,25 502,24 503,23 505,22 506,21 508,19 509,18 511,17 512,16 514,15 516,14 517,13 519,13 520,12 522,12 523,12 525,12 527,12 528,12 530,12 531,12 533,12 534,12 536,12 538,12 539,12 541,12 542,12 544,12 545,12 547,12 548,12 550,12 552,12 553,12 555,12 556,12 558,12 559,12 561,12 562,12 564,12 566,12 567,12 569,12 570,12 572,12 573,12 575,12 577,12 578,12 580,12 581,12 583,12 584,13 586,14 588,16 589,18 591,21 592,25 594,30 595,35 597,40 598,45 600,50 602,55 603,58 605,62 606,65 608,67 609,68 611,69 612,70 614,71 616,72 617,73 619,75 620,76 622,78 623,80 625,81 627,82 628,83 630,83 631,82 633,81 634,80 636,78 638,77 639,76 641,75 642,74 644,74 645,74 647,73 648,73 650,72 652,71 653,70 655,69 656,67 658,65 659,64 661,62 662,60 664,59 666,57 667,55 669,54 670,52 672,51 673,49 675,48 677,47 678,47 680,48 681,49 683,52 684,56 686,61 688,67 689,72 691,77 692,81 694,85 695,88 697,90 698,92 700,93 702,94 703,95 705,96 706,97 708,98 709,99 711,100 712,101 714,101 716,102 717,102 719,102 720,102 722,101 723,101 725,100 727,99 728,99 730,98 731,97 733,97 734,96 736,95 738,93 739,92 741,90 742,88 744,86 745,84 747,82 748,80 750,78 752,76 753,76 755,75 756,76 758,76 759,77 761,79 762,80 764,82 766,83 767,85 769,86 770,88 772,89 773,91 775,92 777,93 778,94 780,95 781,95 783,95 784,95 786,94 788,93 789,91 791,89 792,88 794,86 795,85 797,84 798,83 800,82 802,82 803,81 805,80 806,78 808,77 809,76 811,75 812,74 814,74 816,74 817,74 819,74 820,75 822,75 823,75 825,75 827,74 828,73 830,72 831,71 833,70 834,68 836,66 838,65 839,63 841,61 842,60 844,58 845,56 847,55 848,53 850,52 852,50 853,49 855,47 856,46 858,44 859,43 861,41 862,40 864,39 866,37 867,36 869,36 870,37 872,39 873,42 875,45 877,50 878,56 880,61 881,66 883,70 884,74 886,77 888,79 889,81 891,82 892,84 894,85 895,86 897,87 898,88 900,89 902,89 903,88 905,87 906,86 908,84 909,83 911,81 912,78 914,76 916,75 917,73 919,71 920,69 922,67 923,65 925,64 927,62 928,60 930,59 931,57 933,55 934,54 936,52 938,51 939,50 941,49 942,50 944,52 945,55 947,59 948,63 950,68 952,73 953,77 955,80 956,83 958,85 959,87 961,88 962,89 964,90 966,90 967,89 969,88 970,87 972,86 973,84 975,82 977,81 978,79 980,77 981,75 983,73 984,71 986,69 988,67 989,66 991,64 992,62 994,61 995,59 997,57 998,56" fill="none" stroke="#FFD84D" stroke-width="2" stroke-linejoin="round"></polyline></svg>
+<span aria-hidden="true" style="position:absolute;top:0;bottom:0;left:{{hlL}}%;width:{{hlW}}%;background:rgba(255,216,77,.10);box-shadow:inset 1px 0 0 rgba(255,216,77,.6),inset -1px 0 0 rgba(255,216,77,.6)"></span>
+<span class="m" style="position:absolute;left:0;top:0;font-size:9.5px;color:#7F8E96">300</span><span class="m" style="position:absolute;left:0;bottom:2px;font-size:9.5px;color:#7F8E96">km/h</span>
+</div>
+<svg width="100%" height="8" viewBox="0 0 1000 10" preserveAspectRatio="none" aria-hidden="true" style="display:block"><rect x="0.0" y="0" width="55.0" height="10" fill="#5BE38D"></rect>
+<rect x="54.7" y="0" width="145.6" height="10" fill="#2A343B"></rect>
+<rect x="200.0" y="0" width="36.2" height="10" fill="#FF5A65"></rect>
+<rect x="235.9" y="0" width="1.9" height="10" fill="#2A343B"></rect>
+<rect x="237.5" y="0" width="45.6" height="10" fill="#5BE38D"></rect>
+<rect x="282.8" y="0" width="1.9" height="10" fill="#2A343B"></rect>
+<rect x="284.4" y="0" width="15.9" height="10" fill="#FF5A65"></rect>
+<rect x="300.0" y="0" width="12.8" height="10" fill="#2A343B"></rect>
+<rect x="312.5" y="0" width="14.4" height="10" fill="#5BE38D"></rect>
+<rect x="326.6" y="0" width="11.2" height="10" fill="#FF5A65"></rect>
+<rect x="337.5" y="0" width="1.9" height="10" fill="#2A343B"></rect>
+<rect x="339.1" y="0" width="6.5" height="10" fill="#5BE38D"></rect>
+<rect x="345.3" y="0" width="5.0" height="10" fill="#2A343B"></rect>
+<rect x="350.0" y="0" width="39.4" height="10" fill="#5BE38D"></rect>
+<rect x="389.1" y="0" width="1.9" height="10" fill="#2A343B"></rect>
+<rect x="390.6" y="0" width="36.2" height="10" fill="#FF5A65"></rect>
+<rect x="426.6" y="0" width="1.9" height="10" fill="#2A343B"></rect>
+<rect x="428.1" y="0" width="94.0" height="10" fill="#5BE38D"></rect>
+<rect x="521.9" y="0" width="61.2" height="10" fill="#2A343B"></rect>
+<rect x="582.8" y="0" width="45.6" height="10" fill="#FF5A65"></rect>
+<rect x="628.1" y="0" width="50.3" height="10" fill="#5BE38D"></rect>
+<rect x="678.1" y="0" width="36.2" height="10" fill="#FF5A65"></rect>
+<rect x="714.1" y="0" width="3.4" height="10" fill="#2A343B"></rect>
+<rect x="717.2" y="0" width="37.8" height="10" fill="#5BE38D"></rect>
+<rect x="754.7" y="0" width="1.9" height="10" fill="#2A343B"></rect>
+<rect x="756.2" y="0" width="23.7" height="10" fill="#FF5A65"></rect>
+<rect x="779.7" y="0" width="3.4" height="10" fill="#2A343B"></rect>
+<rect x="782.8" y="0" width="31.6" height="10" fill="#5BE38D"></rect>
+<rect x="814.1" y="0" width="9.7" height="10" fill="#2A343B"></rect>
+<rect x="823.4" y="0" width="45.6" height="10" fill="#5BE38D"></rect>
+<rect x="868.8" y="0" width="31.6" height="10" fill="#FF5A65"></rect>
+<rect x="900.0" y="0" width="1.9" height="10" fill="#2A343B"></rect>
+<rect x="901.6" y="0" width="39.4" height="10" fill="#5BE38D"></rect>
+<rect x="940.6" y="0" width="23.7" height="10" fill="#FF5A65"></rect>
+<rect x="964.1" y="0" width="1.9" height="10" fill="#2A343B"></rect>
+<rect x="965.6" y="0" width="34.7" height="10" fill="#5BE38D"></rect></svg>
+<div style="position:relative;height:16px">
+<sc-for list="{{ticks}}" as="tk" hint-placeholder-count="8"><span style="position:absolute;left:{{tk.l}}%;transform:translateX(-50%);font:italic 700 11px/16px 'Barlow Condensed',sans-serif;color:{{tk.fg}}">{{tk.label}}</span></sc-for>
+
+</div>
+</section>
+</div>
+
+<!-- Inspecteur -->
+<aside aria-label="Virage sélectionné" style="border-left:1px solid #1A2227;background:#0B0E11;display:flex;flex-direction:column;min-height:0">
+<div style="padding:14px 16px 12px;display:flex;align-items:center;gap:12px;border-bottom:1px solid #1A2227;background:#0D1114">
+<span style="display:grid;place-items:center;width:52px;height:38px;background:linear-gradient(180deg,#FFE38A 0%,#F5C518 52%,#D9A400 100%);color:#1A1300;font:italic 700 22px/1 'Barlow Condensed',sans-serif;clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%)">{{c.code}}</span>
+<div style="min-width:0"><div style="font:italic 700 18px/1 'Barlow Condensed',sans-serif;letter-spacing:.04em;text-transform:uppercase">Virage {{c.n}} · {{c.side}}</div><div class="m" style="font-size:11px;color:#8FA0A8;margin-top:6px">{{c.d}} m · rapport {{c.g}}</div></div>
+<div style="margin-left:auto;display:flex;gap:2px"><button aria-label="Virage précédent" onClick="{{prev}}" style="width:28px;height:28px;border:0;background:#151C21;display:grid;place-items:center"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M8 2L4 6l4 4" fill="none" stroke="#C9D3D7" stroke-width="1.6"></path></svg></button><button aria-label="Virage suivant" onClick="{{next}}" style="width:28px;height:28px;border:0;background:#151C21;display:grid;place-items:center"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2l4 4-4 4" fill="none" stroke="#C9D3D7" stroke-width="1.6"></path></svg></button></div>
+</div>
+
+<div style="padding:14px 16px;display:flex;flex-direction:column;gap:14px;border-bottom:1px solid #1A2227">
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px">
+<div style="padding:9px 10px;background:#0D1114;box-shadow:inset 0 0 0 1px #1A2227"><div class="k" style="font-size:10px">Entrée</div><div class="n" style="font-size:24px;font-weight:700;font-style:italic;margin-top:6px">{{c.e}}</div></div>
+<div style="padding:9px 10px;background:#0D1114;box-shadow:inset 0 0 0 1px rgba(245,197,24,.45)"><div class="k" style="font-size:10px;color:#FFD84D">Corde</div><div class="n" style="font-size:24px;font-weight:700;font-style:italic;margin-top:6px">{{c.a}}</div></div>
+<div style="padding:9px 10px;background:#0D1114;box-shadow:inset 0 0 0 1px #1A2227"><div class="k" style="font-size:10px">Sortie</div><div class="n" style="font-size:24px;font-weight:700;font-style:italic;margin-top:6px">{{c.x}}</div></div>
+</div>
+<span class="k" style="margin-top:-8px;font-size:10px;text-align:right">vitesses IA en km/h</span>
+
+<div style="display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;align-items:center;gap:8px"><span style="display:grid;place-items:center;width:16px;height:16px;border-radius:50%;background:#FF5A65;color:#0B0E11;font:700 10px/1 'Barlow Condensed',sans-serif">B</span><span style="font:600 14px/1 'Barlow Condensed',sans-serif;letter-spacing:.06em;text-transform:uppercase">Point de freinage</span><span class="k" style="margin-left:auto;font-size:10px">avant la corde</span></div>
+<div style="display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:4px;align-items:stretch">
+<button aria-label="Freiner 5 mètres plus tôt" onClick="{{brakeMinus}}" style="height:40px;border:0;background:#151C21;font:700 18px/1 'Barlow Condensed',sans-serif">−</button>
+<div style="display:grid;place-items:center;background:#0A0D10;box-shadow:inset 0 0 0 1px #1E262C"><span><span class="n" style="font-size:22px;font-weight:700">{{brakeM}}</span><span style="font-size:12px;color:#8FA0A8;margin-left:4px">m</span></span></div>
+<button aria-label="Freiner 5 mètres plus tard" onClick="{{brakePlus}}" style="height:40px;border:0;background:#151C21;font:700 18px/1 'Barlow Condensed',sans-serif">+</button>
+</div>
+<span style="font-size:12px;color:{{brakeTipFg}}">{{brakeTip}}</span>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:7px">
+<label for="ins-hint" style="display:flex;justify-content:space-between"><span style="font-size:13px;color:#C9D3D7">Vitesse IA sur la zone <span class="m" style="font-size:10.5px;color:#8FA0A8">ai_hints.ini</span></span><span class="m" style="font-size:12px">{{hint}} %</span></label>
+<input id="ins-hint" type="range" min="80" max="110" value="{{hint}}" onChange="{{setHint}}">
+<span class="m" style="font-size:10.5px;color:#7F8E96">zone {{zoneFrom}} → {{c.d}} m · 100 % = vitesse calculée par le jeu</span>
+<label for="ins-off" style="display:flex;justify-content:space-between;margin-top:4px"><span style="font-size:13px;color:#C9D3D7">Placement à la corde</span><span class="m" style="font-size:12px">{{offLabel}}</span></label>
+<input id="ins-off" type="range" min="-100" max="100" value="{{off}}" onChange="{{setOff}}">
+<div style="display:flex;justify-content:space-between" class="k"><span style="font-size:9.5px">Large</span><span style="font-size:9.5px">Au vibreur</span></div>
+</div>
+
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px">
+<button class="cut" style="height:32px;border:0;background:#151C21;color:#E8EEF0;font:700 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase">Lisser ce virage</button>
+<button class="cut" onClick="{{resetCorner}}" style="height:32px;border:0;background:rgba(255,176,32,.14);color:#FFC247;box-shadow:inset 0 0 0 1px rgba(255,176,32,.6);font:700 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase">Revenir à l'origine</button>
+</div>
+</div>
+
+<div style="padding:12px 16px 6px;display:flex;align-items:center"><span class="k" style="color:#E8EEF0">Tous les virages</span><span class="k" style="margin-left:auto;font-size:10px">{{modCount}} modifié(s)</span></div>
+<div role="listbox" aria-label="Virages du circuit" style="display:flex;flex-direction:column;min-height:0;overflow:auto;padding:0 8px 8px">
+<div style="display:grid;grid-template-columns:40px minmax(0,1fr) 48px 48px 52px;gap:6px;padding:0 8px 5px" class="k"><span style="font-size:9.5px">N°</span><span style="font-size:9.5px">Sens</span><span style="font-size:9.5px;text-align:right">Entrée</span><span style="font-size:9.5px;text-align:right">Corde</span><span style="font-size:9.5px;text-align:right">Frein</span></div>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="8">
+<button role="option" aria-selected="{{r.sel}}" onClick="{{r.pick}}" class="row" style="display:grid;grid-template-columns:40px minmax(0,1fr) 48px 48px 52px;gap:6px;align-items:center;height:30px;padding:0 8px;border:0;text-align:left;background:{{r.bg}};box-shadow:inset 3px 0 0 {{r.bar}}">
+<span style="font:italic 700 14px/1 'Barlow Condensed',sans-serif;color:{{r.codeFg}}">{{r.code}}</span>
+<span style="font-size:12.5px;color:#AEBBC2">{{r.side}}<span style="color:#FFB020">{{r.mod}}</span></span>
+<span class="n" style="font-size:14px;text-align:right">{{r.e}}</span>
+<span class="n" style="font-size:14px;text-align:right">{{r.a}}</span>
+<span class="n" style="font-size:14px;text-align:right;color:#AEBBC2">{{r.b}} m</span>
+</button>
+</sc-for>
+</div>
+</aside>
+</div>
+
+<footer style="display:flex;align-items:center;gap:18px;padding:0 14px;border-top:1px solid #1A2227;background:#080A0C">
+<span class="k"><span style="color:#5BE38D">●</span> Origine sauvegardée · WHK_AILineStudio/fast_lane.original.ai</span>
+<span class="k">Circuit : <span style="color:#E8EEF0">WHK Ring · 5,12 km</span></span>
+<span class="k">Tracé : <span style="color:#E8EEF0">GP · 2 DRS · 20 boxes</span></span>
+<span class="k" style="margin-left:auto">Ctrl+Z annuler · Ctrl+Maj+Z rétablir · Ctrl+0 ajuster la vue · Ctrl+← → virage</span>
+<button aria-label="Redimensionner la fenêtre (double-clic : 100 %)" title="Glisser pour redimensionner · double-clic : 100 %" style="flex:none;margin-left:12px;width:18px;height:18px;border:0;padding:0;cursor:nwse-resize;background:radial-gradient(circle at 14px 14px,#AEBBC2 1.5px,transparent 2px),radial-gradient(circle at 8px 14px,#AEBBC2 1.5px,transparent 2px),radial-gradient(circle at 14px 8px,#AEBBC2 1.5px,transparent 2px),radial-gradient(circle at 2px 14px,#6A7880 1.5px,transparent 2px),radial-gradient(circle at 8px 8px,#6A7880 1.5px,transparent 2px),radial-gradient(circle at 14px 2px,#6A7880 1.5px,transparent 2px)"></button></footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = {
+      tool: 'select', sel: 1, chart: 'speed', edits: 3,
+      layers: { line: true, brake: true, pit: true, drs: true, marks: true, ghost: true },
+      // réglages par virage : { bd = décalage du freinage (m), hint = consigne de vitesse ai_hints.ini (%), off = placement (-100 large … 100 vibreur) }
+      mods: { 1: { bd: -10, hint: 96, off: 72 }, 5: { bd: 5, hint: 98, off: 40 } }
+    };
+  }
+  renderVals() {
+    const st = this.state;
+    // Données du circuit (générées depuis la ligne fast_lane.ai)
+    const C = [{"n": 1, "side": "gauche", "e": 299, "a": 140, "x": 206, "b": 184, "g": 3, "d": 1208, "px": 711, "py": 487, "ax": 710, "ay": 477}, {"n": 2, "side": "gauche", "e": 189, "a": 168, "x": 222, "b": 88, "g": 4, "d": 1760, "px": 799, "py": 241, "ax": 786, "ay": 242}, {"n": 3, "side": "gauche", "e": 238, "a": 126, "x": 205, "b": 192, "g": 3, "d": 2192, "px": 799, "py": 15, "ax": 794, "ay": 42}, {"n": 4, "side": "droite", "e": 300, "a": 167, "x": 220, "b": 272, "g": 4, "d": 3256, "px": 319, "py": 88, "ax": 314, "ay": 74}, {"n": 5, "side": "gauche", "e": 230, "a": 120, "x": 171, "b": 200, "g": 3, "d": 3672, "px": 94, "py": 109, "ax": 137, "ay": 122}, {"n": 6, "side": "droite", "e": 173, "a": 134, "x": 176, "b": 128, "g": 3, "d": 4000, "px": 274, "py": 165, "ax": 267, "ay": 190}, {"n": 7, "side": "gauche", "e": 252, "a": 148, "x": 213, "b": 152, "g": 3, "d": 4600, "px": 28, "py": 287, "ax": 64, "ay": 317}, {"n": 8, "side": "gauche", "e": 225, "a": 148, "x": 222, "b": 144, "g": 3, "d": 4960, "px": 44, "py": 494, "ax": 74, "ay": 482}];
+    const GOLD = 'linear-gradient(180deg,#FFE38A 0%,#F5C518 52%,#D9A400 100%)';
+    const T = [
+      ['select', 'Sélectionner', 'V', 'M5 3l13 8-6 1.5L9 19z', 'Cliquez un point pour le choisir, glissez-le pour déplacer la ligne.'],
+      ['draw', 'Redessiner', 'D', 'M4 20c3-1 4-6 8-8s6-6 8-8M4 20l2-5 3 3z', 'Tracez une nouvelle courbe entre deux points : elle remplace l’ancienne.'],
+      ['smooth', 'Lisser', 'S', 'M3 15c3 0 3-6 6-6s3 6 6 6 3-6 6-6', 'Passez sur la ligne pour adoucir les cassures. Molette : taille du pinceau.'],
+      ['brake', 'Freinage', 'B', 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18M9 8h4a2 2 0 0 1 0 4H9zm0 4h4.5a2 2 0 0 1 0 4H9z', 'Glissez un repère B pour freiner plus tôt ou plus tard.'],
+      ['speed', 'Vitesse cible', 'T', 'M4 18a8 8 0 1 1 16 0M12 18l4-6', 'Peignez une vitesse sur un passage : l’IA la respectera.'],
+      ['width', 'Marges de piste', 'M', 'M6 3v18M18 3v18M9 12h6M9 12l2-2M9 12l2 2M15 12l-2-2M15 12l-2 2', 'Réglez la largeur utilisable par l’IA pour dépasser et se défendre.']
+    ];
+    const tool = T.find((t) => t[0] === st.tool);
+    const L = [['line', 'Ligne de course', '#F5C518'], ['pit', 'Stands et lignes blanches', '#B98CFF'], ['brake', 'Zones de freinage', '#FF5A65'], ['drs', 'Zones DRS', '#2DD4BF'], ['marks', 'Repères B', '#E8EEF0'], ['ghost', 'Ligne d’origine', '#8FA0A8']];
+    const cur = C.find((c) => c.n === st.sel) || C[0];
+    const md = st.mods[cur.n] || { bd: 0, hint: 100, off: 0 };
+    const setMod = (patch) => this.setState({ mods: { ...st.mods, [cur.n]: { ...md, ...patch } }, edits: st.edits + 1 });
+    const brakeM = cur.b - md.bd;
+    const late = md.bd > 0;
+    const pick = (n) => () => this.setState({ sel: n });
+    const idx = C.indexOf(cur);
+    const span = (c) => Math.max(3.2, c.b / 5120 * 100 + 1.2);
+    return {
+      editsLabel: st.edits + ' modifications',
+      undo: () => this.setState({ edits: Math.max(0, st.edits - 1) }),
+      tools: T.map((t) => {
+        const on = st.tool === t[0];
+        return { label: t[1], key: t[2], icon: t[3], checked: String(on), bg: on ? '#141B20' : 'transparent', bar: on ? '#F5C518' : 'transparent', fg: on ? '#FFD84D' : '#C9D3D7', ic: on ? '#FFD84D' : '#8FA0A8', pick: () => this.setState({ tool: t[0] }) };
+      }),
+      toolName: tool[1], toolHint: tool[4], toolIcon: tool[3],
+      layers: L.map((l) => {
+        const on = st.layers[l[0]];
+        return { label: l[1], sw: l[2], on: String(on), fg: on ? '#E8EEF0' : '#7F8E96', trk: on ? GOLD : '#1E262C', jus: on ? 'flex-end' : 'flex-start', knob: on ? '#1A1300' : '#7F8E96', toggle: () => this.setState({ layers: { ...st.layers, [l[0]]: !on } }) };
+      }),
+      showLine: st.layers.line, showPit: st.layers.pit, showBrake: st.layers.brake, showMarks: st.layers.marks, showDrs: st.layers.drs, showGhost: st.layers.ghost && st.sel === 1,
+      genSel: st.sel === 1 && st.layers.line, otherSel: st.sel !== 1,
+      ringL: cur.ax - 13, ringT: cur.ay - 13,
+      plates: C.map((c) => {
+        const on = c.n === st.sel;
+        return { label: 'V' + c.n, aria: 'Choisir le virage ' + c.n, l: c.px, t: c.py, bg: on ? GOLD : '#1E262C', fg: on ? '#1A1300' : '#E8EEF0', pick: pick(c.n) };
+      }),
+      chartModes: [['speed', 'Vitesse'], ['pedals', 'Gaz / frein'], ['delta', 'Écart au temps']].map((m) => {
+        const on = st.chart === m[0];
+        return { label: m[1], checked: String(on), bg: on ? GOLD : '#151C21', fg: on ? '#1A1300' : '#C9D3D7', pick: () => this.setState({ chart: m[0] }) };
+      }),
+      hlL: Math.max(0, cur.d / 5120 * 100 - span(cur)), hlW: span(cur) + 1.6,
+      ticks: C.map((c) => ({ label: 'V' + c.n, l: c.d / 5120 * 100, fg: c.n === st.sel ? '#FFD84D' : '#7F8E96' })),
+      c: { ...cur, code: 'V' + cur.n },
+      prev: pick(C[(idx - 1 + C.length) % C.length].n), next: pick(C[(idx + 1) % C.length].n),
+      brakeM,
+      brakeMinus: () => setMod({ bd: md.bd - 5 }), brakePlus: () => setMod({ bd: md.bd + 5 }),
+      brakeTip: md.bd === 0 ? 'Valeur d’origine du fichier.' : (late ? 'Freinage retardé de ' + md.bd + ' m : plus rapide, plus risqué.' : 'Freinage avancé de ' + (-md.bd) + ' m : plus sûr pour l’IA.'),
+      brakeTipFg: md.bd === 0 ? '#8FA0A8' : (late ? '#FFC247' : '#5BE38D'),
+      hint: md.hint, setHint: (e) => setMod({ hint: Number(e.target.value) }), zoneFrom: cur.d - brakeM,
+      off: md.off, offLabel: md.off === 0 ? 'origine' : (md.off > 0 ? '+' : '') + (md.off / 100 * 1.2).toFixed(1) + ' m',
+      setOff: (e) => setMod({ off: Number(e.target.value) }),
+      resetCorner: () => { const m = { ...st.mods }; delete m[cur.n]; this.setState({ mods: m, edits: st.edits + 1 }); },
+      modCount: Object.keys(st.mods).length,
+      rows: C.map((c) => {
+        const on = c.n === st.sel, m = st.mods[c.n];
+        return { code: 'V' + c.n, side: c.side, mod: m ? ' · modifié' : '', e: c.e, a: c.a, b: c.b - (m ? m.bd : 0), sel: String(on), bg: on ? '#141B20' : 'transparent', bar: on ? '#F5C518' : 'transparent', codeFg: on ? '#FFD84D' : '#E8EEF0', pick: pick(c.n) };
+      })
+    };
+  }
+}
+</script>
+</body>
+</html>

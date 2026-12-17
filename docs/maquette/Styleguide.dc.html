@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>WHK AI LineStudio — design system</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;1,600;1,700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#050607}
+button,input{font-family:inherit;color:inherit}
+button{cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:1px solid #FFD84D;outline-offset:2px}
+.k{font:600 11px/1 'Barlow Condensed',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#7F8E96}
+.m{font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums}
+.n{font-family:'Barlow Condensed',sans-serif;font-variant-numeric:tabular-nums}
+.cut{clip-path:polygon(9px 0,100% 0,calc(100% - 9px) 100%,0 100%);font-style:italic}
+.chk{background-image:linear-gradient(45deg,#1A2227 25%,transparent 25%,transparent 75%,#1A2227 75%),linear-gradient(45deg,#1A2227 25%,transparent 25%,transparent 75%,#1A2227 75%);background-size:8px 8px;background-position:0 0,4px 4px}
+header{position:relative}
+header::after{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:linear-gradient(90deg,#F5C518,#FFE38A 35%,transparent 75%)}
+.hatch{height:4px;background:repeating-linear-gradient(-60deg,#F5C518 0 10px,transparent 10px 20px);opacity:.45}
+.row:hover{background:#12181C}
+.tool:hover{background:#12181C}
+input[type=range]{width:100%;accent-color:#F5C518;height:16px;margin:0}
+.plate{display:grid;place-items:center;flex:none;width:34px;height:24px;background:linear-gradient(180deg,#FFE38A 0%,#F5C518 52%,#D9A400 100%);color:#1A1300;font:italic 700 14px/1 'Barlow Condensed',sans-serif;clip-path:polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%)}
+.ov{position:absolute;box-sizing:border-box;border-radius:18px;background:linear-gradient(180deg,rgba(24,32,39,.82),rgba(9,12,16,.82));backdrop-filter:blur(18px) saturate(1.25);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07),inset 0 1px 0 rgba(255,255,255,.12),0 18px 40px rgba(0,0,0,.42);color:#EEF3F5;overflow:hidden;display:flex;flex-direction:column}
+.ov::before{content:"";position:absolute;left:18px;top:0;width:40px;height:2px;border-radius:0 0 2px 2px;background:linear-gradient(90deg,#F5C518,#FFE38A)}
+.ov::after{content:"";position:absolute;right:6px;bottom:6px;width:14px;height:14px;background:radial-gradient(circle at 11.5px 11.5px,rgba(255,255,255,.34) 1.4px,transparent 1.9px),radial-gradient(circle at 5.5px 11.5px,rgba(255,255,255,.34) 1.4px,transparent 1.9px),radial-gradient(circle at 11.5px 5.5px,rgba(255,255,255,.34) 1.4px,transparent 1.9px)}
+.hd{display:flex;align-items:center;gap:8px;padding:14px 16px 10px;font:600 13px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#AEBBC2}
+.chip{padding:4px 9px;border-radius:999px;background:rgba(255,255,255,.07);font:600 11px/1 'Barlow Condensed',sans-serif;letter-spacing:.08em;color:#EEF3F5;text-transform:uppercase}
+.grid{background-image:linear-gradient(#10161A 1px,transparent 1px),linear-gradient(90deg,#10161A 1px,transparent 1px);background-size:40px 40px}
+@keyframes pulse{from{box-shadow:0 0 0 0 rgba(255,216,77,.55)}to{box-shadow:0 0 0 14px rgba(255,216,77,0)}}
+@media (prefers-reduced-motion:reduce){.pulse{animation:none!important}}
+</style>
+</helmet>
+<div style="width:1440px;height:900px;box-sizing:border-box;padding:44px 56px;background:#0B0E11;color:#E8EEF0;font-family:'Barlow',sans-serif;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:30px 56px;box-shadow:inset 0 0 0 1px #1A2227">
+<header style="grid-column:1 / span 2;display:flex;align-items:flex-end;gap:24px;padding-top:6px">
+<img src="./assets/whk-ai-linestudio-logo.png" alt="Logo officiel WHK AI LineStudio" width="96" height="96" style="display:block;width:96px;height:96px">
+<div><div class="k" style="color:#FFD84D">WHK AI LineStudio · WHK Racing</div><h1 style="margin:10px 0 0;font:italic 700 40px/1 'Barlow Condensed',sans-serif;text-transform:uppercase">Design system</h1></div>
+<p style="margin:0 0 4px auto;max-width:600px;font-size:14px;line-height:1.5;color:#C5D0D5">Même famille que WHK Ultime MFD : fenêtre sombre et compacte, boutons inclinés, plaques numérotées, hachures. Le bleu titane devient le jaune officiel de l’app. Les couleurs portent toujours une information.</p>
+</header>
+
+<div style="display:flex;flex-direction:column;gap:24px;min-width:0">
+<section style="display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;gap:10px;align-items:baseline;font:700 15px/1 'Barlow Condensed',sans-serif;letter-spacing:.12em;text-transform:uppercase"><b style="color:#FFD84D">01</b>Couleurs</div>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">
+<sc-for list="{{swatches}}" as="s" hint-placeholder-count="12"><div style="display:flex;flex-direction:column;gap:5px"><span style="height:38px;border-radius:2px;background:{{s.c}};box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)"></span><span style="font-size:12.5px;font-weight:600">{{s.name}}</span><span class="m" style="font-size:10.5px;color:#AEBBC2">{{s.hex}} · {{s.use}}</span></div></sc-for>
+</div>
+</section>
+<section style="display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;gap:10px;align-items:baseline;font:700 15px/1 'Barlow Condensed',sans-serif;letter-spacing:.12em;text-transform:uppercase"><b style="color:#FFD84D">02</b>Ligne IA</div>
+<div style="display:grid;grid-template-columns:120px minmax(0,1fr);gap:10px 14px;align-items:center">
+<span class="k">Vitesse</span><div style="height:10px;border-radius:5px;background:linear-gradient(90deg,#FF5A65,#FFB020 30%,#5BE38D 62%,#5AA9FF)"></div>
+<span></span><div style="display:flex;justify-content:space-between" class="k"><span>Lent · 60</span><span>Moyen</span><span>Rapide · 300 km/h</span></div>
+<span class="k">Tracés</span><div style="display:flex;gap:18px;font-size:12.5px;color:#C9D3D7"><span style="display:flex;align-items:center;gap:6px"><span style="width:22px;height:3px;background:#F5C518"></span>Course modifiée</span><span style="display:flex;align-items:center;gap:6px"><span style="width:22px;border-top:1.5px dashed #C9D3D7"></span>Origine</span><span style="display:flex;align-items:center;gap:6px"><span style="width:22px;border-top:2px dashed #B98CFF"></span>Stands</span><span style="display:flex;align-items:center;gap:6px"><span style="width:22px;border-top:2px dashed #E8EEF0"></span>Votre trace</span></div>
+</div>
+</section>
+<section style="display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;gap:10px;align-items:baseline;font:700 15px/1 'Barlow Condensed',sans-serif;letter-spacing:.12em;text-transform:uppercase"><b style="color:#FFD84D">03</b>Typographie</div>
+<div style="display:grid;grid-template-columns:200px minmax(0,1fr);gap:10px 18px;align-items:baseline">
+<span class="k">Titres · Barlow Condensed</span><span style="font:italic 700 20px/1 'Barlow Condensed',sans-serif;text-transform:uppercase">Virage 1 · gauche</span>
+<span class="k">Libellés · Condensed capitales</span><span class="k" style="font-size:12px;color:#AEBBC2">Point de freinage · Calques</span>
+<span class="k">Chiffres · Condensed italique</span><span class="n" style="font-size:30px;font-weight:700;font-style:italic;line-height:1">1:32.22 <span style="color:#5BE38D;font-size:20px">−0.41 s</span></span>
+<span class="k">Fichiers, touches · Mono</span><span class="m" style="font-size:13px">fast_lane.ai · Ctrl+Alt+W</span>
+<span class="k">Texte · Barlow</span><span style="font-size:14px;color:#D5DEE2">Glissez un repère B pour freiner plus tôt ou plus tard.</span>
+</div>
+</section>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:24px;min-width:0">
+<section style="display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;gap:10px;align-items:baseline;font:700 15px/1 'Barlow Condensed',sans-serif;letter-spacing:.12em;text-transform:uppercase"><b style="color:#FFD84D">04</b>Composants</div>
+<div style="padding:16px 18px;background:#0D1114;box-shadow:inset 0 0 0 1px #1A2227;display:flex;flex-direction:column;gap:14px">
+<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">
+<span class="plate" style="width:46px;height:34px;font-size:20px">02</span>
+<button class="cut" style="height:32px;padding:0 20px;border:0;background:linear-gradient(180deg,#FFE38A 0%,#F5C518 52%,#D9A400 100%);color:#1A1300;font:700 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase">Action principale</button>
+<button class="cut" style="height:32px;padding:0 20px;border:0;background:#151C21;color:#C9D3D7;font:700 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase">Secondaire</button>
+<button role="switch" aria-checked="true" aria-label="Exemple activé" style="width:34px;height:18px;border:0;border-radius:9px;padding:2px;background:linear-gradient(180deg,#FFE38A 0%,#F5C518 52%,#D9A400 100%);display:flex;justify-content:flex-end"><span style="width:14px;height:14px;border-radius:50%;background:#1A1300"></span></button>
+<span class="m" style="font-size:10px;color:#8FA0A8;border:1px solid #1E262C;padding:3px 6px;border-radius:2px">Ctrl+Alt+W</span>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center">
+<button class="cut" style="height:30px;padding:0 18px;border:0;background:linear-gradient(180deg,#74D99E 0%,#3FAE6B 52%,#2E8A52 100%);color:#04180C;font:700 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase">Valider · enregistrer</button>
+<button class="cut" style="height:30px;padding:0 18px;border:0;background:rgba(255,176,32,.14);color:#FFC247;box-shadow:inset 0 0 0 1px rgba(255,176,32,.6);font:700 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase">Réinitialiser</button>
+<button class="cut" style="height:30px;padding:0 18px;border:0;background:rgba(255,90,101,.12);color:#FF9AA1;box-shadow:inset 0 0 0 1px rgba(255,90,101,.55);font:700 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase">Annuler</button>
+</div>
+<div class="hatch"></div>
+<div style="display:grid;grid-template-columns:200px minmax(0,1fr);gap:14px;align-items:center">
+<div style="display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:8px;height:44px;padding:0 12px 0 14px;background:#141B20;box-shadow:inset 3px 0 0 #F5C518"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15c3 0 3-6 6-6s3 6 6 6 3-6 6-6" fill="none" stroke="#FFD84D" stroke-width="1.9" stroke-linecap="round"></path></svg><span style="font:600 14px/1 'Barlow Condensed',sans-serif;letter-spacing:.05em;text-transform:uppercase;color:#FFD84D">Lisser</span><span class="m" style="font-size:10px;color:#8FA0A8;border:1px solid #1E262C;padding:2px 5px;border-radius:2px">S</span></div>
+<div style="display:flex;align-items:center;gap:10px;padding:7px 14px 7px 8px;background:#080A0C;box-shadow:inset 0 0 0 1px #1E262C"><span style="display:grid;place-items:center;width:24px;height:24px;background:linear-gradient(180deg,#FFE38A,#F5C518 52%,#D9A400);clip-path:polygon(5px 0,100% 0,calc(100% - 5px) 100%,0 100%)"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15c3 0 3-6 6-6s3 6 6 6 3-6 6-6" fill="none" stroke="#1A1300" stroke-width="2.4" stroke-linecap="round"></path></svg></span><span style="font-size:13px"><b style="font:700 13px/1 'Barlow Condensed',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#FFD84D;margin-right:6px">Lisser</b>Passez sur la ligne pour adoucir les cassures.</span></div>
+</div>
+</div>
+</section>
+<section style="display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;gap:10px;align-items:baseline;font:700 15px/1 'Barlow Condensed',sans-serif;letter-spacing:.12em;text-transform:uppercase"><b style="color:#FFD84D">05</b>Pour ne jamais se perdre</div>
+<ol style="margin:0;padding-left:20px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 24px;font-size:13px;line-height:1.45;color:#D5DEE2">
+<li><b>4 étapes</b> numérotées, toujours visibles en haut</li>
+<li><b>Un seul outil actif</b>, nommé, avec sa touche</li>
+<li><b>Une astuce</b> en clair au-dessus de la vue</li>
+<li><b>Annuler</b> toujours à portée, Ctrl+Z partout</li>
+<li><b>L’origine</b> sauvegardée à l’ouverture, jamais écrasée</li>
+<li><b>Chaque problème</b> a sa correction proposée</li>
+</ol>
+</section>
+<section style="display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;gap:10px;align-items:baseline;font:700 15px/1 'Barlow Condensed',sans-serif;letter-spacing:.12em;text-transform:uppercase"><b style="color:#FFD84D">06</b>Fenêtre redimensionnable</div>
+<div style="display:grid;grid-template-columns:200px minmax(0,1fr);gap:20px;align-items:center">
+<div aria-hidden="true" style="position:relative;height:120px">
+<span style="position:absolute;left:0;top:0;width:200px;height:120px;box-shadow:inset 0 0 0 1px #2A343B"></span>
+<span style="position:absolute;left:0;top:0;width:160px;height:96px;box-shadow:inset 0 0 0 1px #5C6A72"></span>
+<span style="position:absolute;left:0;top:0;width:120px;height:72px;background:#0D1114;box-shadow:inset 0 0 0 1.5px #F5C518"></span>
+<span style="position:absolute;left:104px;top:56px;width:14px;height:14px;background:radial-gradient(circle at 11px 11px,#FFD84D 1.5px,transparent 2px),radial-gradient(circle at 5px 11px,#FFD84D 1.5px,transparent 2px),radial-gradient(circle at 11px 5px,#FFD84D 1.5px,transparent 2px)"></span>
+<span class="m" style="position:absolute;left:6px;top:6px;font-size:10px;color:#FFD84D">70 %</span><span class="m" style="position:absolute;left:126px;top:80px;font-size:10px;color:#AEBBC2">100 %</span><span class="m" style="position:absolute;left:166px;top:104px;font-size:10px;color:#7F8E96">160 %</span>
+</div>
+<ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:13px;line-height:1.45;color:#D5DEE2">
+<li>Poignée en bas à droite de chaque fenêtre et de chaque overlay en piste</li>
+<li>Mise à l’échelle proportionnelle de 70 à 160 %, double-clic : 100 %</li>
+<li>Textes et tracés redessinés à la taille réelle, jamais une image étirée</li>
+<li>Taille mémorisée par fenêtre</li>
+</ul>
+</div>
+</section>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const S = [
+      ['Fenêtre', '#0B0E11', 'fond des réglages'], ['Panneau', '#0D1114', 'rails, inspecteur'], ['Texte', '#E8EEF0', 'valeurs'], ['Texte 2', '#AEBBC2', 'libellés'],
+      ['Jaune LineStudio', '#F5C518', 'action, sélection'], ['Jaune clair', '#FFD84D', 'textes d’accent'], ['Stands', '#B98CFF', 'pit_lane.ai'], ['Freinage', '#FF5A65', 'repères B, erreurs'],
+      ['Alerte', '#FFB020', 'à revoir, limiteur'], ['Bon', '#5BE38D', 'valider, gain'], ['Rapide', '#5AA9FF', 'haute vitesse'], ['DRS', '#2DD4BF', 'zones DRS']
+    ];
+    return { swatches: S.map((s) => ({ name: s[0], c: s[1], hex: s[1], use: s[2] })) };
+  }
+}
+</script>
+</body>
+</html>

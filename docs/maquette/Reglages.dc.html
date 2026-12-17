@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>WHK AI LineStudio — réglages</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;1,600;1,700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#050607}
+button,input{font-family:inherit;color:inherit}
+button{cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:1px solid #FFD84D;outline-offset:2px}
+.k{font:600 11px/1 'Barlow Condensed',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#7F8E96}
+.m{font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums}
+.n{font-family:'Barlow Condensed',sans-serif;font-variant-numeric:tabular-nums}
+.cut{clip-path:polygon(9px 0,100% 0,calc(100% - 9px) 100%,0 100%);font-style:italic}
+.chk{background-image:linear-gradient(45deg,#1A2227 25%,transparent 25%,transparent 75%,#1A2227 75%),linear-gradient(45deg,#1A2227 25%,transparent 25%,transparent 75%,#1A2227 75%);background-size:8px 8px;background-position:0 0,4px 4px}
+header{position:relative}
+header::after{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:linear-gradient(90deg,#F5C518,#FFE38A 35%,transparent 75%)}
+.hatch{height:4px;background:repeating-linear-gradient(-60deg,#F5C518 0 10px,transparent 10px 20px);opacity:.45}
+.row:hover{background:#12181C}
+.tool:hover{background:#12181C}
+input[type=range]{width:100%;accent-color:#F5C518;height:16px;margin:0}
+.plate{display:grid;place-items:center;flex:none;width:34px;height:24px;background:linear-gradient(180deg,#FFE38A 0%,#F5C518 52%,#D9A400 100%);color:#1A1300;font:italic 700 14px/1 'Barlow Condensed',sans-serif;clip-path:polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%)}
+.ov{position:absolute;box-sizing:border-box;border-radius:18px;background:linear-gradient(180deg,rgba(24,32,39,.82),rgba(9,12,16,.82));backdrop-filter:blur(18px) saturate(1.25);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07),inset 0 1px 0 rgba(255,255,255,.12),0 18px 40px rgba(0,0,0,.42);color:#EEF3F5;overflow:hidden;display:flex;flex-direction:column}
+.ov::before{content:"";position:absolute;left:18px;top:0;width:40px;height:2px;border-radius:0 0 2px 2px;background:linear-gradient(90deg,#F5C518,#FFE38A)}
+.ov::after{content:"";position:absolute;right:6px;bottom:6px;width:14px;height:14px;background:radial-gradient(circle at 11.5px 11.5px,rgba(255,255,255,.34) 1.4px,transparent 1.9px),radial-gradient(circle at 5.5px 11.5px,rgba(255,255,255,.34) 1.4px,transparent 1.9px),radial-gradient(circle at 11.5px 5.5px,rgba(255,255,255,.34) 1.4px,transparent 1.9px)}
+.hd{display:flex;align-items:center;gap:8px;padding:14px 16px 10px;font:600 13px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#AEBBC2}
+.chip{padding:4px 9px;border-radius:999px;background:rgba(255,255,255,.07);font:600 11px/1 'Barlow Condensed',sans-serif;letter-spacing:.08em;color:#EEF3F5;text-transform:uppercase}
+.grid{background-image:linear-gradient(#10161A 1px,transparent 1px),linear-gradient(90deg,#10161A 1px,transparent 1px);background-size:40px 40px}
+@keyframes pulse{from{box-shadow:0 0 0 0 rgba(255,216,77,.55)}to{box-shadow:0 0 0 14px rgba(255,216,77,0)}}
+@media (prefers-reduced-motion:reduce){.pulse{animation:none!important}}
+</style>
+</helmet>
+<div style="width:1440px;height:900px;display:grid;grid-template-rows:44px 40px minmax(0,1fr) 60px 28px;background:#0B0E11;color:#E8EEF0;font-family:'Barlow',sans-serif;font-size:13px;overflow:hidden;box-shadow:inset 0 0 0 1px #1A2227">
+<header style="display:flex;align-items:stretch;border-bottom:1px solid #1A2227;background:#080A0C">
+<div class="chk" style="width:44px;border-right:1px solid #1A2227" aria-hidden="true"></div>
+<div style="display:flex;align-items:center;gap:8px;padding:0 18px;border-right:1px solid #1A2227">
+<img src="./assets/whk-ai-linestudio-casque.png" alt="" width="28" height="28" style="display:block;width:28px;height:28px">
+<span style="font:italic 700 18px/1 'Barlow Condensed',sans-serif;letter-spacing:.04em">WHK <span style="color:#FFD84D">AI LINE</span></span>
+<span style="padding:3px 9px;background:linear-gradient(180deg,#FFE38A 0%,#F5C518 52%,#D9A400 100%);color:#1A1300;font:italic 700 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.08em;clip-path:polygon(5px 0,100% 0,calc(100% - 5px) 100%,0 100%)">STUDIO</span>
+</div>
+<nav aria-label="Étapes" style="display:flex"><a href="Accueil.dc.html" style="display:flex;align-items:center;gap:8px;padding:0 16px;text-decoration:none;color:#8FA0A8;font:italic 600 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.12em;text-transform:uppercase"><span style="display:grid;place-items:center;width:22px;height:16px;background:#1E262C;color:#C9D3D7;font:italic 700 11px/1 'Barlow Condensed',sans-serif;clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%)">01</span>Importer</a><a href="Diagnostic.dc.html" style="display:flex;align-items:center;gap:8px;padding:0 16px;text-decoration:none;color:#8FA0A8;font:italic 600 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.12em;text-transform:uppercase"><span style="display:grid;place-items:center;width:22px;height:16px;background:#1E262C;color:#C9D3D7;font:italic 700 11px/1 'Barlow Condensed',sans-serif;clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%)">02</span>Diagnostic</a><a href="Main.dc.html" style="display:flex;align-items:center;gap:8px;padding:0 16px;text-decoration:none;color:#8FA0A8;font:italic 600 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.12em;text-transform:uppercase"><span style="display:grid;place-items:center;width:22px;height:16px;background:#1E262C;color:#C9D3D7;font:italic 700 11px/1 'Barlow Condensed',sans-serif;clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%)">03</span>Éditer</a><a href="Verifier.dc.html" style="display:flex;align-items:center;gap:8px;padding:0 16px;text-decoration:none;color:#8FA0A8;font:italic 600 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.12em;text-transform:uppercase"><span style="display:grid;place-items:center;width:22px;height:16px;background:#1E262C;color:#C9D3D7;font:italic 700 11px/1 'Barlow Condensed',sans-serif;clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%)">04</span>Enregistrer</a></nav>
+<div style="margin-left:auto;display:flex;align-items:center;gap:10px;padding:0 12px"><a href="Reglages.dc.html" aria-label="Réglages de l'app" title="Réglages" style="width:30px;height:30px;display:grid;place-items:center"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="#8FA0A8" stroke-width="1.8"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" stroke="#8FA0A8" stroke-width="1.8" stroke-linecap="round"></path></svg></a>
+<button aria-label="Fermer WHK AI LineStudio" style="width:28px;height:28px;border:0;background:transparent;display:grid;place-items:center"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12" stroke="#8FA0A8" stroke-width="1.6"></path></svg></button>
+</div>
+</header>
+<nav aria-label="Réglages" style="display:flex;align-items:stretch;gap:2px;padding:0 0 0 16px;border-bottom:1px solid #1A2227;background:#0D1114"><span style="align-self:center;margin-right:8px;padding:3px 9px;background:linear-gradient(180deg,#FFE38A,#F5C518 52%,#D9A400);color:#1A1300;font:italic 700 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.08em;clip-path:polygon(5px 0,100% 0,calc(100% - 5px) 100%,0 100%)">RÉGLAGES</span><a href="Reglages.dc.html" aria-current="page" style="display:flex;align-items:center;padding:0 14px;text-decoration:none;white-space:nowrap;color:#E8EEF0;background:#141B20;box-shadow:inset 0 -2px 0 #F5C518;font:600 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase">Général et affichage</a><a href="Langues.dc.html" style="display:flex;align-items:center;padding:0 14px;text-decoration:none;white-space:nowrap;color:#8FA0A8;font:600 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase">Langues</a><a href="Versions.dc.html" style="display:flex;align-items:center;padding:0 14px;text-decoration:none;white-space:nowrap;color:#8FA0A8;font:600 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase">Versions et restauration</a><a href="APropos.dc.html" style="display:flex;align-items:center;padding:0 14px;text-decoration:none;white-space:nowrap;color:#8FA0A8;font:600 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase">WHK Racing</a></nav>
+
+<main style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));min-height:0">
+
+<section style="border-right:1px solid #1A2227;padding:24px;display:flex;flex-direction:column;gap:20px;background:#0D1114">
+<div style="display:flex;align-items:center;gap:12px"><span class="plate">01</span><span style="font:italic 700 20px/1 'Barlow Condensed',sans-serif;text-transform:uppercase">Général</span></div>
+<div style="display:flex;flex-direction:column;gap:8px"><span class="k">Langue</span>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px"><div role="radiogroup" aria-label="Langue" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px"><sc-for list="{{langs}}" as="o" hint-placeholder-count="3"><button role="radio" aria-checked="{{o.checked}}" onClick="{{o.pick}}" class="cut" style="height:32px;border:0;background:{{o.bg}};color:{{o.fg}};font:700 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em">{{o.label}}</button></sc-for></div><a href="Langues.dc.html" aria-label="Gérer les langues" class="cut" style="display:grid;place-items:center;width:44px;height:32px;text-decoration:none;background:#151C21;color:#C9D3D7;font:700 16px/1 'Barlow Condensed',sans-serif">+</a></div>
+<span style="font-size:12px;color:#8FA0A8">Seules les langues installées sont proposées. « + » pour en ajouter.</span></div>
+<div style="display:flex;flex-direction:column;gap:8px"><span class="k">Vitesses</span>
+<div role="radiogroup" aria-label="Unité de vitesse" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px"><sc-for list="{{units}}" as="o" hint-placeholder-count="2"><button role="radio" aria-checked="{{o.checked}}" onClick="{{o.pick}}" class="cut" style="height:32px;border:0;background:{{o.bg}};color:{{o.fg}};font:700 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase">{{o.label}}</button></sc-for></div></div>
+<div style="display:flex;flex-direction:column;gap:8px"><span class="k">Niveau d’aide</span>
+<div role="radiogroup" aria-label="Niveau d’aide" style="display:flex;flex-direction:column;gap:4px"><sc-for list="{{helps}}" as="o" hint-placeholder-count="2"><button role="radio" aria-checked="{{o.checked}}" onClick="{{o.pick}}" style="display:grid;grid-template-columns:18px minmax(0,1fr);gap:10px;padding:11px 12px;border:0;text-align:left;background:{{o.bg2}};box-shadow:inset 0 0 0 1px {{o.line}}"><span style="width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 2px {{o.dot}};display:grid;place-items:center"><span style="width:8px;height:8px;border-radius:50%;background:{{o.fill}}"></span></span><span><span style="display:block;font:700 14px/1 'Barlow Condensed',sans-serif;letter-spacing:.05em;text-transform:uppercase">{{o.label}}</span><span style="display:block;font-size:12px;color:#8FA0A8;margin-top:4px">{{o.desc}}</span></span></button></sc-for></div></div>
+<div style="display:flex;flex-direction:column;gap:2px"><span class="k" style="margin-bottom:6px">Sauvegardes</span>
+<sc-for list="{{saves}}" as="s" hint-placeholder-count="2"><div style="display:flex;align-items:center;gap:12px;padding:10px 12px;background:#0B0E11"><span style="flex:1;font-size:13px">{{s.label}}</span><button role="switch" aria-checked="{{s.on}}" aria-label="{{s.label}}" onClick="{{s.toggle}}" style="flex:none;width:34px;height:18px;border:0;border-radius:9px;padding:2px;background:{{s.trk}};display:flex;justify-content:{{s.jus}}"><span style="width:14px;height:14px;border-radius:50%;background:{{s.knob}}"></span></button></div></sc-for>
+<div style="display:flex;align-items:center;gap:12px;padding:10px 12px;background:#0B0E11"><span style="flex:1;font-size:13px">Session de travail sauvegardée toutes les 30 s</span><span class="k" style="color:#5BE38D">Toujours</span></div>
+<div style="display:flex;align-items:center;gap:12px;padding:10px 12px;background:#0B0E11"><span style="flex:1;font-size:13px">Sauvegarde de l’origine à l’ouverture</span><span class="k" style="color:#5BE38D">Toujours</span></div>
+<div style="display:flex;align-items:center;gap:12px;padding:10px 12px;background:#0B0E11"><span style="flex:1;font-size:13px">L’origine n’est jamais écrasée à l’export</span><span class="k" style="color:#5BE38D">Toujours</span></div>
+<div style="display:flex;align-items:center;gap:12px;padding:10px 12px;background:#0B0E11"><span style="flex:1;font-size:13px">Versions gardées par circuit</span><span class="n" style="font-size:16px;font-weight:700">10</span></div>
+</div>
+<div style="display:flex;flex-direction:column;gap:8px"><span class="k">Fenêtre</span>
+<div style="display:flex;align-items:center;gap:12px;padding:10px 12px;background:#0B0E11"><span style="flex:1;font-size:13px">Taille de la fenêtre</span><span class="n" style="font-size:16px;font-weight:700">{{scale}} %</span><button onClick="{{resetScale}}" class="cut" style="height:26px;padding:0 12px;border:0;background:#151C21;color:#C9D3D7;font:700 11px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase">100 %</button></div>
+<span style="font-size:12px;color:#8FA0A8;line-height:1.45">Poignée en bas à droite : la fenêtre grandit ou rétrécit en gardant ses proportions, de 70 à 160 %. Les textes sont redessinés à chaque taille, jamais étirés.</span>
+</div>
+</section>
+
+<section style="border-right:1px solid #1A2227;padding:24px;display:flex;flex-direction:column;gap:20px">
+<div style="display:flex;align-items:center;gap:12px"><span class="plate">02</span><span style="font:italic 700 20px/1 'Barlow Condensed',sans-serif;text-transform:uppercase">Affichage en jeu</span></div>
+<div style="display:flex;flex-direction:column;gap:8px"><span class="k">Couleur de la ligne</span>
+<div role="radiogroup" aria-label="Couleur de la ligne" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px"><sc-for list="{{colors}}" as="o" hint-placeholder-count="3"><button role="radio" aria-checked="{{o.checked}}" onClick="{{o.pick}}" class="cut" style="height:32px;border:0;background:{{o.bg}};color:{{o.fg}};font:700 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.08em;text-transform:uppercase">{{o.label}}</button></sc-for></div>
+<div style="height:10px;border-radius:5px;background:{{colorBar}}"></div></div>
+<div style="display:flex;flex-direction:column;gap:7px">
+<label for="rg-w" style="display:flex;justify-content:space-between"><span style="font-size:13px;color:#C9D3D7">Largeur de la ligne</span><span class="m" style="font-size:12px">{{width}} cm</span></label>
+<input id="rg-w" type="range" min="10" max="80" value="{{width}}" onChange="{{setWidth}}">
+<label for="rg-o" style="display:flex;justify-content:space-between;margin-top:6px"><span style="font-size:13px;color:#C9D3D7">Opacité</span><span class="m" style="font-size:12px">{{opacity}} %</span></label>
+<input id="rg-o" type="range" min="20" max="100" value="{{opacity}}" onChange="{{setOpacity}}">
+<label for="rg-d" style="display:flex;justify-content:space-between;margin-top:6px"><span style="font-size:13px;color:#C9D3D7">Distance d’affichage devant la voiture</span><span class="m" style="font-size:12px">{{dist}} m</span></label>
+<input id="rg-d" type="range" min="100" max="800" step="50" value="{{dist}}" onChange="{{setDist}}">
+</div>
+<div style="display:flex;flex-direction:column;gap:2px">
+<sc-for list="{{shows}}" as="s" hint-placeholder-count="3"><div style="display:flex;align-items:center;gap:12px;padding:10px 12px;background:#0D1114"><span style="flex:1;font-size:13px">{{s.label}}</span><button role="switch" aria-checked="{{s.on}}" aria-label="{{s.label}}" onClick="{{s.toggle}}" style="flex:none;width:34px;height:18px;border:0;border-radius:9px;padding:2px;background:{{s.trk}};display:flex;justify-content:{{s.jus}}"><span style="width:14px;height:14px;border-radius:50%;background:{{s.knob}}"></span></button></div></sc-for>
+</div>
+<div style="display:flex;flex-direction:column;gap:8px;margin-top:auto;padding:12px;background:#0D1114;box-shadow:inset 0 0 0 1px #1A2227"><span class="k">Édition</span>
+<div style="display:flex;justify-content:space-between;font-size:13px"><span style="color:#C9D3D7">Écart entre deux points</span><span class="m">2,5 m</span></div>
+<div style="display:flex;justify-content:space-between;font-size:13px"><span style="color:#C9D3D7">Force de lissage par défaut</span><span class="m">40 %</span></div>
+<div style="display:flex;justify-content:space-between;font-size:13px"><span style="color:#C9D3D7">Coller la ligne au bord de piste</span><span class="m" style="color:#5BE38D">à 0,3 m</span></div>
+</div>
+</section>
+
+<section style="padding:24px;display:flex;flex-direction:column;gap:14px;background:#0A0D10">
+<div style="display:flex;align-items:center;gap:12px"><span class="plate">03</span><span style="font:italic 700 20px/1 'Barlow Condensed',sans-serif;text-transform:uppercase">Raccourcis</span></div>
+<div style="display:flex;align-items:center;gap:10px;padding:10px 12px;background:{{conflictBg}};box-shadow:inset 3px 0 0 {{conflictBar}}"><span style="font-weight:700;color:{{conflictBar}}">{{conflictIcon}}</span><span style="font-size:12.5px;line-height:1.4;color:#E8EEF0">{{conflictText}}</span></div>
+<div style="display:flex;flex-direction:column;gap:2px">
+<sc-for list="{{keys}}" as="r" hint-placeholder-count="9">
+<div style="display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;min-height:36px;padding:0 10px;background:#0D1114;box-shadow:inset 3px 0 0 {{r.bar}}">
+<span style="font-size:13px">{{r.label}}</span>
+<button class="m" onClick="{{r.edit}}" aria-label="{{r.aria}}" style="height:24px;padding:0 8px;border:1px solid {{r.line}};border-radius:2px;background:#0A0D10;font-size:11px;color:#E8EEF0">{{r.key}}</button>
+<span class="k" style="font-size:10px;width:64px;text-align:right;color:{{r.stFg}}">{{r.st}}</span>
+</div>
+</sc-for>
+</div>
+<span style="font-size:12px;color:#8FA0A8;line-height:1.45">Comparé à vos commandes Assetto Corsa, Content Manager et CSP (controls.ini) et aux apps WHK Racing installées. Outils de l’éditeur (V D S B T M) : actifs seulement quand la fenêtre a le focus.</span>
+</section>
+</main>
+
+<div style="display:flex;align-items:center;gap:8px;padding:0 24px;border-top:1px solid #1A2227;background:#0D1114">
+<span style="font-size:12.5px;color:#8FA0A8">Les changements s’appliquent tout de suite en jeu.</span>
+<button class="cut" onClick="{{reset}}" style="margin-left:auto;height:34px;padding:0 18px;border:0;background:rgba(255,176,32,.14);color:#FFC247;box-shadow:inset 0 0 0 1px rgba(255,176,32,.6);font:700 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase">Réinitialiser</button>
+<a href="Main.dc.html" class="cut" style="display:grid;place-items:center;height:34px;padding:0 18px;text-decoration:none;background:rgba(255,90,101,.12);color:#FF9AA1;box-shadow:inset 0 0 0 1px rgba(255,90,101,.55);font:700 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase">Annuler</a>
+<a href="Main.dc.html" class="cut" style="display:grid;place-items:center;height:34px;padding:0 22px;text-decoration:none;background:linear-gradient(180deg,#74D99E 0%,#3FAE6B 52%,#2E8A52 100%);color:#04180C;font:700 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase">Valider</a>
+</div>
+
+<footer style="display:flex;align-items:center;gap:18px;padding:0 14px;border-top:1px solid #1A2227;background:#080A0C">
+<span class="k"><span style="color:#5BE38D">●</span> Réglages enregistrés dans Documents/Assetto Corsa/cfg/apps/whk_ailinestudio.ini</span>
+<span class="k" style="margin-left:auto">v1.0.0 · WHK Racing</span>
+<button aria-label="Redimensionner la fenêtre (double-clic : 100 %)" title="Glisser pour redimensionner · double-clic : 100 %" style="flex:none;margin-left:12px;width:18px;height:18px;border:0;padding:0;cursor:nwse-resize;background:radial-gradient(circle at 14px 14px,#AEBBC2 1.5px,transparent 2px),radial-gradient(circle at 8px 14px,#AEBBC2 1.5px,transparent 2px),radial-gradient(circle at 14px 8px,#AEBBC2 1.5px,transparent 2px),radial-gradient(circle at 2px 14px,#6A7880 1.5px,transparent 2px),radial-gradient(circle at 8px 8px,#6A7880 1.5px,transparent 2px),radial-gradient(circle at 14px 2px,#6A7880 1.5px,transparent 2px)"></button></footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = {
+      lang: 'FR', unit: 'kmh', help: 'guide', color: 'speed', width: 35, opacity: 85, dist: 400,
+      sw: { auto: true, line3d: true, bmark: true, ghost: false },
+      keyRec: 'Ctrl+Alt+K', scale: 115
+    };
+  }
+  renderVals() {
+    const st = this.state;
+    const GOLD = 'linear-gradient(180deg,#FFE38A 0%,#F5C518 52%,#D9A400 100%)';
+    const seg = (list, cur, key) => list.map((o) => { const on = cur === o[0]; return { label: o[1], desc: o[2], checked: String(on), bg: on ? GOLD : '#151C21', fg: on ? '#1A1300' : '#C9D3D7', bg2: on ? '#141B20' : '#0B0E11', line: on ? '#F5C518' : '#1E262C', dot: on ? '#F5C518' : '#3A454C', fill: on ? '#F5C518' : 'transparent', pick: () => this.setState({ [key]: o[0] }) }; });
+    const sw = (id, label) => { const on = st.sw[id]; return { label, on: String(on), trk: on ? GOLD : '#1E262C', jus: on ? 'flex-end' : 'flex-start', knob: on ? '#1A1300' : '#7F8E96', toggle: () => this.setState({ sw: { ...st.sw, [id]: !on } }) }; };
+    const bars = { speed: 'linear-gradient(90deg,#FF5A65,#FFB020 30%,#5BE38D 62%,#5AA9FF)', pedals: 'linear-gradient(90deg,#FF5A65 0 35%,#3A454C 35% 50%,#5BE38D 50%)', mono: '#F5C518' };
+    // Démo du contrôle : Ctrl+Alt+K est pris par SpotterEngineer (édition en jeu), comme lu dans son code installé
+    const conflict = st.keyRec === 'Ctrl+Alt+K';
+    const K = [
+      ['Ouvrir / fermer WHK AI LineStudio', 'Ctrl+Alt+W'], ['Afficher / masquer la ligne en piste', 'Ctrl+Alt+Z'],
+      ['Démarrer / arrêter l’enregistrement', st.keyRec, conflict], ['Garder le tour', 'Ctrl+Alt+F7'], ['Jeter le tour', 'Ctrl+Alt+F9'],
+      ['Annuler / rétablir', 'Ctrl+Z · Ctrl+Maj+Z'], ['Virage précédent / suivant', 'Ctrl+← · Ctrl+→'], ['Ajuster la vue', 'Ctrl+0'], ['Enregistrer (étape 04)', 'Ctrl+Entrée']
+    ];
+    return {
+      langs: seg([['EN', 'EN'], ['FR', 'FR'], ['IT', 'IT']], st.lang, 'lang'),
+      units: seg([['kmh', 'km/h · mètres'], ['mph', 'mph · pieds']], st.unit, 'unit'),
+      helps: seg([['guide', 'Guidé', 'Astuce à chaque outil, confirmation avant d’écrire'], ['expert', 'Expert', 'Interface épurée, raccourcis seulement']], st.help, 'help'),
+      saves: [],
+      colors: seg([['speed', 'Vitesse'], ['pedals', 'Gaz / frein'], ['mono', 'Jaune']], st.color, 'color'),
+      colorBar: bars[st.color],
+      width: st.width, setWidth: (e) => this.setState({ width: Number(e.target.value) }),
+      opacity: st.opacity, setOpacity: (e) => this.setState({ opacity: Number(e.target.value) }),
+      dist: st.dist, setDist: (e) => this.setState({ dist: Number(e.target.value) }),
+      shows: [sw('line3d', 'Ligne IA dessinée sur la piste'), sw('bmark', 'Repères de freinage B'), sw('ghost', 'Ligne d’origine en fantôme')],
+      conflictBg: conflict ? 'rgba(255,176,32,.10)' : 'rgba(91,227,141,.07)', conflictBar: conflict ? '#FFB020' : '#5BE38D', conflictIcon: conflict ? '!' : '✓',
+      conflictText: conflict ? 'Ctrl+Alt+K est déjà pris par SpotterEngineer (édition en jeu). Cliquez dessus pour en choisir un autre.' : 'Aucun conflit avec Assetto Corsa, Content Manager, CSP ni vos apps WHK Racing.',
+      keys: K.map((k) => ({ label: k[0], key: k[1], aria: 'Changer le raccourci : ' + k[0], line: k[2] ? '#FFB020' : '#1E262C', bar: k[2] ? '#FFB020' : 'transparent', st: k[2] ? 'Conflit' : 'Libre', stFg: k[2] ? '#FFC247' : '#5BE38D', edit: k[2] ? () => this.setState({ keyRec: 'Ctrl+Alt+F6' }) : () => {} })),
+      scale: st.scale, resetScale: () => this.setState({ scale: 100 }),
+      reset: () => this.setState({ width: 35, opacity: 85, dist: 400, color: 'speed', keyRec: 'Ctrl+Alt+K' })
+    };
+  }
+}
+</script>
+</body>
+</html>

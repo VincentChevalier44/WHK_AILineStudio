@@ -29,6 +29,7 @@ local M = {}
 ---@field fileSize fun(path:string):integer?
 ---@field attributes fun(path:string):platform.Attr?          -- nil si absent
 ---@field now fun():integer                                   -- secondes depuis l'époque
+---@field yield fun()                                     -- point de reprise d'une tâche longue (sans effet hors jeu)
 ---@field sha256 fun(data:string):string?                     -- hexadécimal minuscule, ou nil si indisponible
 
 local function unavailable(name)
@@ -96,6 +97,7 @@ local default = {
   sha256 = function(data)
     return require('src/core/sha256').hex(data)
   end,
+  yield = function() end,
 }
 
 local impl = default
@@ -128,6 +130,7 @@ local NAMES = {
   'attributes',
   'now',
   'sha256',
+  'yield',
 }
 for _, name in ipairs(NAMES) do
   M[name] = function(...)

@@ -1,0 +1,91 @@
+-- Lecture d'informations du jeu (CSP), toujours protégée : une API absente ou en échec donne « inconnu » (nil),
+-- jamais une valeur inventée. Les éléments dépendant de V-05/V-08 ne servent qu'une fois validés par l'Auto-test.
+local M = {}
+
+local function try(f, ...)
+  if type(f) ~= 'function' then
+    return nil
+  end
+  local ok, a = pcall(f, ...)
+  if ok then
+    return a
+  end
+  return nil
+end
+
+---Dossier content/tracks.
+---@return string?
+function M.tracksDir()
+  local d = try(ac.getFolder, ac.FolderID.ContentTracks)
+  return (type(d) == 'string' and d ~= '') and d or nil
+end
+
+---Dossier des réglages de l'app : Documents/Assetto Corsa/cfg/apps/whk_ailinestudio.
+---@return string?
+function M.settingsDir()
+  local d = try(ac.getFolder, ac.FolderID.Cfg)
+  if type(d) ~= 'string' or d == '' then
+    return nil
+  end
+  return d .. '\\apps\\whk_ailinestudio'
+end
+
+---Environnement des auto-tests : version de CSP (les résultats sont à refaire après une mise à jour).
+---@return string
+function M.env()
+  local code = try(ac.getPatchVersionCode)
+  return 'csp-' .. tostring(code or 'inconnu')
+end
+
+---Session en ligne ? (lecture seule, PDR §3)
+---@return boolean
+function M.online()
+  local sim = try(ac.getSim)
+  return sim ~= nil and sim.isOnlineRace == true
+end
+
+---Circuit et tracé chargés dans le jeu.
+---@return {circuit:string, layout:string}?
+function M.inGame()
+  local id = try(ac.getTrackID)
+  if type(id) ~= 'string' or id == '' then
+    return nil
+  end
+  local layout = try(ac.getTrackLayout)
+  return { circuit = id, layout = type(layout) == 'string' and layout or '' }
+end
+
+---Positions des nœuds dont le nom suit le motif (ex. 'AC_PIT_?'), ou nil si inconnu (V-05).
+---@param pattern string
+---@return table[]?
+function M.nodes(pattern)
+  local refs = try(ac.findNodes, pattern)
+  if not refs then
+    return nil
+  end
+  local n = try(refs.size, refs)
+  if type(n) ~= 'number' or n == 0 then
+    return nil
+  end
+  local out = {}
+  for i = 1, n do
+    local node = try(refs.at, refs, i)
+    local p = node and try(node.getWorldPosition, node)
+    if p then
+      out[#out + 1] = { x = p.x, y = p.y, z = p.z }
+    end
+  end
+  return #out > 0 and out or nil
+end
+
+---Éléments du jeu pour le tracé chargé (track_scan.load). La limite des stands n'est pas lue tant que V-08
+---n'est pas confirmé : la valeur par défaut du §7 s'applique et elle est affichée comme telle.
+---@return table
+function M.game()
+  return {
+    pits = M.nodes('AC_PIT_?'),
+    starts = M.nodes('AC_START_?'),
+  }
+end
+
+return M

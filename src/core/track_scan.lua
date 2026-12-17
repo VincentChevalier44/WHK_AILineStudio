@@ -162,6 +162,7 @@ function M.listAll(tracksDir)
   for _, n in ipairs(names) do
     local d = paths.join(base, n)
     if d and platform.dirExists(d) then
+      platform.yield()
       for _, l in ipairs(M.layouts(d)) do
         out[#out + 1] = l
       end
@@ -213,6 +214,7 @@ end
 ---@field warnings string[]
 
 local function loadSpline(info)
+  platform.yield()
   if not info.exists then
     return nil, { code = 'E_ABSENT', message = 'fichier absent' }
   end

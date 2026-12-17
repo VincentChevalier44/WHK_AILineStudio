@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>WHK AI LineStudio — dialogues et états</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;1,600;1,700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#050607}
+button,input{font-family:inherit;color:inherit}
+button{cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:1px solid #FFD84D;outline-offset:2px}
+.k{font:600 11px/1 'Barlow Condensed',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#7F8E96}
+.m{font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums}
+.n{font-family:'Barlow Condensed',sans-serif;font-variant-numeric:tabular-nums}
+.cut{clip-path:polygon(9px 0,100% 0,calc(100% - 9px) 100%,0 100%);font-style:italic}
+.chk{background-image:linear-gradient(45deg,#1A2227 25%,transparent 25%,transparent 75%,#1A2227 75%),linear-gradient(45deg,#1A2227 25%,transparent 25%,transparent 75%,#1A2227 75%);background-size:8px 8px;background-position:0 0,4px 4px}
+header{position:relative}
+header::after{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:linear-gradient(90deg,#F5C518,#FFE38A 35%,transparent 75%)}
+.hatch{height:4px;background:repeating-linear-gradient(-60deg,#F5C518 0 10px,transparent 10px 20px);opacity:.45}
+.row:hover{background:#12181C}
+.tool:hover{background:#12181C}
+input[type=range]{width:100%;accent-color:#F5C518;height:16px;margin:0}
+.plate{display:grid;place-items:center;flex:none;width:34px;height:24px;background:linear-gradient(180deg,#FFE38A 0%,#F5C518 52%,#D9A400 100%);color:#1A1300;font:italic 700 14px/1 'Barlow Condensed',sans-serif;clip-path:polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%)}
+.ov{position:absolute;box-sizing:border-box;border-radius:18px;background:linear-gradient(180deg,rgba(24,32,39,.82),rgba(9,12,16,.82));backdrop-filter:blur(18px) saturate(1.25);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07),inset 0 1px 0 rgba(255,255,255,.12),0 18px 40px rgba(0,0,0,.42);color:#EEF3F5;overflow:hidden;display:flex;flex-direction:column}
+.ov::before{content:"";position:absolute;left:18px;top:0;width:40px;height:2px;border-radius:0 0 2px 2px;background:linear-gradient(90deg,#F5C518,#FFE38A)}
+.ov::after{content:"";position:absolute;right:6px;bottom:6px;width:14px;height:14px;background:radial-gradient(circle at 11.5px 11.5px,rgba(255,255,255,.34) 1.4px,transparent 1.9px),radial-gradient(circle at 5.5px 11.5px,rgba(255,255,255,.34) 1.4px,transparent 1.9px),radial-gradient(circle at 11.5px 5.5px,rgba(255,255,255,.34) 1.4px,transparent 1.9px)}
+.hd{display:flex;align-items:center;gap:8px;padding:14px 16px 10px;font:600 13px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#AEBBC2}
+.chip{padding:4px 9px;border-radius:999px;background:rgba(255,255,255,.07);font:600 11px/1 'Barlow Condensed',sans-serif;letter-spacing:.08em;color:#EEF3F5;text-transform:uppercase}
+.grid{background-image:linear-gradient(#10161A 1px,transparent 1px),linear-gradient(90deg,#10161A 1px,transparent 1px);background-size:40px 40px}
+@keyframes pulse{from{box-shadow:0 0 0 0 rgba(255,216,77,.55)}to{box-shadow:0 0 0 14px rgba(255,216,77,0)}}
+@media (prefers-reduced-motion:reduce){.pulse{animation:none!important}}
+</style>
+</helmet>
+<div style="width:1440px;height:900px;box-sizing:border-box;padding:28px 32px;background:#06080A;color:#E8EEF0;font-family:'Barlow',sans-serif;font-size:13px;display:grid;grid-template-rows:auto minmax(0,1fr);gap:18px;box-shadow:inset 0 0 0 1px #1A2227">
+<header style="display:flex;align-items:flex-end;gap:20px">
+<div><div class="k" style="color:#FFD84D">Fenêtres de confirmation et états</div><h1 style="margin:8px 0 0;font:italic 700 30px/1 'Barlow Condensed',sans-serif;text-transform:uppercase">Dialogues</h1></div>
+<p style="margin:0 0 3px auto;max-width:640px;font-size:13.5px;line-height:1.5;color:#C5D0D5">Toujours une phrase claire, ce qui va se passer, et des boutons aux couleurs fixes : vert valide, ambre revient en arrière, rouge annule ou abandonne.</p>
+</header>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:16px;min-height:0">
+<sc-for list="{{dialogs}}" as="d" hint-placeholder-count="6">
+<section role="dialog" aria-label="{{d.title}}" style="display:flex;flex-direction:column;gap:12px;padding:20px;background:#0D1114;box-shadow:inset 0 0 0 1px #1E262C,0 18px 40px rgba(0,0,0,.5);border-top:3px solid {{d.col}}">
+<div style="display:flex;align-items:center;gap:10px"><span style="display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:{{d.col}};color:#0B0E11;font:700 15px/1 'Barlow Condensed',sans-serif">{{d.icon}}</span><span style="font:italic 700 19px/1.1 'Barlow Condensed',sans-serif;text-transform:uppercase">{{d.title}}</span></div>
+<p style="margin:0;font-size:13.5px;line-height:1.5;color:#E8EEF0">{{d.text}}</p>
+<div class="m" style="padding:9px 11px;background:#0A0D10;font-size:11px;line-height:1.6;color:#AEBBC2;white-space:pre-line">{{d.detail}}</div>
+<div style="margin-top:auto;display:flex;gap:6px;justify-content:flex-end">
+<sc-if value="{{d.hasSecond}}" hint-placeholder-val="{{true}}"><button class="cut" style="height:34px;padding:0 16px;border:0;background:{{d.b2bg}};color:{{d.b2fg}};box-shadow:{{d.b2line}};font:700 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase">{{d.b2}}</button></sc-if>
+<button class="cut" style="height:34px;padding:0 18px;border:0;background:{{d.b1bg}};color:{{d.b1fg}};font:700 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase">{{d.b1}}</button>
+</div>
+</section>
+</sc-for>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const G = 'linear-gradient(180deg,#74D99E 0%,#3FAE6B 52%,#2E8A52 100%)', Y = 'linear-gradient(180deg,#FFE38A 0%,#F5C518 52%,#D9A400 100%)';
+    const AMB = ['rgba(255,176,32,.14)', '#FFC247', 'inset 0 0 0 1px rgba(255,176,32,.6)'], RED = ['rgba(255,90,101,.12)', '#FF9AA1', 'inset 0 0 0 1px rgba(255,90,101,.55)'], NEU = ['#151C21', '#C9D3D7', 'none'];
+    // [titre, couleur, icône, texte, détail, bouton principal, fond, texte, bouton 2, style 2]
+    const D = [
+      ['Importer depuis un autre dossier', '#F5C518', '+', 'Choisissez le dossier d’un circuit. Il doit contenir un modèle 3D et un dossier ai/ ou data/.', 'D:\\Mods\\tracks\\ardennes_hc\\\n✓ modèle trouvé · ✓ data/ · ✗ ai/ absent\n→ la ligne sera créée en roulant', 'Importer', Y, '#1A1300', 'Annuler', NEU],
+      ['Enregistrer malgré 2 problèmes ?', '#FFB020', '!', 'V6 sort des limites de piste et la sortie de V5 demande une accélération impossible. Les IA risquent des avertissements.', 'Origine gardée : fast_lane.original.ai\nVersion en jeu archivée avant écriture', 'Enregistrer quand même', G, '#04180C', 'Revenir corriger', AMB],
+      ['Restaurer « Chicane V4 élargie » ?', '#5BE38D', '↺', 'La version en jeu est d’abord archivée, puis remplacée par celle du 16/12. Vous pourrez revenir en arrière à tout moment.', 'fast_lane.ai · ai_hints.ini\nTour IA estimé : 1:32.22 → 1:32.41', 'Restaurer', G, '#04180C', 'Annuler', NEU],
+      ['Le circuit a été mis à jour', '#5AA9FF', 'i', 'fast_lane.ai a été modifié par l’auteur du mod depuis votre dernière ouverture. Une nouvelle origine est créée ; l’ancienne reste gardée.', 'Ancienne origine : 02/12 · 03fd…8b11\nNouvelle origine : 14/12 · 55aa…e910', 'Compris', Y, '#1A1300', 'Voir les versions', NEU],
+      ['Sauvegarde de l’origine impossible', '#FF5A65', '✕', 'L’origine n’a pas pu être copiée (disque plein ou dossier protégé). Pour protéger vos fichiers, l’édition de ce tracé est bloquée.', 'gp/ai/WHK_AILineStudio/ : accès refusé\nEspace libre sur D: : 0,2 Go', 'Réessayer', Y, '#1A1300', 'Fermer', RED],
+      ['Session en ligne : lecture seule', '#6A7880', '!', 'Vous êtes sur un serveur. Vous pouvez afficher la ligne et lancer le diagnostic, mais aucune modification ne sera écrite.', 'Édition disponible en solo hors ligne\nRaccourci Ctrl+Alt+Z toujours actif', 'Compris', Y, '#1A1300', '', NEU]
+    ];
+    return { dialogs: D.map((d) => ({ title: d[0], col: d[1], icon: d[2], text: d[3], detail: d[4], b1: d[5], b1bg: d[6], b1fg: d[7], b2: d[8], hasSecond: !!d[8], b2bg: d[9][0], b2fg: d[9][1], b2line: d[9][2] })) };
+  }
+}
+</script>
+</body>
+</html>

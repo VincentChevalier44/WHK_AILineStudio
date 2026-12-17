@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>WHK AI LineStudio — réglages, WHK Racing</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;1,600;1,700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#050607}
+button,input{font-family:inherit;color:inherit}
+button{cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:1px solid #FFD84D;outline-offset:2px}
+.k{font:600 11px/1 'Barlow Condensed',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#7F8E96}
+.m{font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums}
+.n{font-family:'Barlow Condensed',sans-serif;font-variant-numeric:tabular-nums}
+.cut{clip-path:polygon(9px 0,100% 0,calc(100% - 9px) 100%,0 100%);font-style:italic}
+.chk{background-image:linear-gradient(45deg,#1A2227 25%,transparent 25%,transparent 75%,#1A2227 75%),linear-gradient(45deg,#1A2227 25%,transparent 25%,transparent 75%,#1A2227 75%);background-size:8px 8px;background-position:0 0,4px 4px}
+header{position:relative}
+header::after{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:linear-gradient(90deg,#F5C518,#FFE38A 35%,transparent 75%)}
+.hatch{height:4px;background:repeating-linear-gradient(-60deg,#F5C518 0 10px,transparent 10px 20px);opacity:.45}
+.row:hover{background:#12181C}
+.tool:hover{background:#12181C}
+input[type=range]{width:100%;accent-color:#F5C518;height:16px;margin:0}
+.plate{display:grid;place-items:center;flex:none;width:34px;height:24px;background:linear-gradient(180deg,#FFE38A 0%,#F5C518 52%,#D9A400 100%);color:#1A1300;font:italic 700 14px/1 'Barlow Condensed',sans-serif;clip-path:polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%)}
+.ov{position:absolute;box-sizing:border-box;border-radius:18px;background:linear-gradient(180deg,rgba(24,32,39,.82),rgba(9,12,16,.82));backdrop-filter:blur(18px) saturate(1.25);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07),inset 0 1px 0 rgba(255,255,255,.12),0 18px 40px rgba(0,0,0,.42);color:#EEF3F5;overflow:hidden;display:flex;flex-direction:column}
+.ov::before{content:"";position:absolute;left:18px;top:0;width:40px;height:2px;border-radius:0 0 2px 2px;background:linear-gradient(90deg,#F5C518,#FFE38A)}
+.ov::after{content:"";position:absolute;right:6px;bottom:6px;width:14px;height:14px;background:radial-gradient(circle at 11.5px 11.5px,rgba(255,255,255,.34) 1.4px,transparent 1.9px),radial-gradient(circle at 5.5px 11.5px,rgba(255,255,255,.34) 1.4px,transparent 1.9px),radial-gradient(circle at 11.5px 5.5px,rgba(255,255,255,.34) 1.4px,transparent 1.9px)}
+.hd{display:flex;align-items:center;gap:8px;padding:14px 16px 10px;font:600 13px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#AEBBC2}
+.chip{padding:4px 9px;border-radius:999px;background:rgba(255,255,255,.07);font:600 11px/1 'Barlow Condensed',sans-serif;letter-spacing:.08em;color:#EEF3F5;text-transform:uppercase}
+.grid{background-image:linear-gradient(#10161A 1px,transparent 1px),linear-gradient(90deg,#10161A 1px,transparent 1px);background-size:40px 40px}
+@keyframes pulse{from{box-shadow:0 0 0 0 rgba(255,216,77,.55)}to{box-shadow:0 0 0 14px rgba(255,216,77,0)}}
+@media (prefers-reduced-motion:reduce){.pulse{animation:none!important}}
+</style>
+</helmet>
+<div style="width:1440px;height:900px;display:grid;grid-template-rows:44px 40px minmax(0,1fr) 28px;background:#0B0E11;color:#E8EEF0;font-family:'Barlow',sans-serif;font-size:13px;overflow:hidden;box-shadow:inset 0 0 0 1px #1A2227">
+<header style="display:flex;align-items:stretch;border-bottom:1px solid #1A2227;background:#080A0C">
+<div class="chk" style="width:44px;border-right:1px solid #1A2227" aria-hidden="true"></div>
+<div style="display:flex;align-items:center;gap:8px;padding:0 18px;border-right:1px solid #1A2227">
+<img src="./assets/whk-ai-linestudio-casque.png" alt="" width="28" height="28" style="display:block;width:28px;height:28px">
+<span style="font:italic 700 18px/1 'Barlow Condensed',sans-serif;letter-spacing:.04em">WHK <span style="color:#FFD84D">AI LINE</span></span>
+<span style="padding:3px 9px;background:linear-gradient(180deg,#FFE38A 0%,#F5C518 52%,#D9A400 100%);color:#1A1300;font:italic 700 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.08em;clip-path:polygon(5px 0,100% 0,calc(100% - 5px) 100%,0 100%)">STUDIO</span>
+</div>
+<nav aria-label="Étapes" style="display:flex"><a href="Accueil.dc.html" style="display:flex;align-items:center;gap:8px;padding:0 16px;text-decoration:none;color:#8FA0A8;font:italic 600 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.12em;text-transform:uppercase"><span style="display:grid;place-items:center;width:22px;height:16px;background:#1E262C;color:#C9D3D7;font:italic 700 11px/1 'Barlow Condensed',sans-serif;clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%)">01</span>Importer</a><a href="Diagnostic.dc.html" style="display:flex;align-items:center;gap:8px;padding:0 16px;text-decoration:none;color:#8FA0A8;font:italic 600 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.12em;text-transform:uppercase"><span style="display:grid;place-items:center;width:22px;height:16px;background:#1E262C;color:#C9D3D7;font:italic 700 11px/1 'Barlow Condensed',sans-serif;clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%)">02</span>Diagnostic</a><a href="Main.dc.html" style="display:flex;align-items:center;gap:8px;padding:0 16px;text-decoration:none;color:#8FA0A8;font:italic 600 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.12em;text-transform:uppercase"><span style="display:grid;place-items:center;width:22px;height:16px;background:#1E262C;color:#C9D3D7;font:italic 700 11px/1 'Barlow Condensed',sans-serif;clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%)">03</span>Éditer</a><a href="Verifier.dc.html" style="display:flex;align-items:center;gap:8px;padding:0 16px;text-decoration:none;color:#8FA0A8;font:italic 600 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.12em;text-transform:uppercase"><span style="display:grid;place-items:center;width:22px;height:16px;background:#1E262C;color:#C9D3D7;font:italic 700 11px/1 'Barlow Condensed',sans-serif;clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%)">04</span>Enregistrer</a></nav>
+<div style="margin-left:auto;display:flex;align-items:center;gap:10px;padding:0 12px"><a href="Reglages.dc.html" aria-label="Réglages de l'app" title="Réglages" style="width:30px;height:30px;display:grid;place-items:center"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="#8FA0A8" stroke-width="1.8"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" stroke="#8FA0A8" stroke-width="1.8" stroke-linecap="round"></path></svg></a>
+<button aria-label="Fermer WHK AI LineStudio" style="width:28px;height:28px;border:0;background:transparent;display:grid;place-items:center"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12" stroke="#8FA0A8" stroke-width="1.6"></path></svg></button>
+</div>
+</header>
+<nav aria-label="Réglages" style="display:flex;align-items:stretch;gap:2px;padding:0 0 0 16px;border-bottom:1px solid #1A2227;background:#0D1114"><span style="align-self:center;margin-right:8px;padding:3px 9px;background:linear-gradient(180deg,#FFE38A,#F5C518 52%,#D9A400);color:#1A1300;font:italic 700 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.08em;clip-path:polygon(5px 0,100% 0,calc(100% - 5px) 100%,0 100%)">RÉGLAGES</span><a href="Reglages.dc.html" style="display:flex;align-items:center;padding:0 14px;text-decoration:none;white-space:nowrap;color:#8FA0A8;font:600 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase">Général et affichage</a><a href="Langues.dc.html" style="display:flex;align-items:center;padding:0 14px;text-decoration:none;white-space:nowrap;color:#8FA0A8;font:600 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase">Langues</a><a href="Versions.dc.html" style="display:flex;align-items:center;padding:0 14px;text-decoration:none;white-space:nowrap;color:#8FA0A8;font:600 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase">Versions et restauration</a><a href="APropos.dc.html" aria-current="page" style="display:flex;align-items:center;padding:0 14px;text-decoration:none;white-space:nowrap;color:#E8EEF0;background:#141B20;box-shadow:inset 0 -2px 0 #F5C518;font:600 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase">WHK Racing</a></nav>
+<main style="display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,.8fr);min-height:0">
+
+<!-- Soutenir WHK Racing -->
+<section style="border-right:1px solid #1A2227;padding:28px;display:flex;flex-direction:column;gap:18px;background:#0D1114">
+<div style="display:flex;align-items:center;gap:20px">
+<img src="./assets/whk-racing-logo-officiel.jpg" alt="Logo WHK Racing : casque argent, visière et trajectoire cyan vers vert" width="148" height="148" style="flex:none;display:block;width:148px;height:148px;border-radius:50%">
+<div><div class="k" style="color:#FFD84D">Éditeur de l’app</div><div style="font:italic 700 34px/1 'Barlow Condensed',sans-serif;text-transform:uppercase;margin-top:8px">WHK Racing</div><div style="font-size:13px;color:#AEBBC2;margin-top:8px;line-height:1.45">Des mods et des apps pour Assetto Corsa et le sim racing.</div></div>
+</div>
+<p style="margin:0;font-size:14.5px;line-height:1.55">WHK AI LineStudio est <b style="color:#5BE38D">gratuit</b>. S’il vous fait gagner du temps, vous pouvez soutenir son développement sur Patreon.</p>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
+<div style="padding:14px;background:#0B0E11;box-shadow:inset 0 0 0 1px #1E262C"><div class="k">Soutien</div><div class="n" style="font-size:30px;font-weight:700;font-style:italic;margin-top:8px">1 €<span style="font-size:14px;color:#8FA0A8"> / mois</span></div><div style="font-size:12.5px;color:#AEBBC2;margin-top:6px;line-height:1.4">Aide à garder les apps gratuites et à jour.</div></div>
+<div style="padding:14px;background:#0B0E11;box-shadow:inset 0 0 0 1.5px #F5C518"><div class="k" style="color:#FFD84D">Race Engineer</div><div class="n" style="font-size:30px;font-weight:700;font-style:italic;margin-top:8px">3 €<span style="font-size:14px;color:#8FA0A8"> / mois</span></div><div style="font-size:12.5px;color:#AEBBC2;margin-top:6px;line-height:1.4">Un soutien plus fort, avec accès à WHK Ultime MFD.</div></div>
+</div>
+<div style="display:flex;flex-direction:column;gap:6px;margin-top:auto">
+<a href="https://www.patreon.com/c/WHKRacing" class="cut" style="display:flex;align-items:center;justify-content:center;gap:10px;height:50px;text-decoration:none;background:linear-gradient(180deg,#FFE38A 0%,#F5C518 52%,#D9A400 100%);color:#1A1300;font:700 16px/1 'Barlow Condensed',sans-serif;letter-spacing:.12em;text-transform:uppercase"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="15" cy="9" r="6" fill="#1A1300"></circle><rect x="3" y="3" width="3.5" height="18" fill="#1A1300"></rect></svg>Soutenir sur Patreon</a>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px"><span class="m" style="display:flex;align-items:center;padding:0 12px;height:34px;background:#0A0D10;box-shadow:inset 0 0 0 1px #1E262C;font-size:12px;color:#C9D3D7">patreon.com/c/WHKRacing</span><button onClick="{{copy}}" class="cut" style="height:34px;padding:0 16px;border:0;background:#151C21;color:{{copyFg}};font:700 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase">{{copyLabel}}</button></div>
+<span style="font-size:12px;color:#8FA0A8">Le lien s’ouvre dans votre navigateur. Rien n’est envoyé depuis le jeu.</span>
+</div>
+</section>
+
+<!-- Autres apps gratuites -->
+<section style="border-right:1px solid #1A2227;padding:28px 24px;display:flex;flex-direction:column;gap:14px">
+<div style="display:flex;align-items:center"><span class="k" style="color:#E8EEF0">Nos autres apps, gratuites</span><span class="k" style="margin-left:auto">détectées dans apps/lua</span></div>
+<div style="display:grid;grid-template-columns:72px minmax(0,1fr);gap:16px;padding:16px;background:#0D1114;box-shadow:inset 0 0 0 1px #1A2227">
+<img src="./assets/setuplab-logo.png" alt="Logo SetupLab" width="72" height="72" style="display:block;width:72px;height:72px;object-fit:contain">
+<div style="display:flex;flex-direction:column;gap:7px;min-width:0">
+<div style="display:flex;align-items:center;gap:8px"><span style="font:italic 700 20px/1 'Barlow Condensed',sans-serif;text-transform:uppercase">SetupLab</span><span class="k" style="font-size:10px;padding:3px 7px;background:rgba(91,227,141,.12);color:#5BE38D">Gratuite</span></div>
+<span style="font-size:13px;color:#C9D3D7;line-height:1.45">Calcule les réglages de votre voiture pour le circuit : qualification et course.</span>
+<div style="display:flex;align-items:center;gap:10px;margin-top:2px"><span style="font-size:12px;color:#5BE38D">✓ Installée sur ce PC</span><a href="https://www.overtake.gg/" class="cut" style="margin-left:auto;display:grid;place-items:center;height:28px;padding:0 14px;text-decoration:none;background:#151C21;color:#C9D3D7;font:700 11.5px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase">Page de l’app</a></div>
+</div>
+</div>
+<div style="display:grid;grid-template-columns:72px minmax(0,1fr);gap:16px;padding:16px;background:#0D1114;box-shadow:inset 0 0 0 1px #1A2227">
+<img src="./assets/acadvancedia-logo.png" alt="Logo AdvancedIA" width="72" height="72" style="display:block;width:72px;height:72px;object-fit:contain">
+<div style="display:flex;flex-direction:column;gap:7px;min-width:0">
+<div style="display:flex;align-items:center;gap:8px"><span style="font:italic 700 20px/1 'Barlow Condensed',sans-serif;text-transform:uppercase">AdvancedIA</span><span class="k" style="font-size:10px;padding:3px 7px;background:rgba(91,227,141,.12);color:#5BE38D">Gratuite</span></div>
+<span style="font-size:13px;color:#C9D3D7;line-height:1.45">Des adversaires IA plus réalistes en solo : dépassements, erreurs, stratégie.</span>
+<div style="display:flex;align-items:center;gap:10px;margin-top:2px"><span style="font-size:12px;color:#5BE38D">✓ Installée sur ce PC</span><a href="https://github.com/VincentChevalier44/AdvancedIA" class="cut" style="margin-left:auto;display:grid;place-items:center;height:28px;padding:0 14px;text-decoration:none;background:#151C21;color:#C9D3D7;font:700 11.5px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase">Page de l’app</a></div>
+</div>
+</div>
+<div style="display:grid;grid-template-columns:72px minmax(0,1fr);gap:16px;padding:16px;background:#0D1114;box-shadow:inset 0 0 0 1px #1A2227">
+<img src="./assets/spotterenginer-logo.png" alt="Logo SpotterEngineer" width="72" height="72" style="display:block;width:72px;height:72px;object-fit:contain">
+<div style="display:flex;flex-direction:column;gap:7px;min-width:0">
+<div style="display:flex;align-items:center;gap:8px"><span style="font:italic 700 20px/1 'Barlow Condensed',sans-serif;text-transform:uppercase">SpotterEngineer</span><span class="k" style="font-size:10px;padding:3px 7px;background:rgba(91,227,141,.12);color:#5BE38D">Gratuite</span></div>
+<span style="font-size:13px;color:#C9D3D7;line-height:1.45">Spotter et ingénieur de course à la voix, pendant que vous roulez.</span>
+<div style="display:flex;align-items:center;gap:10px;margin-top:2px"><span style="font-size:12px;color:#5BE38D">✓ Installée sur ce PC</span><a href="https://www.overtake.gg/" class="cut" style="margin-left:auto;display:grid;place-items:center;height:28px;padding:0 14px;text-decoration:none;background:#151C21;color:#C9D3D7;font:700 11.5px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase">Page de l’app</a></div>
+</div>
+</div>
+
+</section>
+
+<!-- À propos -->
+<section style="padding:28px 24px;display:flex;flex-direction:column;gap:14px;background:#0A0D10">
+<div style="display:flex;align-items:center;gap:12px"><img src="./assets/whk-ai-linestudio-casque.png" alt="Logo WHK AI LineStudio" width="64" height="64" style="display:block;width:64px;height:64px"><span class="k" style="color:#E8EEF0">À propos</span></div>
+<div style="display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 14px;font-size:13px">
+<span class="k">Version</span><span class="m">1.0.0</span>
+<span class="k">Compatibilité</span><span>Assetto Corsa · CSP · Content Manager</span>
+<span class="k">Mode</span><span>Édition en solo hors ligne</span>
+<span class="k">Polices</span><span>Barlow, JetBrains Mono (licence OFL)</span>
+</div>
+<div style="display:flex;align-items:center;gap:10px;padding:10px 12px;background:#0D1114;box-shadow:inset 3px 0 0 {{updCol}}"><span style="flex:1;font-size:13px">{{updText}}</span><button onClick="{{checkUpd}}" class="cut" style="height:28px;padding:0 12px;border:0;background:#151C21;color:#C9D3D7;font:700 11px/1 'Barlow Condensed',sans-serif;letter-spacing:.08em;text-transform:uppercase">Rechercher</button></div>
+<span style="font-size:11.5px;color:#7F8E96;line-height:1.4">Mise à jour depuis le dépôt officiel, empreinte vérifiée ; la version précédente est gardée pour revenir en arrière.</span>
+<div class="hatch" style="margin:6px 0"></div>
+<span class="k">Nouveautés 1.0.0</span>
+<ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:13px;line-height:1.4;color:#C9D3D7">
+<li>Import de tous les circuits et tracés</li>
+<li>Diagnostic et corrections ciblées</li>
+<li>Origine sauvegardée, jamais écrasée</li>
+</ul>
+<div style="margin-top:auto;display:flex;flex-direction:column;gap:6px">
+<a href="https://github.com/VincentChevalier44" class="cut" style="display:grid;place-items:center;height:34px;text-decoration:none;background:#151C21;color:#C9D3D7;font:700 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase">Signaler un problème</a>
+<span style="font-size:11.5px;color:#7F8E96;line-height:1.45">Joignez le fichier journal de l’app : il ne contient ni chemin personnel ni identifiant.</span>
+</div>
+</section>
+</main>
+<footer style="display:flex;align-items:center;gap:18px;padding:0 14px;border-top:1px solid #1A2227;background:#080A0C">
+<span class="k">WHK Racing · Overtake.gg : onedek</span>
+<span class="k" style="margin-left:auto">v1.0.0</span>
+<button aria-label="Redimensionner la fenêtre (double-clic : 100 %)" title="Glisser pour redimensionner · double-clic : 100 %" style="flex:none;margin-left:12px;width:18px;height:18px;border:0;padding:0;cursor:nwse-resize;background:radial-gradient(circle at 14px 14px,#AEBBC2 1.5px,transparent 2px),radial-gradient(circle at 8px 14px,#AEBBC2 1.5px,transparent 2px),radial-gradient(circle at 14px 8px,#AEBBC2 1.5px,transparent 2px),radial-gradient(circle at 2px 14px,#6A7880 1.5px,transparent 2px),radial-gradient(circle at 8px 8px,#6A7880 1.5px,transparent 2px),radial-gradient(circle at 14px 2px,#6A7880 1.5px,transparent 2px)"></button></footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { copied: false, upd: false }; }
+  renderVals() {
+    const st = this.state;
+    // [nom, logo, description, installée, lien]
+    const A = [
+      ['SetupLab', './assets/setuplab-logo.png', 'Calcule les réglages de votre voiture pour le circuit : qualification et course.', true, 'https://www.overtake.gg/'],
+      ['AdvancedIA', './assets/acadvancedia-logo.png', 'Des adversaires IA plus réalistes en solo : dépassements, erreurs, stratégie.', true, 'https://github.com/VincentChevalier44/AdvancedIA'],
+      ['SpotterEngineer', './assets/spotterenginer-logo.png', 'Spotter et ingénieur de course à la voix, pendant que vous roulez.', true, 'https://www.overtake.gg/']
+    ];
+    return {
+      checkUpd: () => this.setState({ upd: true }), updText: st.upd ? 'À jour · vérifié à l’instant' : 'Mises à jour : dernière vérification il y a 2 jours', updCol: st.upd ? '#5BE38D' : '#3A454C',
+      copy: () => this.setState({ copied: true }), copyLabel: st.copied ? 'Copié ✓' : 'Copier le lien', copyFg: st.copied ? '#5BE38D' : '#C9D3D7',
+      apps: A.map((a) => ({ name: a[0], logo: a[1], alt: 'Logo ' + a[0], desc: a[2], st: a[3] ? '✓ Installée sur ce PC' : 'Non installée', stFg: a[3] ? '#5BE38D' : '#8FA0A8', action: a[3] ? 'Page de l’app' : 'Télécharger', href: a[4] }))
+    };
+  }
+}
+</script>
+</body>
+</html>

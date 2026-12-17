@@ -16,4 +16,9 @@ local csp = {
 files['WHK_AILineStudio.lua'] = csp
 files['src/ui/**'] = csp
 files['src/render3d/**'] = csp
+files['src/game/**'] = csp
 files['src/core/platform_csp.lua'] = csp
+
+-- Textes traduits : une phrase par ligne, la longueur n'est pas bornée.
+files['src/i18n/en/**'] = { max_line_length = false }
+files['src/i18n/fr/**'] = { max_line_length = false }

@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>WHK AI LineStudio — voie des stands</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;1,600;1,700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#050607}
+button,input{font-family:inherit;color:inherit}
+button{cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:1px solid #FFD84D;outline-offset:2px}
+.k{font:600 11px/1 'Barlow Condensed',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#7F8E96}
+.m{font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums}
+.n{font-family:'Barlow Condensed',sans-serif;font-variant-numeric:tabular-nums}
+.cut{clip-path:polygon(9px 0,100% 0,calc(100% - 9px) 100%,0 100%);font-style:italic}
+.chk{background-image:linear-gradient(45deg,#1A2227 25%,transparent 25%,transparent 75%,#1A2227 75%),linear-gradient(45deg,#1A2227 25%,transparent 25%,transparent 75%,#1A2227 75%);background-size:8px 8px;background-position:0 0,4px 4px}
+header{position:relative}
+header::after{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:linear-gradient(90deg,#F5C518,#FFE38A 35%,transparent 75%)}
+.hatch{height:4px;background:repeating-linear-gradient(-60deg,#F5C518 0 10px,transparent 10px 20px);opacity:.45}
+.row:hover{background:#12181C}
+.tool:hover{background:#12181C}
+input[type=range]{width:100%;accent-color:#F5C518;height:16px;margin:0}
+.plate{display:grid;place-items:center;flex:none;width:34px;height:24px;background:linear-gradient(180deg,#FFE38A 0%,#F5C518 52%,#D9A400 100%);color:#1A1300;font:italic 700 14px/1 'Barlow Condensed',sans-serif;clip-path:polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%)}
+.ov{position:absolute;box-sizing:border-box;border-radius:18px;background:linear-gradient(180deg,rgba(24,32,39,.82),rgba(9,12,16,.82));backdrop-filter:blur(18px) saturate(1.25);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07),inset 0 1px 0 rgba(255,255,255,.12),0 18px 40px rgba(0,0,0,.42);color:#EEF3F5;overflow:hidden;display:flex;flex-direction:column}
+.ov::before{content:"";position:absolute;left:18px;top:0;width:40px;height:2px;border-radius:0 0 2px 2px;background:linear-gradient(90deg,#F5C518,#FFE38A)}
+.ov::after{content:"";position:absolute;right:6px;bottom:6px;width:14px;height:14px;background:radial-gradient(circle at 11.5px 11.5px,rgba(255,255,255,.34) 1.4px,transparent 1.9px),radial-gradient(circle at 5.5px 11.5px,rgba(255,255,255,.34) 1.4px,transparent 1.9px),radial-gradient(circle at 11.5px 5.5px,rgba(255,255,255,.34) 1.4px,transparent 1.9px)}
+.hd{display:flex;align-items:center;gap:8px;padding:14px 16px 10px;font:600 13px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#AEBBC2}
+.chip{padding:4px 9px;border-radius:999px;background:rgba(255,255,255,.07);font:600 11px/1 'Barlow Condensed',sans-serif;letter-spacing:.08em;color:#EEF3F5;text-transform:uppercase}
+.grid{background-image:linear-gradient(#10161A 1px,transparent 1px),linear-gradient(90deg,#10161A 1px,transparent 1px);background-size:40px 40px}
+@keyframes pulse{from{box-shadow:0 0 0 0 rgba(255,216,77,.55)}to{box-shadow:0 0 0 14px rgba(255,216,77,0)}}
+@media (prefers-reduced-motion:reduce){.pulse{animation:none!important}}
+</style>
+</helmet>
+<div style="width:1440px;height:900px;display:grid;grid-template-rows:44px minmax(0,1fr) 28px;background:#0B0E11;color:#E8EEF0;font-family:'Barlow',sans-serif;font-size:13px;overflow:hidden;box-shadow:inset 0 0 0 1px #1A2227">
+<header style="display:flex;align-items:stretch;border-bottom:1px solid #1A2227;background:#080A0C">
+<div class="chk" style="width:44px;border-right:1px solid #1A2227" aria-hidden="true"></div>
+<div style="display:flex;align-items:center;gap:8px;padding:0 18px;border-right:1px solid #1A2227">
+<img src="./assets/whk-ai-linestudio-casque.png" alt="" width="28" height="28" style="display:block;width:28px;height:28px">
+<span style="font:italic 700 18px/1 'Barlow Condensed',sans-serif;letter-spacing:.04em">WHK <span style="color:#FFD84D">AI LINE</span></span>
+<span style="padding:3px 9px;background:linear-gradient(180deg,#FFE38A 0%,#F5C518 52%,#D9A400 100%);color:#1A1300;font:italic 700 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.08em;clip-path:polygon(5px 0,100% 0,calc(100% - 5px) 100%,0 100%)">STUDIO</span>
+</div>
+<nav aria-label="Étapes" style="display:flex"><a href="Accueil.dc.html" style="display:flex;align-items:center;gap:8px;padding:0 16px;text-decoration:none;color:#8FA0A8;font:italic 600 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.12em;text-transform:uppercase"><span style="display:grid;place-items:center;width:22px;height:16px;background:#1E262C;color:#5BE38D;font:italic 700 11px/1 'Barlow Condensed',sans-serif;clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%)">✓</span>Importer</a><a href="Diagnostic.dc.html" style="display:flex;align-items:center;gap:8px;padding:0 16px;text-decoration:none;color:#8FA0A8;font:italic 600 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.12em;text-transform:uppercase"><span style="display:grid;place-items:center;width:22px;height:16px;background:#1E262C;color:#5BE38D;font:italic 700 11px/1 'Barlow Condensed',sans-serif;clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%)">✓</span>Diagnostic</a><a href="Main.dc.html" aria-current="page" style="display:flex;align-items:center;gap:8px;padding:0 16px;text-decoration:none;color:#E8EEF0;box-shadow:inset 0 -2px 0 #F5C518;font:italic 600 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.12em;text-transform:uppercase"><span style="display:grid;place-items:center;width:22px;height:16px;background:linear-gradient(180deg,#FFE38A,#F5C518 52%,#D9A400);color:#1A1300;font:italic 700 11px/1 'Barlow Condensed',sans-serif;clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%)">03</span>Éditer</a><a href="Verifier.dc.html" style="display:flex;align-items:center;gap:8px;padding:0 16px;text-decoration:none;color:#8FA0A8;font:italic 600 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.12em;text-transform:uppercase"><span style="display:grid;place-items:center;width:22px;height:16px;background:#1E262C;color:#C9D3D7;font:italic 700 11px/1 'Barlow Condensed',sans-serif;clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%)">04</span>Enregistrer</a></nav>
+<div style="margin-left:auto;display:flex;align-items:center;gap:10px;padding:0 12px">
+<span class="k" style="display:flex;align-items:center;gap:7px"><span style="width:8px;height:8px;background:#B98CFF;transform:rotate(45deg)"></span><span class="m" style="letter-spacing:0;font-size:11.5px;color:#E8EEF0;text-transform:none">pit_lane.ai</span><span style="color:#FFB020">· 2 modifications</span></span>
+<div style="display:flex;gap:2px">
+<button aria-label="Annuler la dernière modification (Ctrl+Z)" title="Annuler · Ctrl+Z" style="width:32px;height:28px;border:0;background:#151C21;display:grid;place-items:center"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" fill="none" stroke="#C9D3D7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+<button aria-label="Rétablir (Ctrl+Maj+Z)" title="Rétablir · Ctrl+Maj+Z" style="width:32px;height:28px;border:0;background:#151C21;display:grid;place-items:center"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3" fill="none" stroke="#7F8E96" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+</div>
+<a href="Verifier.dc.html" class="cut" style="display:flex;align-items:center;height:30px;padding:0 18px;text-decoration:none;background:linear-gradient(180deg,#74D99E 0%,#3FAE6B 52%,#2E8A52 100%);color:#04180C;font:700 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase">Enregistrer</a>
+<a href="Reglages.dc.html" aria-label="Réglages de l'app" title="Réglages" style="width:30px;height:30px;display:grid;place-items:center"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="#8FA0A8" stroke-width="1.8"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" stroke="#8FA0A8" stroke-width="1.8" stroke-linecap="round"></path></svg></a>
+<button aria-label="Fermer WHK AI LineStudio" style="width:28px;height:28px;border:0;background:transparent;display:grid;place-items:center"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12" stroke="#8FA0A8" stroke-width="1.6"></path></svg></button>
+</div>
+</header>
+
+<div style="display:grid;grid-template-columns:212px minmax(0,1fr) 336px;min-height:0">
+
+<aside aria-label="Outils des stands" style="border-right:1px solid #1A2227;background:#0D1114;display:flex;flex-direction:column">
+<div role="tablist" aria-label="Fichier édité" style="display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid #1A2227">
+<a href="Main.dc.html" role="tab" aria-selected="false" style="display:flex;align-items:center;justify-content:center;gap:6px;height:40px;text-decoration:none;color:#8FA0A8;font:italic 600 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase"><span style="width:10px;height:3px;background:#F5C518"></span>Course</a>
+<a href="Stands.dc.html" role="tab" aria-selected="true" style="display:flex;align-items:center;justify-content:center;gap:6px;height:40px;text-decoration:none;color:#E8EEF0;box-shadow:inset 0 -2px 0 #B98CFF;font:italic 600 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase"><span style="width:10px;height:3px;background:#B98CFF"></span>Stands</a>
+</div>
+<div style="padding:14px 14px 8px" class="k">Outils</div>
+<div role="radiogroup" aria-label="Outil actif" style="display:flex;flex-direction:column">
+<sc-for list="{{tools}}" as="t" hint-placeholder-count="5">
+<button role="radio" aria-checked="{{t.checked}}" onClick="{{t.pick}}" class="tool" style="display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:8px;height:44px;padding:0 12px 0 14px;border:0;text-align:left;background:{{t.bg}};box-shadow:inset 3px 0 0 {{t.bar}}">
+<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="{{t.icon}}" fill="none" stroke="{{t.ic}}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+<span style="font:600 14px/1 'Barlow Condensed',sans-serif;letter-spacing:.05em;text-transform:uppercase;color:{{t.fg}}">{{t.label}}</span>
+<span class="m" style="font-size:10px;color:#8FA0A8;border:1px solid #1E262C;padding:2px 5px;border-radius:2px">{{t.key}}</span>
+</button>
+</sc-for>
+</div>
+<div class="hatch" style="margin:12px 14px 0"></div>
+<div style="padding:14px;display:flex;flex-direction:column;gap:10px">
+<span class="k">Repères</span>
+<div style="display:flex;flex-direction:column;gap:8px;font-size:12.5px;color:#C9D3D7">
+<span style="display:flex;align-items:center;gap:8px"><span style="width:16px;border-top:2px dashed #B98CFF"></span>Ligne IA des stands</span>
+<span style="display:flex;align-items:center;gap:8px"><span style="width:16px;height:10px;background:repeating-linear-gradient(90deg,#FFB020 0 3px,#0B0E11 3px 6px)"></span>Zone limitée</span>
+<span style="display:flex;align-items:center;gap:8px"><span style="width:16px;height:2px;background:#E8EEF0"></span>Ligne blanche</span>
+<span style="display:flex;align-items:center;gap:8px"><span style="width:14px;height:10px;background:#3A2F14;box-shadow:inset 0 0 0 1.5px #F5C518"></span>Votre box</span>
+</div>
+</div>
+</aside>
+
+<div style="display:grid;grid-template-rows:minmax(0,1fr) 210px;min-width:0;min-height:0">
+<section aria-label="Plan de la voie des stands" class="grid" style="position:relative;background-color:#080B0D;overflow:hidden;padding:56px 10px 10px;display:grid;align-items:center">
+<div style="position:absolute;left:50%;top:10px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:7px 14px 7px 8px;background:rgba(8,10,12,.92);box-shadow:inset 0 0 0 1px #1E262C;white-space:nowrap">
+<span style="display:grid;place-items:center;width:24px;height:24px;background:#B98CFF;clip-path:polygon(5px 0,100% 0,calc(100% - 5px) 100%,0 100%)"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{toolIcon}}" fill="none" stroke="#1A0F2E" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path></svg></span>
+<span style="font-size:13px"><b style="font:700 13px/1 'Barlow Condensed',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#CDB2FF;margin-right:6px">{{toolName}}</b>{{toolHint}}</span>
+</div>
+<svg width="872" height="320" viewBox="0 0 900 330" role="img" aria-label="Vue de dessus de la ligne droite des stands : entrée, zone limitée, 20 boxes, sortie" style="display:block;margin:0 auto">
+<rect x="0" y="52" width="900" height="62" fill="#1C2328"></rect>
+<line x1="0" y1="52" x2="900" y2="52" stroke="#3A454C"></line>
+<line x1="0" y1="114" x2="900" y2="114" stroke="#3A454C"></line>
+<line x1="0" y1="83" x2="900" y2="83" stroke="#5AA9FF" stroke-width="3"></line>
+<line x1="470" y1="52" x2="470" y2="114" stroke="#E8EEF0" stroke-width="4" stroke-dasharray="3 3"></line>
+<text x="476" y="46" font-family="Barlow Condensed" font-weight="600" font-size="11" fill="#8FA0A8" letter-spacing="1.2">LIGNE D’ARRIVÉE</text>
+<rect x="150" y="122" width="620" height="6" fill="#2A343B"></rect>
+<path d="M30 114 L150 150 L770 150 L880 114 L880 128 L770 196 L150 196 L30 128 Z" fill="#161C20"></path>
+<path d="M30 114 L150 150" stroke="#E8EEF0" stroke-width="2"></path>
+<path d="M770 150 L880 114" stroke="#E8EEF0" stroke-width="2"></path>
+<rect x="140" y="146" width="640" height="54" fill="url(#lim)" opacity=".16"></rect>
+<defs><pattern id="lim" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="12" fill="#FFB020"></rect></pattern></defs>
+<line x1="140" y1="140" x2="140" y2="206" stroke="#FFB020" stroke-width="3"></line>
+<line x1="780" y1="140" x2="780" y2="206" stroke="#FFB020" stroke-width="3"></line>
+<g><circle cx="140" cy="226" r="15" fill="#E8EEF0" stroke="#FF5A65" stroke-width="4"></circle><text x="140" y="231" text-anchor="middle" font-family="Barlow Condensed" font-weight="700" font-size="14" fill="#0B0E11">{{limit}}</text></g>
+<g><circle cx="780" cy="226" r="15" fill="#E8EEF0" stroke="#7F8E96" stroke-width="4"></circle><line x1="770" y1="236" x2="790" y2="216" stroke="#0B0E11" stroke-width="2.5"></line></g>
+<path d="M10 90 C60 96 110 150 160 166 L760 166 C810 150 840 100 890 90" fill="none" stroke="#B98CFF" stroke-width="3" stroke-dasharray="8 5"></path>
+<path d="M402 166 C412 166 418 192 428 200" fill="none" stroke="#B98CFF" stroke-width="2.2" stroke-dasharray="5 4"></path>
+<path d="M444 200 C454 192 460 166 470 166" fill="none" stroke="#B98CFF" stroke-width="2.2" stroke-dasharray="5 4"></path>
+<g fill="#151C21" stroke="#2A343B">
+<rect x="170" y="206" width="24" height="40"></rect><rect x="198" y="206" width="24" height="40"></rect><rect x="226" y="206" width="24" height="40"></rect><rect x="254" y="206" width="24" height="40"></rect><rect x="282" y="206" width="24" height="40"></rect><rect x="310" y="206" width="24" height="40"></rect><rect x="338" y="206" width="24" height="40"></rect><rect x="366" y="206" width="24" height="40"></rect><rect x="394" y="206" width="24" height="40"></rect>
+<rect x="450" y="206" width="24" height="40"></rect><rect x="478" y="206" width="24" height="40"></rect><rect x="506" y="206" width="24" height="40"></rect><rect x="534" y="206" width="24" height="40"></rect><rect x="562" y="206" width="24" height="40"></rect><rect x="590" y="206" width="24" height="40"></rect><rect x="618" y="206" width="24" height="40"></rect><rect x="646" y="206" width="24" height="40"></rect><rect x="674" y="206" width="24" height="40"></rect><rect x="702" y="206" width="24" height="40"></rect>
+</g>
+<rect x="422" y="206" width="24" height="40" fill="#3A2F14" stroke="#F5C518" stroke-width="2"></rect>
+<rect x="427" y="196" width="14" height="22" rx="4" fill="#F5C518"></rect>
+<text x="434" y="262" text-anchor="middle" font-family="Barlow Condensed" font-weight="700" font-size="12" fill="#FFD84D">BOX 10</text>
+<rect x="164" y="248" width="568" height="1" fill="#2A343B"></rect>
+<text x="182" y="262" font-family="Barlow Condensed" font-weight="600" font-size="11" fill="#7F8E96">1</text><text x="710" y="262" font-family="Barlow Condensed" font-weight="600" font-size="11" fill="#7F8E96">20</text>
+<circle cx="160" cy="166" r="6" fill="#0B0E11" stroke="#B98CFF" stroke-width="2.5"></circle>
+<circle cx="760" cy="166" r="6" fill="#0B0E11" stroke="#B98CFF" stroke-width="2.5"></circle>
+<circle cx="30" cy="114" r="8" fill="#B98CFF" stroke="#0B0E11" stroke-width="2"></circle>
+<circle cx="880" cy="114" r="8" fill="#B98CFF" stroke="#0B0E11" stroke-width="2"></circle>
+<g font-family="Barlow Condensed" font-weight="700" font-size="12" letter-spacing="1.2">
+<rect x="6" y="282" width="62" height="20" fill="#2A2140"></rect><text x="37" y="296" text-anchor="middle" fill="#CDB2FF">ENTRÉE</text>
+<line x1="30" y1="124" x2="30" y2="280" stroke="#5E4A85" stroke-dasharray="2 3"></line>
+<rect x="104" y="282" width="72" height="20" fill="#3A2E10"></rect><text x="140" y="296" text-anchor="middle" fill="#FFC247">LIMITEUR</text>
+<rect x="736" y="282" width="88" height="20" fill="#1E262C"></rect><text x="780" y="296" text-anchor="middle" fill="#C9D3D7">FIN LIMITEUR</text>
+<rect x="842" y="282" width="56" height="20" fill="#2A2140"></rect><text x="870" y="296" text-anchor="middle" fill="#CDB2FF">SORTIE</text>
+<line x1="880" y1="124" x2="880" y2="280" stroke="#5E4A85" stroke-dasharray="2 3"></line>
+</g>
+<text x="450" y="322" text-anchor="middle" font-family="JetBrains Mono" font-size="10.5" fill="#7F8E96">longueur de la voie 642 m · zone limitée 488 m · temps perdu estimé 21,4 s</text>
+</svg>
+<div style="position:absolute;right:12px;bottom:12px;display:flex;align-items:baseline;gap:12px;padding:8px 12px;background:rgba(8,10,12,.92);box-shadow:inset 0 0 0 1px #1E262C">
+<span class="k" style="font-size:10px">Arrêt complet estimé</span><span class="n" style="font-size:20px;font-weight:700;font-style:italic">{{stopTime}}</span><span class="n" style="font-size:13px;color:#8FA0A8">entrée → sortie</span>
+</div>
+</section>
+
+<section aria-label="Profil de vitesse dans les stands" style="border-top:1px solid #1A2227;background:#0D1114;padding:12px 16px 10px;display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;align-items:center;gap:12px"><span class="k" style="color:#E8EEF0">Vitesse IA dans la voie</span><span style="margin-left:auto;display:flex;gap:14px;font-size:12px;color:#AEBBC2"><span style="display:flex;align-items:center;gap:6px"><span style="width:16px;height:2px;background:#B98CFF"></span>Ligne des stands</span><span style="display:flex;align-items:center;gap:6px"><span style="width:16px;height:2px;background:#FFB020"></span>Limite</span></span></div>
+<svg width="100%" height="140" viewBox="0 0 1000 140" preserveAspectRatio="none" role="img" aria-label="Freinage de 250 à la limite à l’entrée, vitesse constante, arrêt au box 10, réaccélération à la sortie" style="display:block">
+<line x1="0" x2="1000" y1="30" y2="30" stroke="#1E262C"></line><line x1="0" x2="1000" y1="80" y2="80" stroke="#1E262C"></line>
+<line x1="150" x2="870" y1="{{limitY}}" y2="{{limitY}}" stroke="#FFB020" stroke-width="1.5" stroke-dasharray="6 4"></line>
+<polyline points="0,14 60,20 110,60 150,{{limY}} 455,{{limY}} 482,128 500,128 520,{{limY}} 870,{{limY}} 930,40 1000,18" fill="none" stroke="#B98CFF" stroke-width="2.2" stroke-linejoin="round"></polyline>
+<rect x="482" y="0" width="18" height="140" fill="#F5C518" fill-opacity=".12"></rect>
+</svg>
+<div style="display:flex;justify-content:space-between" class="k"><span style="font-size:10px">Entrée</span><span style="font-size:10px">Limiteur</span><span style="font-size:10px;color:#FFD84D">Box 10 · arrêt</span><span style="font-size:10px">Fin limiteur</span><span style="font-size:10px">Sortie</span></div>
+</section>
+</div>
+
+<aside aria-label="Réglages des stands" style="border-left:1px solid #1A2227;background:#0B0E11;display:flex;flex-direction:column;min-height:0">
+<div style="padding:14px 16px 12px;display:flex;align-items:center;gap:12px;border-bottom:1px solid #1A2227;background:#0D1114">
+<span style="display:grid;place-items:center;width:52px;height:38px;background:#B98CFF;color:#1A0F2E;font:italic 700 18px/1 'Barlow Condensed',sans-serif;clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%)">PIT</span>
+<div><div style="font:italic 700 18px/1 'Barlow Condensed',sans-serif;letter-spacing:.04em;text-transform:uppercase">Voie des stands</div><div class="m" style="font-size:11px;color:#8FA0A8;margin-top:6px">pit_lane.ai · 412 points</div></div>
+</div>
+<div style="padding:16px;display:flex;flex-direction:column;gap:16px;overflow:auto">
+<div style="display:flex;flex-direction:column;gap:8px">
+<span style="font:600 14px/1 'Barlow Condensed',sans-serif;letter-spacing:.06em;text-transform:uppercase">Vitesse IA dans la voie</span>
+<div style="display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:4px">
+<button aria-label="Baisser la vitesse visée de 1 km/h" onClick="{{tgtMinus}}" style="height:40px;border:0;background:#151C21;font:700 18px/1 'Barlow Condensed',sans-serif">−</button>
+<div style="display:grid;place-items:center;background:#0A0D10;box-shadow:inset 0 0 0 1px #1E262C"><span><span class="n" style="font-size:22px;font-weight:700">{{target}}</span><span style="font-size:12px;color:#8FA0A8;margin-left:4px">km/h</span></span></div>
+<button aria-label="Monter la vitesse visée de 1 km/h" onClick="{{tgtPlus}}" style="height:40px;border:0;background:#151C21;font:700 18px/1 'Barlow Condensed',sans-serif">+</button>
+</div>
+<span style="font-size:12px;color:#8FA0A8;line-height:1.4">Limite du circuit : <b style="color:#E8EEF0">{{limit}} km/h</b>, lue et non modifiable. L’IA vise juste en dessous pour ne jamais être pénalisée.</span>
+</div>
+<div style="display:flex;flex-direction:column;gap:7px">
+<label for="st-entry" style="display:flex;justify-content:space-between"><span style="font-size:13px;color:#C9D3D7">Freinage avant l’entrée</span><span class="m" style="font-size:12px">{{entry}} m</span></label>
+<input id="st-entry" type="range" min="40" max="200" value="{{entry}}" onChange="{{setEntry}}">
+<label for="st-app" style="display:flex;justify-content:space-between;margin-top:6px"><span style="font-size:13px;color:#C9D3D7">Approche du box</span><span class="m" style="font-size:12px">{{approach}} m</span></label>
+<input id="st-app" type="range" min="10" max="60" value="{{approach}}" onChange="{{setApproach}}">
+</div>
+<div style="display:flex;flex-direction:column;gap:2px">
+<sc-for list="{{rules}}" as="r" hint-placeholder-count="2">
+<div style="display:flex;align-items:center;gap:12px;padding:10px 12px;background:#0D1114"><div style="flex:1"><div style="font-size:13px">{{r.label}}</div><div style="font-size:11.5px;color:#8FA0A8;margin-top:3px">{{r.hint}}</div></div><button role="switch" aria-checked="{{r.on}}" aria-label="{{r.label}}" onClick="{{r.toggle}}" style="flex:none;width:34px;height:18px;border:0;border-radius:9px;padding:2px;background:{{r.trk}};display:flex;justify-content:{{r.jus}}"><span style="width:14px;height:14px;border-radius:50%;background:{{r.knob}}"></span></button></div>
+</sc-for>
+</div>
+<div style="display:flex;flex-direction:column;gap:6px">
+<span class="k">Boxes détectés</span>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px">
+<div style="padding:8px 10px;background:#0D1114"><div class="k" style="font-size:10px">Nombre</div><div class="n" style="font-size:20px;font-weight:700;margin-top:5px">20</div></div>
+<div style="padding:8px 10px;background:#0D1114"><div class="k" style="font-size:10px">Écart</div><div class="n" style="font-size:20px;font-weight:700;margin-top:5px">14 m</div></div>
+<div style="padding:8px 10px;background:#0D1114"><div class="k" style="font-size:10px">Le vôtre</div><div class="n" style="font-size:20px;font-weight:700;margin-top:5px;color:#FFD84D">10</div></div>
+</div>
+</div>
+</div>
+<div style="margin-top:auto;padding:14px 16px;border-top:1px solid #1A2227;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px">
+<button class="cut" onClick="{{reset}}" style="height:34px;border:0;background:rgba(255,176,32,.14);color:#FFC247;box-shadow:inset 0 0 0 1px rgba(255,176,32,.6);font:700 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase">Réinitialiser</button>
+<a href="Verifier.dc.html" class="cut" style="display:grid;place-items:center;height:34px;text-decoration:none;background:linear-gradient(180deg,#74D99E 0%,#3FAE6B 52%,#2E8A52 100%);color:#04180C;font:700 12px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase">Valider</a>
+</div>
+</aside>
+</div>
+
+<footer style="display:flex;align-items:center;gap:18px;padding:0 14px;border-top:1px solid #1A2227;background:#080A0C">
+<span class="k"><span style="color:#5BE38D">●</span> Origine sauvegardée · WHK_AILineStudio/pit_lane.original.ai</span>
+<span class="k">Raccord à la ligne de course : <span style="color:#5BE38D">OK</span></span>
+<span class="k" style="margin-left:auto">Ctrl+Tab passer course / stands · Ctrl+Z annuler · Ctrl+Maj+Z rétablir</span>
+<button aria-label="Redimensionner la fenêtre (double-clic : 100 %)" title="Glisser pour redimensionner · double-clic : 100 %" style="flex:none;margin-left:12px;width:18px;height:18px;border:0;padding:0;cursor:nwse-resize;background:radial-gradient(circle at 14px 14px,#AEBBC2 1.5px,transparent 2px),radial-gradient(circle at 8px 14px,#AEBBC2 1.5px,transparent 2px),radial-gradient(circle at 14px 8px,#AEBBC2 1.5px,transparent 2px),radial-gradient(circle at 2px 14px,#6A7880 1.5px,transparent 2px),radial-gradient(circle at 8px 8px,#6A7880 1.5px,transparent 2px),radial-gradient(circle at 14px 2px,#6A7880 1.5px,transparent 2px)"></button></footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = { tool: 'select', target: 78, entry: 110, approach: 28, rules: { white: true, avoid: true } };
+  }
+  renderVals() {
+    const st = this.state;
+    const GOLD = 'linear-gradient(180deg,#FFE38A 0%,#F5C518 52%,#D9A400 100%)';
+    const T = [
+      ['select', 'Sélectionner', 'V', 'M5 3l13 8-6 1.5L9 19z', 'Glissez un point violet pour déplacer la ligne des stands.'],
+      ['gates', 'Entrée / sortie', 'E', 'M4 20V4M20 20V4M4 12h16', 'Glissez les grands points pour déplacer l’entrée ou la sortie.'],
+      ['limiter', 'Limiteur', 'L', 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18M8 12h8', 'Glissez les barres ambre pour régler la zone limitée.'],
+      ['boxes', 'Boxes', 'X', 'M3 7h18v12H3zM8 7V4h8v3', 'Cliquez un box pour le choisir, glissez pour corriger sa place.'],
+      ['draw', 'Redessiner', 'D', 'M4 20c3-1 4-6 8-8s6-6 8-8M4 20l2-5 3 3z', 'Tracez la voie à la souris, d’un point violet à l’autre.']
+    ];
+    const tool = T.find((t) => t[0] === st.tool);
+    const sw = (on) => ({ trk: on ? GOLD : '#1E262C', jus: on ? 'flex-end' : 'flex-start', knob: on ? '#1A1300' : '#7F8E96' });
+    const R = [['white', 'Respecter les lignes blanches', 'Aucune coupe à l’entrée ni à la sortie'], ['avoid', 'Voie rapide libre devant les boxes', 'Les IA arrêtées ne gênent pas celles qui passent']];
+    const LIMIT = 80; // lue dans le circuit, non modifiable
+    const limY = Math.round(128 - (st.target - 40) / 260 * 114);
+    const stop = (488 / (st.target / 3.6) - 488 / (250 / 3.6) + 6.2 + 2.4).toFixed(1);
+    return {
+      tools: T.map((t) => { const on = st.tool === t[0]; return { label: t[1], key: t[2], icon: t[3], checked: String(on), bg: on ? '#141B20' : 'transparent', bar: on ? '#B98CFF' : 'transparent', fg: on ? '#CDB2FF' : '#C9D3D7', ic: on ? '#CDB2FF' : '#8FA0A8', pick: () => this.setState({ tool: t[0] }) }; }),
+      toolName: tool[1], toolHint: tool[4], toolIcon: tool[3],
+      limit: LIMIT, target: st.target, limY, limitY: Math.round(128 - (LIMIT - 40) / 260 * 114),
+      tgtMinus: () => this.setState({ target: Math.max(LIMIT - 15, st.target - 1) }), tgtPlus: () => this.setState({ target: Math.min(LIMIT, st.target + 1) }),
+      stopTime: stop.replace('.', ',') + ' s',
+      entry: st.entry, setEntry: (e) => this.setState({ entry: Number(e.target.value) }),
+      approach: st.approach, setApproach: (e) => this.setState({ approach: Number(e.target.value) }),
+      rules: R.map((r) => { const on = st.rules[r[0]]; return { label: r[1], hint: r[2], on: String(on), ...sw(on), toggle: () => this.setState({ rules: { ...st.rules, [r[0]]: !on } }) }; }),
+      reset: () => this.setState({ target: 78, entry: 110, approach: 28 })
+    };
+  }
+}
+</script>
+</body>
+</html>
