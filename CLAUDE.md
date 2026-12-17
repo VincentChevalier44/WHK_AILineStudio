@@ -9,11 +9,11 @@ App Lua (Custom Shaders Patch) pour Assetto Corsa : éditeur de la ligne IA (fas
 
 ## Règles non négociables
 - **Ne jamais perdre une ligne IA d'origine.** PDR §6 (R1–R8) passe avant toute autre exigence. Aucun writer n'est livré sans test aller-retour octet pour octet.
-- **Aucune écriture hors du dossier du tracé courant** et du dossier de réglages de l'app. Toujours via `paths.assertInside`.
+- **Aucune écriture hors du dossier du tracé courant** et du dossier de réglages de l'app. Toujours via `paths.assertInside`. Seule exception, décidée par l'utilisateur (PDR §14.1, v1.2) : l'enregistrement « Nouveau tracé », qui crée un tracé frère dans le même circuit sans écraser aucun fichier qu'il n'a pas créé.
 - **Jamais d'écriture dans une vraie installation d'Assetto Corsa pendant le développement** : tests sur des copies dans `tests/fixtures/`.
 - Pas de code à trous, pas de `TODO` livré, pas de valeur inventée : si une donnée de format n'est pas confirmée (V-xx), le dire et s'arrêter sur ce point.
 - Pas de gadget : pas d'aide au pilotage, pas de stratégie de course, pas de publicité tierce (PDR §1.3) ; la section WHK Racing (PDR §15.7) est autorisée.
-- Le PDR est en v1.1 (décisions J0, §22) : le nom du fichier reste `WHK_AILineStudio_PDR_v1.0.md`.
+- Le PDR est en v1.2 (décisions J0 §22, essais en jeu §23) : le nom du fichier reste `WHK_AILineStudio_PDR_v1.0.md`.
 - Le noyau (`src/core/`) est pur et testable hors jeu ; les appels CSP passent par `src/core/platform.lua`.
 
 ## Style de code

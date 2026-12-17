@@ -1,4 +1,4 @@
-# WHK AI LineStudio — PDR v1.1 (dossier de développement)
+# WHK AI LineStudio — PDR v1.2 (dossier de développement)
 
 > **v1.1 (17/12/2026)** : v1.0 + décisions issues de J0 (§22). Les passages modifiés portent la mention « (v1.1) ».
 
@@ -68,7 +68,7 @@ Importer → « Créer la ligne en roulant » (écran `EnPiste`) → tour valide
 | Dépendances | Aucune bibliothèque externe hors API CSP et LuaJIT `ffi` |
 | Coût de rendu | Fenêtre fermée : **< 0,05 ms/frame**. Fenêtre ouverte : **< 0,6 ms/frame**. Ligne 3D en piste : **< 0,4 ms/frame** |
 | Mémoire | (v1.1) Points et données par point en tableaux `ffi`, grille de fin gardée en octets bruts, jamais décodée en tables Lua. Budget mesuré à J8 sur Nordschleife (≈ 20 000 points) et Isle of Man (38 449 points, fichier de 150 Mo) ; refus au-delà de 200 000 points (§5.1) |
-| Fichiers | Écriture **uniquement** sous le dossier du tracé courant et sous `Documents/Assetto Corsa/cfg/apps/whk_ailinestudio/` |
+| Fichiers | Écriture **uniquement** sous le dossier du tracé courant et sous `Documents/Assetto Corsa/cfg/apps/whk_ailinestudio/`. (v1.2) Seule exception : l'enregistrement « Nouveau tracé » (§14.1), qui **crée** un tracé frère dans le même dossier de circuit, sans jamais écraser un fichier qu'il n'a pas créé |
 
 ---
 
@@ -225,6 +225,13 @@ Le scan complet d'un circuit DOIT prendre < 2 s (Nordschleife < 6 s), exécuté 
 
 ---
 
+### 7.1 Bords réels (v1.2)
+- Lecture seule des fichiers `.kn5` du tracé (`models_<tracé>.ini`, sinon `models.ini`, sinon `<circuit>.kn5`) : seuls les maillages physiques `<chiffres><CLÉ>` dont la CLÉ figure dans `system/data/surfaces.ini` ou `data/surfaces.ini` du tracé sont lus ; textures et autres maillages sont sautés (`seek`).
+- Surfaces « route » choisies par circuit : parmi des ensembles candidats (friction ≥ 0, 0,85, 0,90, 0,95, 0,97 ; avec ou sans `IS_VALID_TRACK`), celui qui reproduit le mieux les bords du fichier sur la partie saine du tour (hors D15). Validé hors jeu : Donington 0,07 m, Vallelunga 0,11 m, Laguna Seca 0,20 m d'écart médian.
+- Bord = première sortie des surfaces route le long de la normale, pas 0,1 m, portée 40 m.
+- Tâche de fond, budget de frame §3. Sans maillage physique trouvé : bords réels indisponibles (calque grisé, F15 indisponible).
+- Calque « Bords réels » de l'éditeur (§10.2), distinct des bords du fichier.
+
 ## 8. Diagnostic
 
 Interface commune : `check(doc, ctx) → { id, severity, title, where = {sFrom, sTo}, metrics = {...}, fixId, safe, info, cats }`.
@@ -246,6 +253,7 @@ Interface commune : `check(doc, ctx) → { id, severity, title, where = {sFrom, 
 | D12 | Consignes incohérentes | sections `HINT_n` seulement (v1.1) : chevauchement, hors 0–1, `VALUE` hors 0,5–1,2 | À revoir | F12 |
 | D13 | Vitesse stands > limite | vitesse IA dans la zone limitée > limite − 1 km/h | Grave | F13 |
 | D14 | Fichier absent ou illisible | §5.1 | Bloquant | création en roulant |
+| D15 | (v1.2) Bords aberrants | `sideLeft + sideRight` > 80 m sur ≥ 100 m d'affilée ; passage étendu de part et d'autre tant que la largeur dépasse la médiane du tour + 10 m | Grave | F15 |
 
 - Note qualité : `100 − Σ poids` (Grave 12, À revoir 6, Conseil 3), bornée 0–100.
 - Filtre **voitures de référence** (F1·DRS / GT3 / Tourisme, multi-sélection) : D06, D07 et D10 sont évalués par catégorie ; un problème n'apparaît que pour les catégories cochées.
@@ -272,6 +280,7 @@ Interface : `apply(doc, problem, intensity=1.0) → newDoc, diff`. Toujours via 
 | F10 | Ouvrir les marges | `sideLeft/Right` = distance au bord − 0,4 m sur la zone DRS | fast_lane |
 | F12 | Réparer les consignes | fusion/découpe des zones, bornage | ai_hints |
 | F13 | Vitesse stands | vitesse visée = limite − 2 km/h dans toute la zone limitée | pit_lane |
+| F15 | (v1.2) Recalculer les bords | `sideLeft/Right` du passage D15 = distances aux bords réels (§7.1) ; autres points identiques octet pour octet. **Indisponible** sans modèle physique lisible, ou si les bords réels s'écartent de ceux du fichier aux deux extrémités saines du passage (médiane \|Δ\| > 0,5 m sur 50 m de chaque côté) : aucune valeur inventée | fast_lane |
 
 ### 9.6 Modèle de vitesse
 - Vitesse latérale max : `v = sqrt(a_lat × R)` ; passes avant (accélération) et arrière (freinage).
@@ -334,6 +343,15 @@ Ordre strict :
 4. (v1.1) **Aucune purge de cache.** Les caches de CSP (`assettocorsa/cache/ai_grids`, `ai_payloads`, `ai_alt_lanes`) sont hors des zones d'écriture autorisées (§3, §18) : l'app n'y écrit jamais. Leurs noms portent une empreinte du contenu, CSP les régénère (à confirmer, T-13). Si T-13 montre le contraire, l'app affiche la marche à suivre à l'utilisateur au lieu d'écrire.
 5. Option : relance de la session.
 Modes : *Nouvelle version* (nommée) ou *Écraser le fichier*. Dans les deux cas l'origine reste intacte (R2).
+
+### 14.1 Nouveau tracé (v1.2)
+Troisième mode : *Nouveau tracé*, copie du tracé courant visible dans Content Manager et dans le jeu, sous un nom choisi.
+- **Circuits à plusieurs tracés seulement.** Sur un circuit à tracé unique, ajouter un tracé changerait la structure du circuit d'origine : mode indisponible, avec explication.
+- Identifiant : `<tracé>_whk_<nom>` (minuscules, chiffres, `_`, 48 caractères au plus) ; nom affiché : `<nom d'origine> – <nom choisi>`.
+- Copie : dossier du tracé (sans `ai/WHK_AILineStudio/`), `models_<tracé>.ini` → `models_<nouveau>.ini` s'il existe, `ui/<tracé>/` → `ui/<nouveau>/` avec le champ `name` de `ui_track.json` remplacé. Les fichiers modifiés (§14 étape 3) sont écrits dans la copie ; **le tracé d'origine n'est pas modifié**.
+- Marqueur `<nouveau>/ai/WHK_AILineStudio/copy.json`. **Refus** si une cible existe déjà sans ce marqueur. Avec le marqueur : la copie est mise à jour comme un enregistrement normal (R5, R6).
+- Toutes les écritures par `paths.assertInside(<circuit>)` et sous l'un des trois chemins ci-dessus.
+- Visible après redémarrage du jeu (ou actualisation de Content Manager).
 
 ---
 
@@ -435,7 +453,7 @@ Dialogues obligatoires (écran `Dialogues`) : import d'un autre dossier, enregis
 Fichier absent / corrompu / en lecture seule · circuit sans tracé ou tracé inversé partageant des fichiers · ligne > 20 km · ligne avec point de départ décalé · `ai_hints.ini` absent (créé à la première consigne) · disque plein pendant l'écriture · jeu fermé pendant l'écriture · session en ligne (lecture seule) · mod mis à jour pendant l'édition (R4) · deux instances de l'app · chemin avec accents/espaces · dossier « Autre dossier… » hors `content/tracks` (refusé si ce n'est pas un circuit valide).
 
 ## 18. Sécurité
-- **DOIT** : toutes les écritures passent par `paths.assertInside(trackLayoutDir)` ; refus des chemins contenant `..`, liens symboliques ou lecteurs différents.
+- **DOIT** : toutes les écritures passent par `paths.assertInside(trackLayoutDir)` ; refus des chemins contenant `..`, liens symboliques ou lecteurs différents. (v1.2) Exception unique : « Nouveau tracé » (§14.1), qui écrit sous `<circuit>/<nouveau>/`, `<circuit>/models_<nouveau>.ini` et `<circuit>/ui/<nouveau>/`, en création seulement.
 - **DOIT** : aucune exécution de code issu de fichiers lus (INI parsés en données, jamais `load`).
 - **DOIT** : packs de langue = tables de chaînes validées (clés connues, valeurs texte, taille max), jamais exécutés comme du Lua arbitraire ; téléchargement HTTPS depuis le dépôt officiel uniquement, empreinte SHA-256 vérifiée.
 - **DOIT** : bornes sur toutes les entrées numériques (UI et fichiers).
@@ -499,3 +517,16 @@ Prises avec carte blanche de l'utilisateur, en retenant à chaque fois l'option 
 | 7 | Test en piste (§13) | Par `physics.setAISpline` (V-10) avec une copie écrite dans `<tracé>/ai/WHK_AILineStudio/test/` : les fichiers en jeu ne changent pas avant l'enregistrement. Repli si T-10 échoue : enregistrement puis relance de session (V-11). |
 | 8 | Vérifications en jeu | Une fenêtre « Auto-test » de l'app exécute T-01…T-16 dans `<tracé>/ai/WHK_AILineStudio/selftest/` et journalise les résultats ; chaque fonction qui dépend d'un T-xx non validé est désactivée avec un message clair au lieu d'agir à l'aveugle. |
 | 9 | Fenêtres | Fenêtres CSP redimensionnables (`manifest.ini` : `SIZE`, `MIN_SIZE`) ; l'échelle `k` du §15.1 est calculée depuis `ui.windowSize()`. |
+
+## 23. Décisions des essais en jeu (v1.2, 17/12/2026)
+
+Prises avec l'utilisateur après l'enquête sur Donington GP (`docs/revues/J9.md`).
+
+| # | Sujet | Décision |
+|---|---|---|
+| 1 | Bords aberrants | D15 + F15 (§8, §9) ; seuils calibrés sur les 191 `fast_lane.ai` installés : seul Donington GP dépasse 80 m de largeur sur plus de 35 m (843 m). |
+| 2 | Bords réels | Lecture seule des maillages physiques `.kn5` (§7.1). |
+| 3 | Données de pilotage non calculées | **Pas de contrôle** : des tracés Kunos (Barcelone, Monza 66, Silverstone National) ont aussi vitesse, gaz et frein constants, et le jeu les recalcule ; signaler serait du bruit. |
+| 4 | Copie visible dans Content Manager | Mode « Nouveau tracé » (§14.1) ; la règle « aucune écriture hors du tracé » est levée pour ce seul mode, à la demande de l'utilisateur. |
+| 5 | Vitesse sur une bosse en virage (Craner Curves) | Proposé, non réalisé : consigne `ai_hints.ini` et contrôle « bosse dans un virage rapide », après vérification en jeu de l'effet de `VALUE` (V-04). |
+
