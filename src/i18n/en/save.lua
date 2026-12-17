@@ -14,6 +14,8 @@ return {
   ['verify.check.D12'] = 'ai_hints.ini hints',
   ['verify.check.D13'] = 'Pit lane speed',
   ['verify.check.D14'] = 'Readable files',
+  ['verify.check.D15'] = 'Plausible track edges',
+  ['verify.check.D16'] = 'Driving data computed',
   ['verify.title'] = 'Test, validate',
   ['verify.checks'] = '{n:int} automatic checks before writing · {ok:int}/{n:int}',
   ['verify.analysing'] = 'Analysing…',

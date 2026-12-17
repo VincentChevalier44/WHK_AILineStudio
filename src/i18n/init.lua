@@ -26,10 +26,10 @@ M.DOMAINS = {
   'shortcuts',
 }
 -- Un fichier par contrôle et par correction (diag/d01.lua…, fix/f01.lua…) : écrits indépendamment.
-for i = 1, 14 do
+for i = 1, 16 do
   M.DOMAINS[#M.DOMAINS + 1] = ('diag/d%02d'):format(i)
 end
-for i = 1, 13 do
+for i = 1, 15 do
   M.DOMAINS[#M.DOMAINS + 1] = ('fix/f%02d'):format(i)
 end
 

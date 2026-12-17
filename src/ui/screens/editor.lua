@@ -6,6 +6,7 @@ local diagnosticScreen = require('src/ui/screens/diagnostic')
 local draw = require('src/ui/draw')
 local edit = require('src/core/edit')
 local geometry = require('src/core/geometry')
+local trackEdges = require('src/core/track_edges')
 local i18n = require('src/i18n/init')
 local map2d = require('src/ui/map2d')
 local pits = require('src/ui/screens/pits')
@@ -66,6 +67,7 @@ M.OPTIONS = {
 M.LAYERS = {
   { id = 'line', color = c.accent },
   { id = 'edges', color = c.edgeLeft },
+  { id = 'real', color = c.realEdge },
   { id = 'pit', color = c.pit },
   { id = 'brake', color = c.brake },
   { id = 'drs', color = c.drs },
@@ -84,6 +86,7 @@ local function ui_(app)
       layers = {
         line = true,
         edges = true,
+        real = true,
         pit = true,
         brake = true,
         drs = true,
@@ -174,6 +177,25 @@ function M.modeSwitch(app, x, y, w)
     end
   end
   return y + 28
+end
+
+-- Morceaux des bords réels à dessiner (nil tant que la mesure n'est pas prête ou si elle n'est pas fiable).
+local function realPieces(ctx)
+  local rs = ctx and ctx.realEdges
+  if rs and rs.state == 'ready' and rs.result and rs.result.usable then
+    return trackEdges.polylines(rs.result)
+  end
+  return nil
+end
+
+-- Libellé du calque des bords réels, avec l'état de la mesure (loaded.realEdges).
+local function realLayerLabel(rs)
+  if not rs or rs.state == 'loading' then
+    return t('editor.layer.real') .. ' · ' .. t('editor.layer.realLoading')
+  elseif rs.state ~= 'ready' or not (rs.result and rs.result.usable) then
+    return t('editor.layer.real') .. ' · ' .. t('editor.layer.realNone')
+  end
+  return t('editor.layer.real')
 end
 
 local function leftRail(app, x, y, w, h)
@@ -268,11 +290,12 @@ local function leftRail(app, x, y, w, h)
   cy = cy + 6
   widgets.caption(t('editor.layers'), px0, cy, c.text3, 10)
   cy = cy + 18
+  local realState = st.ws and st.ws.loaded and st.ws.loaded.realEdges
   for _, l in ipairs(M.LAYERS) do
     local on = u.layers[l.id]
     draw.rect(px0, cy + 9, 10, 4, l.color)
     draw.textBox(
-      t('editor.layer.' .. l.id),
+      l.id == 'real' and realLayerLabel(realState) or t('editor.layer.' .. l.id),
       'body',
       12,
       px0 + 16,
@@ -666,6 +689,7 @@ local function center(app, ws, d, x, y, w, h)
     speed = true,
     edges = u.layers.edges,
     drs = u.layers.drs and d.ctx.drs or nil,
+    realEdges = u.layers.real and realPieces(d.ctx) or nil,
     markers = {},
     ranges = {},
     polylines = {},

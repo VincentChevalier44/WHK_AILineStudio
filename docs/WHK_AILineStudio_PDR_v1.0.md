@@ -227,8 +227,10 @@ Le scan complet d'un circuit DOIT prendre < 2 s (Nordschleife < 6 s), exécuté 
 
 ### 7.1 Bords réels (v1.2)
 - Lecture seule des fichiers `.kn5` du tracé (`models_<tracé>.ini`, sinon `models.ini`, sinon `<circuit>.kn5`) : seuls les maillages physiques `<chiffres><CLÉ>` dont la CLÉ figure dans `system/data/surfaces.ini` ou `data/surfaces.ini` du tracé sont lus ; textures et autres maillages sont sautés (`seek`).
-- Surfaces « route » choisies par circuit : parmi des ensembles candidats (friction ≥ 0, 0,85, 0,90, 0,95, 0,97 ; avec ou sans `IS_VALID_TRACK`), celui qui reproduit le mieux les bords du fichier sur la partie saine du tour (hors D15). Validé hors jeu : Donington 0,07 m, Vallelunga 0,11 m, Laguna Seca 0,20 m d'écart médian.
-- Bord = première sortie des surfaces route le long de la normale, pas 0,1 m, portée 40 m.
+- Surfaces « route » choisies par circuit : parmi des ensembles candidats (friction ≥ 0,85, 0,90, 0,95, 0,97 ; avec ou sans `IS_VALID_TRACK` ; murs exclus), celui qui reproduit le mieux les bords du fichier sur la partie saine du tour (hors D15). Utilisables seulement si l'écart médian est ≤ 0,5 m. Validé hors jeu : Brands Hatch 0,05 m, Donington 0,07 m, Nordschleife 0,07 m, Vallelunga 0,11 m, Laguna Seca 0,20 m.
+- Bord = première sortie des surfaces route le long de la normale, pas 0,1 m, portée 40 m. Au point sondé, surface du triangle dont la hauteur est la plus proche de celle de la ligne (6 m au plus).
+- Point de la ligne posé sur une surface candidate hors de l'ensemble retenu (vibreur coupé) : cette surface compte comme route pour ce point.
+- Modèle déclaré avec `POSITION` ou `ROTATION` non nulle dans `models*.ini` : écarté (convention non confirmée).
 - Tâche de fond, budget de frame §3. Sans maillage physique trouvé : bords réels indisponibles (calque grisé, F15 indisponible).
 - Calque « Bords réels » de l'éditeur (§10.2), distinct des bords du fichier.
 
@@ -254,6 +256,7 @@ Interface commune : `check(doc, ctx) → { id, severity, title, where = {sFrom, 
 | D13 | Vitesse stands > limite | vitesse IA dans la zone limitée > limite − 1 km/h | Grave | F13 |
 | D14 | Fichier absent ou illisible | §5.1 | Bloquant | création en roulant |
 | D15 | (v1.2) Bords aberrants | `sideLeft + sideRight` > 80 m sur ≥ 100 m d'affilée ; passage étendu de part et d'autre tant que la largeur dépasse la médiane du tour + 10 m | Grave | F15 |
+| D16 | (v1.2) Données de pilotage non calculées | vitesse, gaz, frein et rayon : ≤ 2 valeurs différentes chacun sur tout le tour | Conseil | — |
 
 - Note qualité : `100 − Σ poids` (Grave 12, À revoir 6, Conseil 3), bornée 0–100.
 - Filtre **voitures de référence** (F1·DRS / GT3 / Tourisme, multi-sélection) : D06, D07 et D10 sont évalués par catégorie ; un problème n'apparaît que pour les catégories cochées.
@@ -526,7 +529,7 @@ Prises avec l'utilisateur après l'enquête sur Donington GP (`docs/revues/J9.md
 |---|---|---|
 | 1 | Bords aberrants | D15 + F15 (§8, §9) ; seuils calibrés sur les 191 `fast_lane.ai` installés : seul Donington GP dépasse 80 m de largeur sur plus de 35 m (843 m). |
 | 2 | Bords réels | Lecture seule des maillages physiques `.kn5` (§7.1). |
-| 3 | Données de pilotage non calculées | **Pas de contrôle** : des tracés Kunos (Barcelone, Monza 66, Silverstone National) ont aussi vitesse, gaz et frein constants, et le jeu les recalcule ; signaler serait du bruit. |
+| 3 | Données de pilotage non calculées | D16, Conseil, sans correction. Calibrage : seules les 4 lignes de Donington (sur 191) ont vitesse, gaz, frein et rayon tous constants. Le cache de CSP garde la vitesse du fichier telle quelle (28 m/s). |
 | 4 | Copie visible dans Content Manager | Mode « Nouveau tracé » (§14.1) ; la règle « aucune écriture hors du tracé » est levée pour ce seul mode, à la demande de l'utilisateur. |
 | 5 | Vitesse sur une bosse en virage (Craner Curves) | Proposé, non réalisé : consigne `ai_hints.ini` et contrôle « bosse dans un virage rapide », après vérification en jeu de l'effet de `VALUE` (V-04). |
 

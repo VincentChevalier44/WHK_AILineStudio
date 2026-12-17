@@ -14,6 +14,8 @@ return {
   ['verify.check.D12'] = 'Consignes ai_hints.ini',
   ['verify.check.D13'] = 'Vitesse dans les stands',
   ['verify.check.D14'] = 'Fichiers lisibles',
+  ['verify.check.D15'] = 'Bords de piste plausibles',
+  ['verify.check.D16'] = 'Données de pilotage calculées',
   ['verify.title'] = 'Tester, valider',
   ['verify.checks'] = '{n:int} contrôles automatiques avant d’écrire · {ok:int}/{n:int}',
   ['verify.analysing'] = 'Analyse en cours…',

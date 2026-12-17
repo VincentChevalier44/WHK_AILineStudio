@@ -40,6 +40,7 @@ M.c = {
   drs = hex('2DD4BF'),
   edgeLeft = hex('E2E8EB'), -- bord gauche de la piste (carte)
   edgeRight = hex('FF7FD0'), -- bord droit de la piste (carte)
+  realEdge = hex('5EE08A'), -- bords réels mesurés sur le modèle physique (carte)
   marker = hex('6A7880'),
   amberTop = hex('FFC860'),
   amberBottom = hex('C98400'),

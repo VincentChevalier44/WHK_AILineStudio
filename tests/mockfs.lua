@@ -147,6 +147,29 @@ function FS:impl()
       end
       return f.data
     end,
+    openRead = function(p)
+      local e = fs:check('read', p)
+      if e then
+        return nil, e
+      end
+      local f = fs.files[key(p)]
+      if not f then
+        return nil, 'fichier absent : ' .. p
+      end
+      local data, pos = f.data, 0
+      return {
+        size = #data,
+        read = function(n)
+          local s = data:sub(pos + 1, pos + n)
+          pos = pos + #s
+          return s ~= '' and s or nil
+        end,
+        seek = function(at)
+          pos = at
+        end,
+        close = function() end,
+      }
+    end,
     writeFile = function(p, data)
       local e = fs:check('write', p, function()
         if fs.dirs[parent(key(p)) or ''] then

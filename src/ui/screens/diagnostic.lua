@@ -9,6 +9,8 @@ local jobs = require('src/core/jobs')
 local map2d = require('src/ui/map2d')
 local settings = require('src/core/settings')
 local theme = require('src/ui/theme')
+local log = require('src/core/log')
+local trackEdges = require('src/core/track_edges')
 local trackPrefs = require('src/core/track_prefs')
 local view2d = require('src/core/view2d')
 local widgets = require('src/ui/widgets')
@@ -61,6 +63,8 @@ M.METRICS = {
   D12 = { { 'start', 'pct' }, { 'finish', 'pct' }, { 'value', 'pct' } },
   D13 = { { 'vMax', 'kmh' }, { 'limit', 'kmh' } },
   D14 = {},
+  D15 = { { 'length', 'm' }, { 'maxWidth', 'm' }, { 'medianWidth', 'm' } },
+  D16 = { { 'speed', 'kmh' } },
 }
 
 local function ui_(app)
@@ -85,6 +89,37 @@ function M.savePrefs(app, ws)
   return ok
 end
 
+---Mesure des bords réels sur le modèle physique (PDR §7.1), une fois par tracé chargé, en tâche de fond. Le
+---résultat est rangé dans loaded.realEdges, que le contexte du diagnostic transmet à F15 et au calque de l'éditeur.
+---@param app table
+---@param cur table   -- session.current
+function M.startRealEdges(app, cur)
+  local loaded, lay = cur.loaded, cur.layout
+  local tracksDir = app.state().session.tracksDir
+  if loaded.realEdges or not loaded.fast or not lay or not tracksDir then
+    return
+  end
+  loaded.realEdges = { state = 'loading' }
+  local job = jobs.start('realEdges', function(j)
+    return trackEdges.forLayout(lay, tracksDir, loaded.fast, j)
+  end)
+  job.onDone = function(j)
+    if j.ok and type(j.result) == 'table' then
+      loaded.realEdges = j.result
+    else
+      loaded.realEdges =
+        { state = 'error', err = { key = 'diag.common.error', params = { message = tostring(j.error) } } }
+    end
+    if loaded.realEdges.state == 'ready' then
+      local r = loaded.realEdges.result
+      log.info('edges.ready', { median = r.median, share = r.share, usable = r.usable })
+    else
+      log.warn('edges.failed', { key = loaded.realEdges.err and loaded.realEdges.err.key })
+    end
+  end
+  app.run(job)
+end
+
 function M.workspace(app)
   local st = app.state()
   local cur = st.session.current
@@ -93,6 +128,7 @@ function M.workspace(app)
   end
   if not st.ws or st.ws.layout ~= cur.layout or st.ws.loaded ~= cur.loaded then
     st.ws = workspace.new(cur, settings.cats(st.settings))
+    M.startRealEdges(app, cur)
     local lay = cur.layout or {}
     workspace.applyPrefs(st.ws, trackPrefs.load(st.settings.dir, lay.circuit or '', lay.layout or ''))
     local u = ui_(app)

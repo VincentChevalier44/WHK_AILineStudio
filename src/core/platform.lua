@@ -15,6 +15,7 @@ local M = {}
 
 ---@class platform.Impl
 ---@field readFile fun(path:string):(string?, string?)
+---@field openRead fun(path:string):(platform.Reader?, string?)  -- lecture par morceaux (gros fichiers, .kn5)
 ---@field writeFile fun(path:string, data:string):(boolean, string?)
 ---@field exists fun(path:string):boolean
 ---@field dirExists fun(path:string):boolean
@@ -39,6 +40,12 @@ local M = {}
 ---@field openURL fun(url:string):(boolean, string?)
 ---@field setClipboard fun(text:string):(boolean, string?)
 ---@field showInExplorer fun(path:string):(boolean, string?)  -- montre un fichier dans l'Explorateur
+
+---@class platform.Reader
+---@field size integer
+---@field read fun(n:integer):string?   -- au plus n octets à partir de la position courante
+---@field seek fun(pos:integer)          -- position absolue, en octets depuis le début
+---@field close fun()
 
 -- Réponse d'une requête : err (nil si la requête a abouti), statut HTTP, corps. Appelé une seule fois.
 ---@alias platform.HttpCallback fun(err:string?, status:integer?, body:string?)
@@ -71,6 +78,28 @@ local default = {
     local data = f:read('*a')
     f:close()
     return data
+  end,
+  -- io.open en lecture et seek existent aussi dans le Lua de CSP (utilisés en jeu par AdvancedIA et
+  -- SpotterEngineer) : la même implémentation sert hors jeu et en jeu.
+  openRead = function(path)
+    local f, e = io.open(path, 'rb')
+    if not f then
+      return nil, e
+    end
+    local size = f:seek('end')
+    f:seek('set', 0)
+    return {
+      size = size,
+      read = function(n)
+        return f:read(n)
+      end,
+      seek = function(pos)
+        f:seek('set', pos)
+      end,
+      close = function()
+        f:close()
+      end,
+    }
   end,
   writeFile = unavailable('writeFile'),
   exists = function(path)
@@ -146,6 +175,7 @@ end
 
 local NAMES = {
   'readFile',
+  'openRead',
   'writeFile',
   'exists',
   'dirExists',

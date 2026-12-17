@@ -83,6 +83,7 @@ end
 ---@field ghost geometry.Line?      -- ligne « avant » (rouge, fine)
 ---@field speed boolean?            -- couleur par vitesse (champ speed, m/s)
 ---@field edges boolean?
+---@field realEdges {x:number, z:number}[][]?   -- bords réels mesurés sur le modèle physique (morceaux monde)
 ---@field drs table[]?              -- zones DRS (fractions du tour)
 ---@field highlight {sFrom:number, sTo:number, line:string}?
 ---@field hideFast boolean?   -- ligne de course chargée pour les bords seulement (calque éteint)
@@ -148,6 +149,13 @@ function M.draw(view, L)
       local xs, ys = polyOf(view, line, rangeIdx(line, r.sFrom, r.sTo))
       stroke(xs, ys, r.color, r.width or 6)
     end
+  end
+  for _, piece in ipairs(L.realEdges or {}) do
+    local xs, ys = {}, {}
+    for j, q in ipairs(piece) do
+      xs[j], ys[j] = view:toScreen(q.x, q.z)
+    end
+    stroke(xs, ys, c.realEdge, 1.5)
   end
   for _, pl in ipairs(L.polylines or {}) do
     local xs, ys = {}, {}
@@ -339,6 +347,9 @@ function M.legendItems(L, extra)
     if L.drs and #L.drs > 0 then
       items[#items + 1] = { color = alpha(c.drs, 0.35), width = 7, label = t('map.legend.drs') }
     end
+  end
+  if L.realEdges and #L.realEdges > 0 then
+    items[#items + 1] = { color = c.realEdge, width = 2, label = t('map.legend.realEdges') }
   end
   if L.pit and L.pit.n > 1 then
     items[#items + 1] = { color = c.pit, width = 2, label = t('map.legend.pit') }
