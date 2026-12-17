@@ -13,6 +13,7 @@ local ox, oy = 0, 0
 
 ---À appeler au début de chaque frame, dans la fenêtre.
 function M.beginFrame()
+  M.truncated = {}
   local ok, wp = pcall(ui.windowPos)
   if ok and wp then
     ox, oy = math.floor(wp.x + 0.5) - wp.x, math.floor(wp.y + 0.5) - wp.y
@@ -117,6 +118,16 @@ function M.textBox(str, face, size, x, y, w, h, ha, va, wrap, color)
     local size2 = ui.measureDWriteText(str, fontPx, -1)
     local x0, y0 = px(x), px(y)
     local bw, bh = px(x + w) - x0, px(y + h) - y0
+    -- Trop long pour le cadre : coupé à la fin d'un mot avec « … », texte entier en infobulle (§15.1 : jamais
+    -- tronqué au milieu d'un mot).
+    if size2.x > bw + 1 and bw > 0 then
+      local full = str
+      str, size2 = M.fitWords(str, fontPx, bw)
+      M.truncated[#M.truncated + 1] = full
+      if M.hovered(x, y, w, h) and ui.setTooltip then
+        ui.setTooltip(full)
+      end
+    end
     local tx = ha == 'center' and math.floor((bw - size2.x) / 2 + 0.5)
       or ha == 'end' and math.floor(bw - size2.x + 0.5)
       or 0
@@ -128,6 +139,39 @@ function M.textBox(str, face, size, x, y, w, h, ha, va, wrap, color)
     ui.popClipRect()
   end
   ui.popDWriteFont()
+end
+
+M.ELLIPSIS = '…'
+M.truncated = {} -- textes raccourcis pendant la frame (contrôle des tests ; vidé par beginFrame)
+
+---Plus long début du texte, coupé entre deux mots, qui tient dans maxPx avec « … ». Un seul mot trop long est
+---gardé entier (rogné par le cadre) : on ne coupe jamais dans un mot.
+---@return string, vec2
+function M.fitWords(str, fontPx, maxPx)
+  local words = {}
+  for w in str:gmatch('%S+') do
+    words[#words + 1] = w
+  end
+  local best, bestSize
+  local lo, hi = 1, #words - 1
+  while lo <= hi do
+    local mid = math.floor((lo + hi) / 2)
+    local cand = table.concat(words, ' ', 1, mid) .. M.ELLIPSIS
+    local sz = ui.measureDWriteText(cand, fontPx, -1)
+    if sz.x <= maxPx then
+      best, bestSize, lo = cand, sz, mid + 1
+    else
+      hi = mid - 1
+    end
+  end
+  if not best then
+    best = words[1] or str
+    if #words > 1 then
+      best = best .. M.ELLIPSIS
+    end
+    bestSize = ui.measureDWriteText(best, fontPx, -1)
+  end
+  return best, bestSize
 end
 
 ---Taille d'un texte en unités logiques.

@@ -247,6 +247,38 @@ return function(test)
     t.eq(fs:get(WHK .. keep.files.fast_lane.path:gsub('/', '\\')), 'A')
   end)
 
+  test('versions : renommer, supprimer (fichiers partagés gardés, origines intactes)', function()
+    local fs = layout()
+    local st = assert(backup.open(L))
+    fs.clock = fs.clock + 60
+    assert(versions.save(st, { fast_lane = 'A' }, { mode = 'version', name = 'a' }).ok)
+    fs.clock = fs.clock + 60
+    assert(versions.save(st, { fast_lane = 'B' }, { mode = 'version', name = 'b' }).ok)
+    local list = versions.list(st)
+    local n0 = #list
+    local last = list[1]
+    assert(versions.rename(st, last.id, 'renommée\n'))
+    t.eq(versions.list(st)[1].name, 'renommée', 'caractères de contrôle retirés')
+    t.eq(select(2, versions.rename(st, last.id, '   ')), 'nom vide')
+    local victim = list[2]
+    assert(versions.remove(st, victim.id))
+    t.eq(#versions.list(st), n0 - 1)
+    t.eq(select(2, versions.remove(st, victim.id)), 'version introuvable')
+    -- Les fichiers encore utilisés par une autre entrée restent.
+    for _, e in ipairs(versions.list(st)) do
+      for _, r in pairs(e.files) do
+        if r.path then
+          t.ok(fs:get(WHK .. r.path:gsub('/', '\\')) ~= nil, 'fichier manquant : ' .. r.path)
+        end
+      end
+    end
+    -- Relecture depuis le disque : index valide.
+    local st2 = assert(backup.open(L))
+    t.eq(#assert(versions.list(st2)), n0 - 1)
+    originsIntact(fs)
+    noOriginTouched(fs)
+  end)
+
   test("R6 : disque plein pendant l'enregistrement, fichier en jeu intact, message", function()
     local fs = layout()
     local st = assert(backup.open(L))

@@ -30,6 +30,16 @@ function M.settingsDir()
   return d .. '\\apps\\whk_ailinestudio'
 end
 
+---Dossier apps/lua de l'installation (détection des autres apps WHK Racing, raccourcis déclarés).
+---@return string?
+function M.appsDir()
+  local d = try(ac.getFolder, ac.FolderID.Root)
+  if type(d) ~= 'string' or d == '' then
+    return nil
+  end
+  return d .. '\\apps\\lua'
+end
+
 ---Environnement des auto-tests : version de CSP (les résultats sont à refaire après une mise à jour).
 ---@return string
 function M.env()

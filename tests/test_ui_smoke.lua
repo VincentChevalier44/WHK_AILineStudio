@@ -42,6 +42,8 @@ local function missingKeys()
   return miss
 end
 
+local truncated = {}
+
 local function drawAll(app, st)
   local c0 = os.clock()
   for _, sz in ipairs(SIZES) do
@@ -50,6 +52,11 @@ local function drawAll(app, st)
     t.eq(st.ui.crash, nil, ('écran %s à %dx%d'):format(st.screen, sz[1], sz[2]))
     local miss = missingKeys()
     t.eq(#miss, 0, 'clés manquantes : ' .. table.concat(miss, ', '))
+    -- Texte raccourci : toujours entre deux mots (jamais au milieu d'un mot), relevé pour la revue.
+    local draw = require('src/ui/draw')
+    for _, full in ipairs(draw.truncated) do
+      truncated[('%s %dx%d : %s'):format(st.screen, sz[1], sz[2], full)] = true
+    end
   end
   if os.getenv('WHK_SMOKE_VERBOSE') then
     print(('  drawAll %s %.3f s'):format(st.screen, os.clock() - c0))
@@ -233,10 +240,36 @@ return function(test)
         local car = { offs = 1, contacts = 0, cuts = 2, overtakes = 3, pitStops = 0, maxAccel = 6, maxDecel = 12 }
         car.laps, car.bestMs = 2, 91234
         st.ui.ontrack.run = { cars = { [1] = car }, elapsed = 120, done = false }
+        app.go('verify')
+        drawAll(app, st)
+        st.ui.ontrack.run.done = true
+        drawAll(app, st)
+        st.ui.ontrack.run = nil
+        -- Réglages : la roue dentée ouvre l'écran, chaque onglet se dessine.
+        fakecsp.clicks['##gear'] = true
+        drawAll(app, st)
+        t.eq(st.screen, 'settings')
+        for _, tab in ipairs({ 'general', 'versions', 'autotest', 'about' }) do
+          st.ui.settings.tab = tab
+          drawAll(app, st)
+        end
+        st.ui.settings.tab = 'general'
+        app.update(0.016)
         st.ws.readOnly = true
         app.go('diagnostic')
       end
     end)
+    if os.getenv('WHK_SMOKE_VERBOSE') then
+      local list = {}
+      for k in pairs(truncated) do
+        list[#list + 1] = k
+      end
+      table.sort(list)
+      print(('  textes raccourcis : %d'):format(#list))
+      for _, k in ipairs(list) do
+        print('    ' .. k)
+      end
+    end
     fakecsp.uninstall()
     freshModules()
     if not ok then

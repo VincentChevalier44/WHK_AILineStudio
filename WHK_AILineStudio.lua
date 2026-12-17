@@ -10,15 +10,30 @@ local app = require('src/ui/app')
 local i18n = require('src/i18n/init')
 local probe = require('src/game/probe')
 local sim = require('src/game/sim')
+local window = require('src/game/window')
+
+-- Mesure du coût par frame (PDR §3), moyenne glissante en ms, affichée dans Réglages › Auto-test.
+local PERF_SMOOTH = 0.05 -- poids de la nouvelle mesure
+local perf = { update = 0, draw = 0, draw3D = 0 }
+-- os.preciseClock (CSP) : haute résolution ; os.clock en repli (résolution d'une milliseconde sous Windows).
+local clock = os.preciseClock or os.clock
+local function measure(key, t0)
+  perf[key] = perf[key] + ((clock() - t0) * 1000 - perf[key]) * PERF_SMOOTH
+end
+
+window.limits()
 
 local started, startError = pcall(function()
   app.init({
     tracksDir = probe.tracksDir(),
     settingsDir = probe.settingsDir(),
+    appsDir = probe.appsDir(),
     online = probe.online(),
     inGame = probe.inGame(),
     game = probe.game,
     sim = sim,
+    window = window,
+    perf = perf,
     env = probe.env(),
   })
 end)
@@ -30,7 +45,9 @@ function script.draw3D()
   if not started then
     return
   end
+  local t0 = clock()
   local ok, e = pcall(app.draw3D)
+  measure('draw3D', t0)
   if not ok then
     lastError = tostring(e)
   end
@@ -40,7 +57,10 @@ function script.update(dt)
   if not started then
     return
   end
+  local t0 = clock()
+  window.update()
   local ok, e = pcall(app.update, dt)
+  measure('update', t0)
   if not ok then
     lastError = tostring(e)
   end
@@ -54,7 +74,9 @@ function script.windowMain()
     ui.textWrapped(i18n.t('common.startError', { message = tostring(startError) }))
     return
   end
+  local t0 = clock()
   local ok, e = pcall(app.draw, size.x, size.y)
+  measure('draw', t0)
   if not ok then
     lastError = tostring(e)
   end

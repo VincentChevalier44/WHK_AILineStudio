@@ -15,6 +15,7 @@ local c = theme.c
 local t = i18n.t
 
 M.HEADER_H = 44 -- px logiques
+M.SETTINGS_DELAY_S = 1 -- s : délai avant l'écriture des réglages modifiés
 M.FOOTER_H = 28
 
 ---@class app.State
@@ -37,6 +38,7 @@ local state
 function M.init(opts)
   local store = settings.load(opts.settingsDir)
   i18n.setLanguage(settings.get(store, 'language'))
+  i18n.setUnits(settings.get(store, 'units'))
   if not opts.tracksDir then
     error(t('common.noTracks'), 0)
   end
@@ -56,11 +58,15 @@ function M.init(opts)
       editor = require('src/ui/screens/editor'),
       verify = require('src/ui/screens/verify'),
       ontrack = require('src/ui/screens/ontrack'),
+      settings = require('src/ui/screens/settings'),
     },
     jobs = {},
     ui = {},
     game = opts.game,
     sim = opts.sim, -- src/game/sim.lua en jeu ; nil hors jeu
+    window = opts.window, -- src/game/window.lua en jeu
+    appsDir = opts.appsDir, -- apps/lua (autres apps WHK Racing)
+    perf = opts.perf, -- coût par frame mesuré par le point d'entrée (ms)
     actions = { restartSession = opts.sim and opts.sim.restartSession or nil },
   }
   M.run(session.scanLibrary(state.session))
@@ -85,6 +91,21 @@ function M.update(dt)
   end
   -- Un seul budget de temps pour toutes les tâches de la frame.
   state.jobs = jobs.stepAll(state.jobs)
+  -- Réglages modifiés : écrits une seconde après la dernière modification (pas d'écriture à chaque frame).
+  local store = state.settings
+  if store.dirty then
+    local now = os.clock()
+    if store.dirtySince == nil then
+      store.dirtySince = now
+    elseif now - store.dirtySince >= M.SETTINGS_DELAY_S then
+      store.dirtySince = nil
+      local ok, e = settings.save(store)
+      if not ok then
+        store.dirty = false
+        state.settingsError = tostring(e)
+      end
+    end
+  end
   -- Écrans qui suivent la simulation (enregistrement, test en piste), même fenêtre fermée.
   for _, s in pairs(state.screens) do
     if s.update then
@@ -110,9 +131,12 @@ function M.dialog(d)
   state.dialog = d
 end
 
----Change d'écran.
+---Change d'écran (l'écran quitté est retenu pour « Retour »).
 function M.go(screen)
   if state.screens[screen] then
+    if state.screen ~= screen then
+      state.previous = state.screen
+    end
     state.screen = screen
   end
 end
@@ -158,7 +182,30 @@ local function header(w)
   if clicked then
     M.go(STEP_SCREENS[clicked])
   end
-  M.docBar(stepsEnd or (sx + 520), w - 52, h)
+  M.docBar(stepsEnd or (sx + 520), w - 88, h)
+  -- Réglages (roue dentée dessinée au trait).
+  local gx = w - 76
+  local ghit, ghov = draw.hit('##gear', gx, 8, 28, 28)
+  local gc = (state.screen == 'settings' or ghov) and c.accentText or c.text2
+  draw.arc(gx + 14, 22, 5.5, 0, math.pi * 2, gc, 1.6)
+  for k = 0, 7 do
+    local a = k * math.pi / 4
+    draw.line(
+      gx + 14 + math.cos(a) * 7.5,
+      22 + math.sin(a) * 7.5,
+      gx + 14 + math.cos(a) * 10,
+      22 + math.sin(a) * 10,
+      gc,
+      2
+    )
+  end
+  if ghit then
+    if state.screen == 'settings' then
+      M.go(state.previous or 'import')
+    else
+      M.go('settings')
+    end
+  end
   -- Fermer.
   local hit = draw.hit('##close', w - 40, 8, 28, 28)
   draw.line(w - 32, 16, w - 20, 28, c.text2, 1.5)

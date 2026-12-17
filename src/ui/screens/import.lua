@@ -143,8 +143,8 @@ local function left(app, x, y, w, h)
   draw.frame(px0, by, lw, 46, c.line)
   draw.image(theme.ASSETS.whk, px0 + 10, by + 8, 30, 30)
   draw.textBox(t('import.support'), 'body', 12.5, px0 + 50, by, lw - 60, 46, 'start', 'center', true, c.text)
-  if clicked and app.state().screens.about then
-    app.go('about')
+  if clicked and app.state().screens.settings then
+    app.state().screens.settings.open(app, 'about')
   end
   local note = t('import.origin.title') .. ' ' .. t('import.origin.text')
   local _, nh = draw.measure(note, 'body', 12.5, lw - 24)

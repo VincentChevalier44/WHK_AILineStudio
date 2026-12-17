@@ -267,6 +267,15 @@ function M.prune(st)
     end
     return
   end
+  M.dropFiles(st, removed, kept)
+end
+
+---Supprime du disque les fichiers des entrées retirées que plus aucune entrée gardée n'utilise. Seuls les
+---fichiers sous versions/ sont visés : une origine n'est jamais supprimée.
+---@param st backup.State
+---@param removed versions.Entry[]
+---@param kept versions.Entry[]
+function M.dropFiles(st, removed, kept)
   local used = {}
   for _, e in ipairs(kept) do
     for _, r in pairs(e.files) do
@@ -290,6 +299,66 @@ function M.prune(st)
       platform.deleteDir(dir) -- échoue sans dommage si le dossier n'est pas vide
     end
   end
+end
+
+---Supprime une version (jamais une origine : les origines ne sont pas des entrées de l'index). L'index est
+---réécrit d'abord ; si l'écriture échoue, rien n'est supprimé.
+---@param st backup.State
+---@param id string
+---@return boolean ok, string? err
+function M.remove(st, id)
+  local idx, e = M.load(st)
+  if not idx then
+    return false, e
+  end
+  local removed, kept = {}, {}
+  for _, en in ipairs(idx.entries) do
+    if en.id == id then
+      removed[#removed + 1] = en
+    else
+      kept[#kept + 1] = en
+    end
+  end
+  if #removed == 0 then
+    return false, 'version introuvable'
+  end
+  local before = idx.entries
+  idx.entries = kept
+  local ok, se = saveIndex(st)
+  if not ok then
+    idx.entries = before
+    return false, se
+  end
+  M.dropFiles(st, removed, kept)
+  return true
+end
+
+---Renomme une version (nom affiché seulement ; le dossier garde son identifiant).
+---@param st backup.State
+---@param id string
+---@param name string
+---@return boolean ok, string? err
+function M.rename(st, id, name)
+  local idx, e = M.load(st)
+  if not idx then
+    return false, e
+  end
+  name = tostring(name or ''):gsub('[%c]', ''):sub(1, M.NAME_MAX)
+  if name:match('^%s*$') then
+    return false, 'nom vide'
+  end
+  for _, en in ipairs(idx.entries) do
+    if en.id == id then
+      local old = en.name
+      en.name = name
+      local ok, se = saveIndex(st)
+      if not ok then
+        en.name = old
+      end
+      return ok, se
+    end
+  end
+  return false, 'version introuvable'
 end
 
 ---Règle la rétention (bornée).

@@ -68,7 +68,14 @@ local function ui_(app)
       chart = 'speed',
       sel = 1,
       view = view2d.new(),
-      layers = { line = true, pit = true, brake = true, drs = true, marks = true, ghost = true },
+      layers = {
+        line = true,
+        pit = true,
+        brake = true,
+        drs = true,
+        marks = settings.get(st.settings, 'showBrakeMarkers'),
+        ghost = settings.get(st.settings, 'showGhost'),
+      },
       points = {},
     }
   return st.ui.editor
@@ -194,7 +201,9 @@ local function leftRail(app, x, y, w, h)
   end
   -- Astuce et options de l'outil actif.
   cy = cy + 6
-  local hint = u.msg and t(u.msg.key, u.msg.params) or t('editor.hint.' .. u.tool)
+  -- Niveau d'aide « Expert » : l'astuce de l'outil n'est plus affichée (les messages restent).
+  local guided = settings.get(st.settings, 'helpLevel') == 'guided'
+  local hint = u.msg and t(u.msg.key, u.msg.params) or (guided and t('editor.hint.' .. u.tool) or '')
   draw.textBox(hint, 'body', 11.5, px0, cy, cw, 48, 'start', 'start', true, u.msg and c.warnText or c.text2)
   cy = cy + 52
   for _, opt in ipairs(M.OPTIONS[u.tool] or {}) do
