@@ -98,6 +98,95 @@ local function zipRead(data, entry)
   return text
 end
 
+-- Attributs d'un fichier (io.getAttributes) : table ou structure FFI selon la version de CSP ; champ lu sous pcall.
+local function attrsOf(p)
+  if not has(io, 'getAttributes') then
+    return nil
+  end
+  local a = call('io.getAttributes', io.getAttributes, p)
+  local t = type(a)
+  if t ~= 'table' and t ~= 'cdata' and t ~= 'userdata' then
+    return nil
+  end
+  return a
+end
+local function field(a, k)
+  local ok, v = pcall(function()
+    return a[k]
+  end)
+  return ok and v or nil
+end
+M.attrsOf, M.field = attrsOf, field
+
+-- Liste d'un dossier : forme à rappel d'io.scanDir d'abord (celle des autres apps installées), forme « liste »
+-- ensuite. Premier essai en jeu (17/12/2026) : inventaire vide, d'où les deux formes.
+local function scanNames(p)
+  local out = {}
+  local okCb = has(io, 'scanDir')
+    and pcall(io.scanDir, p, '*', function(name)
+      if type(name) == 'string' and name ~= '.' and name ~= '..' then
+        out[#out + 1] = name
+      end
+      return nil
+    end)
+  if okCb and #out > 0 then
+    return out, 'rappel'
+  end
+  local list = has(io, 'scanDir') and call('io.scanDir', io.scanDir, p, '*')
+  if type(list) == 'table' then
+    local r = {}
+    for _, n in ipairs(list) do
+      if type(n) == 'string' and n ~= '.' and n ~= '..' then
+        r[#r + 1] = n
+      end
+    end
+    return r, 'liste'
+  end
+  if okCb then
+    return out, 'rappel'
+  end
+  return nil, 'lecture du dossier impossible'
+end
+
+local function sizeOf(p)
+  local a = attrsOf(p)
+  if a and field(a, 'exists') ~= false and field(a, 'isDirectory') ~= true then
+    local s = tonumber(field(a, 'fileSize'))
+    if s and s >= 0 then
+      return s
+    end
+  end
+  -- Repli : io.fileSize (−1 en cas d'erreur), seulement pour un fichier qui existe.
+  if has(io, 'fileExists') and io.fileExists(p) and has(io, 'fileSize') then
+    local s = tonumber((call('io.fileSize', io.fileSize, p)))
+    if s and s >= 0 then
+      return s
+    end
+  end
+  return nil
+end
+
+---Relevé des primitives d'E/S de CSP sur un dossier (journal du démarrage : diagnostic du premier essai en jeu).
+---@param dir string?
+---@return table
+function M.selfCheck(dir)
+  local r = {
+    patch = (has(ac, 'getPatchVersion') and tostring((call('ac.getPatchVersion', ac.getPatchVersion)))) or 'absent',
+    getAttributes = has(io, 'getAttributes'),
+    fileSize = has(io, 'fileSize'),
+    scanDir = has(io, 'scanDir'),
+  }
+  if type(dir) == 'string' then
+    r.dirExists = io.dirExists(dir) == true
+    local names, how = scanNames(dir)
+    r.entries, r.scan = names and #names or -1, how
+    local a = has(io, 'getAttributes') and call('io.getAttributes', io.getAttributes, dir)
+    r.attrType = type(a)
+    r.attrIsDir = a ~= nil and tostring(field(a, 'isDirectory')) or 'nil'
+  end
+  return r
+end
+
 -- Fonction de CSP protégée : absente -> « non disponible », erreur -> message ; jamais d'exception.
 local function guarded(lib, name, ...)
   local t = lib == 'ac' and ac or lib == 'os' and os or nil
@@ -172,45 +261,33 @@ function M.impl()
       if not io.dirExists(p) then
         return nil, 'dossier absent'
       end
-      local list = call('io.scanDir', io.scanDir, p, '*')
-      if type(list) ~= 'table' then
-        return nil, 'lecture du dossier impossible'
+      local names, e = scanNames(p)
+      if not names then
+        return nil, e
       end
-      local out = {}
-      for _, n in ipairs(list) do
-        if n ~= '.' and n ~= '..' then
-          out[#out + 1] = n
-        end
-      end
-      return out
+      return names
     end,
     -- io.getAttributes renvoie une table avec `exists` : un fichier absent n'a pas d'attributs (revue J3).
     attributes = function(p)
-      local a = has(io, 'getAttributes') and call('io.getAttributes', io.getAttributes, p)
-      if type(a) ~= 'table' or a.exists == false then
+      local a = attrsOf(p)
+      if not a or field(a, 'exists') == false then
         return nil
       end
       return {
-        size = tonumber(a.fileSize) or 0,
-        mtime = tonumber(a.lastWriteTime) or 0,
-        isDirectory = a.isDirectory == true,
-        isLink = a.isReparsePoint == true,
-        readOnly = a.isReadOnly == true,
+        size = tonumber(field(a, 'fileSize')) or 0,
+        mtime = tonumber(field(a, 'lastWriteTime')) or 0,
+        isDirectory = field(a, 'isDirectory') == true,
+        isLink = field(a, 'isReparsePoint') == true,
+        readOnly = field(a, 'isReadOnly') == true,
       }
     end,
     -- Point d'analyse : lien symbolique ou jonction. Les fichiers OneDrive « à la demande » portent aussi cet
     -- attribut : la garde ne l'applique qu'aux dossiers des tracés (paths.checkInside), pas aux réglages.
     isLink = function(p)
-      local a = has(io, 'getAttributes') and call('io.getAttributes', io.getAttributes, p)
-      return type(a) == 'table' and a.exists ~= false and a.isReparsePoint == true
+      local a = attrsOf(p)
+      return a ~= nil and field(a, 'exists') ~= false and field(a, 'isReparsePoint') == true
     end,
-    fileSize = function(p)
-      local a = has(io, 'getAttributes') and call('io.getAttributes', io.getAttributes, p)
-      if type(a) ~= 'table' or a.exists == false or a.isDirectory then
-        return nil
-      end
-      return tonumber(a.fileSize)
-    end,
+    fileSize = sizeOf,
     now = function()
       return os.time()
     end,

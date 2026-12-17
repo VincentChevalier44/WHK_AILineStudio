@@ -9,11 +9,8 @@ platform.set(platform_csp.impl())
 -- Mise à jour interrompue (jeu fermé, plantage pendant la copie) : reprise avant de charger le reste de l'app, qui
 -- pourrait être à moitié copié (PDR §15.8).
 local updater = require('src/core/updater')
-local function folder(id)
-  local ok, d = pcall(ac.getFolder, id)
-  return ok and type(d) == 'string' and d ~= '' and d or nil
-end
-local appDir, stateDir = folder(ac.FolderID.ScriptOrigin), folder(ac.FolderID.ExtCfgState)
+local probe = require('src/game/probe')
+local appDir, stateDir = probe.folder(ac.FolderID.ScriptOrigin), probe.folder(ac.FolderID.ExtCfgState)
 local recovered
 if appDir and stateDir then
   local ok, r = pcall(updater.recover, appDir, stateDir)
@@ -25,7 +22,6 @@ end
 
 local app = require('src/ui/app')
 local i18n = require('src/i18n/init')
-local probe = require('src/game/probe')
 local sim = require('src/game/sim')
 local window = require('src/game/window')
 
@@ -61,6 +57,10 @@ end)
 
 local lastError
 local log = require('src/core/log')
+-- Relevé des E/S de CSP au démarrage (diagnostic en jeu : inventaire des circuits, tailles de fichiers).
+pcall(function()
+  log.info('io', platform_csp.selfCheck(probe.tracksDir()))
+end)
 
 -- Erreur attrapée : affichée, et notée une fois dans le journal (pas à chaque frame).
 local function caught(e)
@@ -93,7 +93,15 @@ function script.draw3D()
   end
 end
 
+-- Frame de rendu de l'interface (ui.frameCount), qui avance aussi jeu en pause, quand update() n'est plus appelé.
+local updates = 0
+local function frameIndex()
+  local ok, n = pcall(ui.frameCount)
+  return ok and type(n) == 'number' and n or updates
+end
+
 function script.update(dt)
+  updates = updates + 1
   if not started then
     return
   end
@@ -106,8 +114,14 @@ function script.update(dt)
   end
 end
 
-function script.windowMain()
+local function drawWindow(id)
   local size = ui.windowSize()
+  if not window.claim(id, frameIndex()) then
+    ui.drawRectFilled(vec2(0, 0), size, rgbm(0.043, 0.055, 0.067, 1))
+    ui.setCursor(vec2(16, 16))
+    ui.textWrapped(i18n.t('common.otherWindow'))
+    return
+  end
   if not started then
     ui.drawRectFilled(vec2(0, 0), size, rgbm(0.043, 0.055, 0.067, 1))
     ui.setCursor(vec2(16, 16))
@@ -127,6 +141,14 @@ function script.windowMain()
   local st = app.state()
   if st and st.closeRequested then
     st.closeRequested = false
-    ac.setWindowOpen('main', false)
+    window.closeAll()
   end
+end
+
+function script.windowMain()
+  drawWindow('main')
+end
+
+function script.windowGame()
+  drawWindow('game')
 end

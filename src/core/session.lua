@@ -113,6 +113,19 @@ function M.scanLibrary(s)
   s.libraryJob = jobs.start('library', function(job)
     job:report(0, 'import.scanning')
     local all = scan.listAll(s.tracksDir)
+    -- Inventaire vide ou presque : la cause est notée (dossier refusé, lecture impossible), sinon invisible.
+    local base, be = paths.normalize(s.tracksDir or '')
+    local names, le
+    if base then
+      names, le = platform.listDir(base)
+    end
+    require('src/core/log').info('library', {
+      tracksDir = tostring(s.tracksDir),
+      normalized = base ~= nil,
+      why = be or le,
+      entries = names and #names or -1,
+      layouts = #all,
+    })
     -- Le tracé chargé dans le jeu est toujours proposé, même s'il n'est pas rangé comme AC l'attend.
     s.inGameLayout = nil
     if s.inGame then

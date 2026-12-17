@@ -35,4 +35,5 @@ return {
   ['header.noChange'] = 'aucune modification',
   ['header.edits1'] = '1 modification',
   ['header.edits'] = '{n:int} modifications',
+  ['common.otherWindow'] = 'WHK AI LineStudio est déjà ouverte dans une autre fenêtre.',
 }

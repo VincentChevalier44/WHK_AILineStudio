@@ -5,7 +5,10 @@ local scale = require('src/ui/scale')
 
 local M = {}
 
-M.ID = 'main'
+-- Deux fenêtres pour la même app : « main » dans l'écran Setup du menu d'AC, « game » dans la barre d'apps de CSP
+-- (une fenêtre SETUP n'y figure pas). Une seule est dessinée par frame (voir WHK_AILineStudio.lua).
+M.IDS = { 'main', 'game' }
+M.ID = 'game' -- fenêtre du raccourci global (en jeu)
 
 local pending = false
 
@@ -13,7 +16,11 @@ local function constraints(minW, minH, maxW, maxH)
   if not (ac and ac.setWindowSizeConstraints and vec2) then
     return false
   end
-  return pcall(ac.setWindowSizeConstraints, M.ID, vec2(minW, minH), vec2(maxW, maxH))
+  local ok = true
+  for _, id in ipairs(M.IDS) do
+    ok = pcall(ac.setWindowSizeConstraints, id, vec2(minW, minH), vec2(maxW, maxH)) and ok
+  end
+  return ok
 end
 
 ---Bornes normales de la fenêtre (à appeler au démarrage).
@@ -39,6 +46,30 @@ function M.toggle()
   if ac and ac.isWindowOpen and ac.setWindowOpen then
     local ok, open = pcall(ac.isWindowOpen, M.ID)
     pcall(ac.setWindowOpen, M.ID, not (ok and open))
+  end
+end
+
+local drawnFrame, drawnId = nil, nil
+
+---Une seule fenêtre dessine l'app par frame : si les deux sont ouvertes en même temps, la seconde n'affiche qu'un
+---message (deux dessins dans une frame traiteraient deux fois clics et touches).
+---@param id string
+---@param frame number
+---@return boolean   -- vrai : cette fenêtre dessine l'app
+function M.claim(id, frame)
+  if drawnFrame == frame and drawnId ~= id then
+    return false
+  end
+  drawnFrame, drawnId = frame, id
+  return true
+end
+
+---Ferme les deux fenêtres (bouton de fermeture de l'app).
+function M.closeAll()
+  if ac and ac.setWindowOpen then
+    for _, id in ipairs(M.IDS) do
+      pcall(ac.setWindowOpen, id, false)
+    end
   end
 end
 

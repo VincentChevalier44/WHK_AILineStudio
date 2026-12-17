@@ -13,17 +13,36 @@ local function try(f, ...)
   return nil
 end
 
+---Dossier connu de CSP, toujours en chemin absolu. Le SDK annonce un chemin complet ; si un chemin relatif
+---revenait (relatif à la racine d'AC, comme io.*), il est complété par la racine : le noyau refuse les chemins
+---relatifs (paths.normalize), ce qui viderait l'inventaire des circuits sans autre signe.
+---@param id any
+---@return string?
+function M.folder(id)
+  local d = try(ac.getFolder, id)
+  if type(d) ~= 'string' or d == '' then
+    return nil
+  end
+  if d:match('^%a:[\\/]') then
+    return d
+  end
+  local root = try(ac.getFolder, ac.FolderID.Root)
+  if type(root) ~= 'string' or not root:match('^%a:[\\/]') then
+    return nil
+  end
+  return root:gsub('[\\/]+$', '') .. '\\' .. d:gsub('^[\\/%.]+', '')
+end
+
 ---Dossier content/tracks.
 ---@return string?
 function M.tracksDir()
-  local d = try(ac.getFolder, ac.FolderID.ContentTracks)
-  return (type(d) == 'string' and d ~= '') and d or nil
+  return M.folder(ac.FolderID.ContentTracks)
 end
 
 ---Dossier des réglages de l'app : Documents/Assetto Corsa/cfg/apps/whk_ailinestudio.
 ---@return string?
 function M.settingsDir()
-  local d = try(ac.getFolder, ac.FolderID.Cfg)
+  local d = M.folder(ac.FolderID.Cfg)
   if type(d) ~= 'string' or d == '' then
     return nil
   end
@@ -34,7 +53,7 @@ end
 ---raccourcis (§15.6).
 ---@return string?
 function M.controlsPath()
-  local d = try(ac.getFolder, ac.FolderID.Cfg)
+  local d = M.folder(ac.FolderID.Cfg)
   if type(d) ~= 'string' or d == '' then
     return nil
   end
@@ -44,7 +63,7 @@ end
 ---Dossier apps/lua de l'installation (détection des autres apps WHK Racing, raccourcis déclarés).
 ---@return string?
 function M.appsDir()
-  local d = try(ac.getFolder, ac.FolderID.Root)
+  local d = M.folder(ac.FolderID.Root)
   if type(d) ~= 'string' or d == '' then
     return nil
   end
@@ -54,7 +73,7 @@ end
 ---Environnement des auto-tests : version de CSP (les résultats sont à refaire après une mise à jour).
 ---@return string
 function M.env()
-  local code = try(ac.getPatchVersionCode)
+  local code = try(ac.getPatchVersionCode) or try(ac.getPatchVersion)
   return 'csp-' .. tostring(code or 'inconnu')
 end
 
