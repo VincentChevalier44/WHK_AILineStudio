@@ -356,7 +356,7 @@ function M.check(bundle, ctx)
         vTo = v[j],
         distance = dist,
         byCat = byCat,
-        -- Points dont la vitesse est trop haute : l'arrivée de chaque fenêtre de mesure (une consigne doit les couvrir).
+        -- Points à vitesse trop haute : l'arrivée de chaque fenêtre de mesure (une consigne doit les couvrir).
         coverFrom = line.s[M.window(line, run.first, M.WINDOW_M)],
         coverTo = line.s[endJ],
       }

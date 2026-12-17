@@ -232,6 +232,10 @@ return function(test)
     local bad = hints.read('[HINT_0]\nSTART=0.4\nEND=0.2\nVALUE=0.9\n')
     _, why = speedHints.paint(bad, line, 0, 10, 0.95, 0)
     t.eq(why, 'editor.paint.badHints')
+    -- Zone neutralisée admise et gardée ; valeurs existantes non reformatées (0.80 reste 0.80).
+    local neu = '[HINT_0]\nSTART=0.0\nEND=0.0\nVALUE=0.9\n[HINT_1]\nSTART=0.6\nEND=0.7\nVALUE=0.80\n'
+    local nn = assert(speedHints.paint(hints.read(neu), line, 0.1 * L, 0.2 * L, 0.95, 0))
+    t.eq(hints.write(nn):sub(1, #neu), neu, 'sections existantes intactes octet pour octet')
   end)
   test('stands : zone, vitesse visée, rampe de freinage, temps perdu, boxes', function()
     local fast = geometry.line(synth.doc(synth.stadium(300, 60, 2.5), { speed = 60 }), true)

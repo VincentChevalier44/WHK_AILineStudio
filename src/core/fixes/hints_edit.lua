@@ -237,6 +237,37 @@ function M.paint(ed, a, b, v, minLen)
   end
 end
 
+---Remplace ce qui se trouve sur [a, b] par la valeur v (éditeur : la valeur choisie l'emporte, plus haute ou
+---plus basse). Les zones recouvertes sont raccourcies, découpées ou retirées ; v = nil efface seulement.
+---@param ed hints_edit.Editor
+---@param a number
+---@param b number
+---@param v number?
+---@param minLen number   -- fraction : morceaux plus courts ignorés
+function M.replace(ed, a, b, v, minLen)
+  for _, e in ipairs(M.active(ed)) do
+    if overlaps(a, b, e.start, e.finish) then
+      local parts = {}
+      for _, q in ipairs(M.subtract(e.start, e.finish, a, b)) do
+        if q[2] - q[1] >= minLen then
+          parts[#parts + 1] = q
+        end
+      end
+      if #parts == 0 then
+        e.removed = true
+      else
+        e.start, e.finish = parts[1][1], parts[1][2]
+        if parts[2] then
+          M.add(ed, parts[2][1], parts[2][2], e.value)
+        end
+      end
+    end
+  end
+  if v and b - a >= minLen then
+    place(ed, a, b, v)
+  end
+end
+
 ---Fraction (arrondie) d'une abscisse de fast_lane.
 ---@param line geometry.Line
 ---@param s number

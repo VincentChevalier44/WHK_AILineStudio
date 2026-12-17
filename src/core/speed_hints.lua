@@ -2,6 +2,7 @@
 -- freinage). START / END sont des fractions du tour (0–1, V-04), VALUE un coefficient de la vitesse calculée
 -- par le jeu (1 = inchangée). Les fonctions rendent un nouveau document : jamais de modification en place
 -- (l'historique d'annulation garde les anciens par référence).
+local hedit = require('src/core/fixes/hints_edit')
 local hints = require('src/core/hints_io')
 
 local M = {}
@@ -10,30 +11,15 @@ M.UI_MIN = hints.UI_VALUE_MIN
 M.UI_MAX = hints.UI_VALUE_MAX
 M.LINKED_VALUE = 0.96 -- coefficient de la consigne posée sur une zone de freinage avancée (PDR §9.7, F07)
 M.NEUTRAL_EPS = 0.005 -- |VALUE − 1| en dessous : pas de consigne (100 % = vitesse du jeu)
-M.MIN_FRAC = 1e-6 -- longueur minimale d'une zone (fraction du tour)
 
----Copie indépendante d'un document de consignes (relu depuis son texte : commentaires et ordre gardés).
----@param hd hints.Doc
----@return hints.Doc
-function M.clone(hd)
-  local c = hints.read(hints.write(hd))
-  c.existed = hd.existed
-  return c
-end
-
----Les consignes HINT existantes sont-elles toutes exploitables (bornes lues, ordre, valeur dans le fichier) ?
----Sinon l'éditeur refuse de les réécrire (F12 « Réparer les consignes » d'abord) : rien n'est perdu en silence.
+---Les consignes HINT existantes sont-elles toutes exploitables ? Les zones neutralisées (START = END = 0) sont
+---admises et gardées telles quelles ; une zone illisible ou hors bornes fait refuser l'édition (F12 « Réparer les
+---consignes » d'abord) : rien n'est perdu en silence.
 ---@param hd hints.Doc
 ---@return boolean
 function M.usable(hd)
-  for _, z in ipairs(hints.zonesOf(hd, 'HINT')) do
-    if not (z.start and z.finish and z.value) then
-      return false
-    end
-    if z.start < 0 or z.finish > 1 or z.start >= z.finish then
-      return false
-    end
-    if z.value < hints.FILE_VALUE_MIN or z.value > hints.FILE_VALUE_MAX then
+  for _, e in ipairs(hedit.load(hd).entries) do
+    if not e.neutral and not hedit.wellFormed(e) then
       return false
     end
   end
@@ -52,47 +38,16 @@ function M.valueAt(hd, line, s)
   local f = line:wrapS(s) / line.total
   local v = 1
   for _, z in ipairs(hints.zonesOf(hd, 'HINT')) do
-    if z.start and z.finish and z.value and f >= z.start and f <= z.finish then
+    if z.start and z.finish and z.value and z.start < z.finish and f >= z.start and f <= z.finish then
       v = z.value
     end
   end
   return v
 end
 
--- Retire [a, b] (fractions, a < b) d'une liste de zones, en coupant celles qui chevauchent.
-local function cut(list, a, b)
-  local out = {}
-  for _, h in ipairs(list) do
-    if h.finish <= a or h.start >= b then
-      out[#out + 1] = h
-    else
-      if h.start < a and a - h.start > M.MIN_FRAC then
-        out[#out + 1] = { start = h.start, finish = a, value = h.value }
-      end
-      if h.finish > b and h.finish - b > M.MIN_FRAC then
-        out[#out + 1] = { start = b, finish = h.finish, value = h.value }
-      end
-    end
-  end
-  return out
-end
-
--- Intervalles (fractions) d'un passage [sFrom, sTo] parcouru dans le sens de marche ; deux s'il franchit le départ.
-local function spans(line, sFrom, sTo)
-  local total = line.total
-  local a = line:wrapS(sFrom) / total
-  local len = line:forward(line:wrapS(sFrom), line:wrapS(sTo)) / total
-  if len <= 0 then
-    return {}
-  end
-  if a + len <= 1 then
-    return { { a, a + len } }
-  end
-  return { { a, 1 }, { 0, a + len - 1 } }
-end
-
 ---Pose une consigne value sur le passage [sFrom, sTo] (m, sens de marche), en remplaçant ce qui s'y trouvait.
 ---transition (m) : de part et d'autre, une zone à la valeur moyenne adoucit le passage. value ≈ 1 efface.
+---Seules les clés modifiées sont réécrites (hints_edit) ; les autres sections restent identiques octet pour octet.
 ---@param hd hints.Doc
 ---@param line geometry.Line
 ---@param sFrom number
@@ -110,10 +65,6 @@ function M.paint(hd, line, sFrom, sTo, value, transition)
   if line.total <= 0 or line:forward(line:wrapS(sFrom), line:wrapS(sTo)) <= 0 then
     return nil, 'editor.paint.empty'
   end
-  local list = {}
-  for _, z in ipairs(hints.zonesOf(hd, 'HINT')) do
-    list[#list + 1] = { start = z.start, finish = z.finish, value = z.value }
-  end
   local tr = math.max(0, transition or 0)
   local pieces = {}
   local neutral = math.abs(value - 1) < M.NEUTRAL_EPS
@@ -125,26 +76,15 @@ function M.paint(hd, line, sFrom, sTo, value, transition)
     pieces[#pieces + 1] = { sTo, sTo + tr, vOut }
   end
   pieces[#pieces + 1] = { sFrom, sTo, value }
+  local ed = hedit.load(hd)
+  local minLen = hedit.MIN_PIECE_M / line.total
   for _, p in ipairs(pieces) do
-    for _, sp in ipairs(spans(line, p[1], p[2])) do
-      list = cut(list, sp[1], sp[2])
+    local v = math.abs(p[3] - 1) >= M.NEUTRAL_EPS and hedit.roundValue(p[3]) or nil
+    for _, fr in ipairs(hedit.fractions(line, p[1], p[2])) do
+      hedit.replace(ed, fr[1], fr[2], v, minLen)
     end
   end
-  for _, p in ipairs(pieces) do
-    if math.abs(p[3] - 1) >= M.NEUTRAL_EPS then
-      for _, sp in ipairs(spans(line, p[1], p[2])) do
-        if sp[2] - sp[1] > M.MIN_FRAC then
-          list[#list + 1] = { start = sp[1], finish = sp[2], value = p[3] }
-        end
-      end
-    end
-  end
-  table.sort(list, function(x, y)
-    return x.start < y.start
-  end)
-  local nd = M.clone(hd)
-  hints.setHints(nd, list)
-  return nd
+  return (hedit.commit(ed))
 end
 
 return M
