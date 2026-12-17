@@ -1,0 +1,231 @@
+-- Diagnostic (PDR §8, contrat docs/interfaces.md) : contexte, exécution des contrôles D01…D14, note.
+-- Pur : aucune lecture ni écriture de fichier ; un contrôle qui échoue est signalé « non évalué », sans arrêter
+-- les autres.
+local geometry = require('src/core/geometry')
+local spline = require('src/core/spline_io')
+
+local M = {}
+local F = spline.F
+
+M.IDS = { 'D01', 'D02', 'D03', 'D04', 'D05', 'D06', 'D07', 'D08', 'D09', 'D10', 'D11', 'D12', 'D13', 'D14' }
+M.WEIGHTS = { grave = 12, review = 6, advice = 3, block = 0, info = 0 } -- points retirés à la note (§8)
+M.SEVERITY_ORDER = { block = 1, grave = 2, review = 3, advice = 4, info = 5 }
+M.UID_ROUND_M = 10 -- m : l'identifiant stable d'un problème arrondit son abscisse (Ignorer survit aux retouches)
+
+---Module d'un contrôle (nil si absent).
+---@param id string
+---@return table?
+function M.module(id)
+  local ok, mod = pcall(require, 'src/core/diagnostics/' .. id:lower())
+  if ok and type(mod) == 'table' and type(mod.check) == 'function' then
+    return mod
+  end
+  return nil
+end
+
+---Bords de piste de référence, d'après la ligne d'origine et ses champs sideLeft / sideRight (V-03 confirmé).
+---margin(x, z) → s, mLeft, mRight : abscisse sur la ligne de référence et distance (m) au bord sideLeft et au
+---bord sideRight ; une distance négative signifie « au-delà du bord ».
+---@param ref geometry.Line  -- ligne d'origine (fast_lane)
+---@return table?
+function M.edgesFromSides(ref)
+  if not ref or ref.n < 3 then
+    return nil
+  end
+  local e = ref.doc.extra
+  -- Bords nuls partout : pas d'information (pit_lane, ideal_line, ligne enregistrée).
+  local any = false
+  for i = 0, ref.n - 1, math.max(1, math.floor(ref.n / 64)) do
+    if e[i].v[F.sideLeft] > 0 or e[i].v[F.sideRight] > 0 then
+      any = true
+      break
+    end
+  end
+  if not any then
+    return nil
+  end
+  local edges = { source = 'sides', ref = ref }
+  function edges.widthAt(s)
+    return ref:extraAt(s, F.sideLeft), ref:extraAt(s, F.sideRight)
+  end
+  function edges.margin(x, z)
+    local pr = ref:project(x, z)
+    if not pr then
+      return nil
+    end
+    local wl, wr = edges.widthAt(pr.s)
+    return pr.s, wl - pr.lateral, wr + pr.lateral
+  end
+  return edges
+end
+
+---Contexte du diagnostic.
+---@param bundle table                      -- { fast, pit, hints }
+---@param loaded table?                     -- track_scan.load (erreurs de lecture, DRS, éléments du jeu)
+---@param opts {origin:table?, cats:table?, game:table?, edges:table?, centre:function?}?
+---  origin : { fast = doc, pit = doc } d'origine ; cats : catégories cochées ; edges/centre : fournis en jeu.
+---@return table
+function M.context(bundle, loaded, opts)
+  opts = opts or {}
+  loaded = loaded or {}
+  local ctx = {}
+  ctx.fast = bundle.fast and geometry.line(bundle.fast, true) or nil
+  ctx.pit = bundle.pit and geometry.line(bundle.pit, false) or nil
+  ctx.turns = ctx.fast and ctx.fast:turns() or {}
+  ctx.drs = loaded.drs or {}
+  ctx.errors = {
+    fast = not bundle.fast and (loaded.fastError or { code = 'E_ABSENT' }) or nil,
+    pit = not bundle.pit and loaded.pitError or nil,
+  }
+  local origin = opts.origin or {}
+  ctx.origin = {
+    fast = origin.fast and (origin.fast == bundle.fast and ctx.fast or geometry.line(origin.fast, true)) or ctx.fast,
+    pit = origin.pit and (origin.pit == bundle.pit and ctx.pit or geometry.line(origin.pit, false)) or ctx.pit,
+  }
+  ctx.edges = opts.edges or M.edgesFromSides(ctx.origin.fast)
+  ctx.centre = opts.centre
+  local game = opts.game or loaded.game or {}
+  local layout = loaded.layout
+  ctx.game = {
+    pits = game.pits,
+    starts = game.starts,
+    pitboxesDeclared = game.pitboxesDeclared or (layout and layout.ui and layout.ui.pitboxes) or nil,
+    pitSpeedKmh = game.pitSpeedKmh or loaded.pitSpeedKmh or 80,
+    pitSpeedKnown = game.pitSpeedKnown or loaded.pitSpeedKnown or false,
+    pitLimiter = game.pitLimiter,
+    whiteLines = game.whiteLines,
+  }
+  ctx.cats = opts.cats or { f1 = false, gt3 = true, touring = false }
+  return ctx
+end
+
+---Identifiant stable d'un problème.
+---@param id string
+---@param file string
+---@param s number?
+---@return string
+function M.uid(id, file, s)
+  local r = s and math.floor(s / M.UID_ROUND_M + 0.5) * M.UID_ROUND_M or 0
+  return ('%s:%s:%d'):format(id, file, r)
+end
+
+---Nom du virage contenant s (ou nil).
+---@param ctx table
+---@param s number
+---@return string?
+function M.turnName(ctx, s)
+  if not ctx.fast or #ctx.turns == 0 then
+    return nil
+  end
+  local t = ctx.fast:turnAt(ctx.turns, s)
+  return t and t.name or nil
+end
+
+---Fabrique un problème conforme au contrat (champs manquants complétés).
+---@param p table
+---@param ctx table
+---@return table
+function M.problem(p, ctx)
+  p.where = p.where or {}
+  p.where.line = p.where.line or (p.file == 'pit_lane' and 'pit' or 'fast')
+  if not p.where.turn and p.where.line == 'fast' and p.where.sFrom then
+    p.where.turn = M.turnName(ctx, p.where.sFrom)
+  end
+  p.uid = p.uid or M.uid(p.id, p.file, p.where.sFrom)
+  p.title = p.title or { key = 'diag.' .. p.id .. '.title', params = {} }
+  p.metrics = p.metrics or {}
+  p.safe = p.safe == true
+  return p
+end
+
+---Le problème concerne-t-il une des catégories cochées ? (sans catégorie : toujours)
+---@param p table
+---@param cats table
+---@return boolean
+function M.visible(p, cats)
+  if not p.cats then
+    return true
+  end
+  for _, c in ipairs(p.cats) do
+    if cats[c] then
+      return true
+    end
+  end
+  return false
+end
+
+---Note qualité : 100 − Σ poids, bornée 0–100.
+---@param problems table[]
+---@return integer
+function M.score(problems)
+  local s = 100
+  for _, p in ipairs(problems) do
+    s = s - (M.WEIGHTS[p.severity] or 0)
+  end
+  return math.max(0, math.min(100, s))
+end
+
+---Tri : gravité, puis position.
+local function order(a, b)
+  local ga, gb = M.SEVERITY_ORDER[a.severity] or 9, M.SEVERITY_ORDER[b.severity] or 9
+  if ga ~= gb then
+    return ga < gb
+  end
+  local sa, sb = a.where.sFrom or 0, b.where.sFrom or 0
+  if sa ~= sb then
+    return sa < sb
+  end
+  return a.uid < b.uid
+end
+
+---Exécute les contrôles. ignored : ensemble d'uid ignorés par l'utilisateur.
+---@param bundle table
+---@param ctx table
+---@param ignored table<string, boolean>?
+---@param only string[]?   -- sous-ensemble d'identifiants (tests)
+---@return {problems:table[], ignored:table[], skipped:table[], score:integer}
+function M.run(bundle, ctx, ignored, only)
+  local problems, hidden, skipped = {}, {}, {}
+  for _, id in ipairs(only or M.IDS) do
+    local mod = M.module(id)
+    if not mod then
+      skipped[#skipped + 1] = { id = id, reason = { key = 'diag.common.unavailable' } }
+    else
+      local ok, res, why = pcall(mod.check, bundle, ctx)
+      if not ok then
+        skipped[#skipped + 1] =
+          { id = id, reason = { key = 'diag.common.error', params = { message = tostring(res) } } }
+      elseif res == nil then
+        skipped[#skipped + 1] = { id = id, reason = why or { key = 'diag.common.notEvaluated' } }
+      else
+        for _, p in ipairs(res) do
+          p.id = p.id or id
+          M.problem(p, ctx)
+          if ignored and ignored[p.uid] then
+            hidden[#hidden + 1] = p
+          elseif M.visible(p, ctx.cats) then
+            problems[#problems + 1] = p
+          end
+        end
+      end
+    end
+  end
+  table.sort(problems, order)
+  return { problems = problems, ignored = hidden, skipped = skipped, score = M.score(problems) }
+end
+
+---Le diagnostic contient-il un problème bloquant pour l'enregistrement (§14 : D01, D05, D08, D14) ?
+---@param result table
+---@return table[]
+function M.blocking(result)
+  local out = {}
+  local BLOCKING = { D01 = true, D05 = true, D08 = true, D14 = true }
+  for _, p in ipairs(result.problems) do
+    if BLOCKING[p.id] then
+      out[#out + 1] = p
+    end
+  end
+  return out
+end
+
+return M

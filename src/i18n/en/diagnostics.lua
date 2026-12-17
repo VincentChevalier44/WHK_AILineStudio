@@ -1,0 +1,22 @@
+-- Diagnostic : textes communs (anglais, référence).
+return {
+  ['diag.common.unavailable'] = 'Check not available in this version.',
+  ['diag.common.error'] = 'This check stopped on an error and was skipped: {message}',
+  ['diag.common.notEvaluated'] = 'Not evaluated.',
+  ['diag.common.noFast'] = 'No readable racing line.',
+  ['diag.common.noPit'] = 'No readable pit lane line.',
+  ['diag.common.noEdges'] = 'Track edges unknown (the original line has no edge distances).',
+  ['diag.common.inGameOnly'] = 'Evaluated in game only (needs the track surface).',
+  ['diag.common.estimate'] = 'Estimate: the track test is the reference.',
+  ['diag.sev.block'] = 'Blocking',
+  ['diag.sev.grave'] = 'Serious',
+  ['diag.sev.review'] = 'To review',
+  ['diag.sev.advice'] = 'Advice',
+  ['diag.sev.info'] = 'Info',
+  ['diag.cat.f1'] = 'F1 · DRS',
+  ['diag.cat.gt3'] = 'GT3',
+  ['diag.cat.touring'] = 'Touring',
+  ['diag.file.fast_lane'] = 'fast_lane.ai',
+  ['diag.file.pit_lane'] = 'pit_lane.ai',
+  ['diag.file.ai_hints'] = 'ai_hints.ini',
+}

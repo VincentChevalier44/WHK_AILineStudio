@@ -1,0 +1,22 @@
+-- Diagnostic : textes communs (français).
+return {
+  ['diag.common.unavailable'] = 'Contrôle indisponible dans cette version.',
+  ['diag.common.error'] = 'Ce contrôle s’est arrêté sur une erreur et a été ignoré : {message}',
+  ['diag.common.notEvaluated'] = 'Non évalué.',
+  ['diag.common.noFast'] = 'Pas de ligne de course lisible.',
+  ['diag.common.noPit'] = 'Pas de ligne des stands lisible.',
+  ['diag.common.noEdges'] = 'Bords de piste inconnus (la ligne d’origine ne donne pas les distances aux bords).',
+  ['diag.common.inGameOnly'] = 'Évalué en jeu seulement (il faut la surface de la piste).',
+  ['diag.common.estimate'] = 'Estimation : le test en piste fait foi.',
+  ['diag.sev.block'] = 'Bloquant',
+  ['diag.sev.grave'] = 'Grave',
+  ['diag.sev.review'] = 'À revoir',
+  ['diag.sev.advice'] = 'Conseil',
+  ['diag.sev.info'] = 'Info',
+  ['diag.cat.f1'] = 'F1 · DRS',
+  ['diag.cat.gt3'] = 'GT3',
+  ['diag.cat.touring'] = 'Tourisme',
+  ['diag.file.fast_lane'] = 'fast_lane.ai',
+  ['diag.file.pit_lane'] = 'pit_lane.ai',
+  ['diag.file.ai_hints'] = 'ai_hints.ini',
+}

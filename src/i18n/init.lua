@@ -10,6 +10,13 @@ M.BUILTIN = { 'en', 'fr' }
 
 -- Domaines : un fichier par domaine dans src/i18n/<langue>/<domaine>.lua.
 M.DOMAINS = { 'common', 'import', 'backup', 'diagnostics', 'fixes', 'editor', 'save', 'settings', 'about', 'track' }
+-- Un fichier par contrôle et par correction (diag/d01.lua…, fix/f01.lua…) : écrits indépendamment.
+for i = 1, 14 do
+  M.DOMAINS[#M.DOMAINS + 1] = ('diag/d%02d'):format(i)
+end
+for i = 1, 13 do
+  M.DOMAINS[#M.DOMAINS + 1] = ('fix/f%02d'):format(i)
+end
 
 local tables = {} -- langue -> table plate
 local active = 'en'
