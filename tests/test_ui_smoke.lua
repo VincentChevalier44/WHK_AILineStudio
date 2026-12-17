@@ -1,0 +1,153 @@
+-- Tests de fumée de l'interface : les écrans se dessinent hors jeu (faux CSP), à plusieurs tailles, sans erreur
+-- Lua et sans clé de traduction manquante. Lecture seule des fixtures (session « en ligne » : aucune écriture).
+local t = require('tests/lib')
+local fakecsp = require('tests/fakecsp')
+local realfs = require('tests/realfs')
+
+local SIZES = { { 1440, 900 }, { 1008, 630 }, { 2304, 1440 }, { 1920, 1080 } }
+
+local function freshModules()
+  for name in pairs(package.loaded) do
+    if name:match('^src/ui/') then
+      package.loaded[name] = nil
+    end
+  end
+end
+
+-- Fait avancer toutes les tâches jusqu'à la fin (budget large : hors jeu, rien d'autre à faire).
+local function drain(app, st)
+  local jobs = require('src/core/jobs')
+  for _ = 1, 100000 do
+    if #st.jobs == 0 then
+      return
+    end
+    st.jobs = jobs.stepAll(st.jobs, os.clock, 1)
+  end
+  error('tâches sans fin')
+  return app
+end
+
+local function missingKeys()
+  local i18n = require('src/i18n/init')
+  local ref = i18n.reference()
+  local miss = {}
+  for _, s in ipairs(fakecsp.texts) do
+    -- Une clé non traduite est rendue telle quelle : « domaine.quelquechose » sans espace.
+    if type(s) == 'string' and s:match('^[%a]+%.[%w%.]+$') and not ref[s] and s:find('%a%.%a') then
+      if not s:match('%.ai$') and not s:match('%.ini$') then
+        miss[#miss + 1] = s
+      end
+    end
+  end
+  return miss
+end
+
+local function drawAll(app, st)
+  for _, sz in ipairs(SIZES) do
+    fakecsp.texts = {}
+    app.draw(sz[1], sz[2])
+    t.eq(st.ui.crash, nil, ('écran %s à %dx%d'):format(st.screen, sz[1], sz[2]))
+    local miss = missingKeys()
+    t.eq(#miss, 0, 'clés manquantes : ' .. table.concat(miss, ', '))
+  end
+end
+
+return function(test)
+  test('écrans Import et Diagnostic dessinés hors jeu (Vallelunga club, Monaco)', function()
+    fakecsp.install()
+    freshModules()
+    realfs.install()
+    local ok, err = pcall(function()
+      local app = require('src/ui/app')
+      local st = app.init({
+        tracksDir = realfs.cwd() .. '\\tests\\fixtures',
+        settingsDir = nil,
+        online = true,
+        inGame = { circuit = 'ks_vallelunga', layout = 'club_circuit' },
+        env = 'test',
+      })
+      drain(app, st)
+      t.ok(st.session.library, 'bibliothèque')
+      drawAll(app, st)
+      local import = st.screens.import
+      for _, target in ipairs({ { 'ks_vallelunga', 'club_circuit' }, { 'monaco_2020', '' } }) do
+        local layout
+        for _, g in ipairs(st.session.library) do
+          for _, l in ipairs(g.layouts) do
+            if l.circuit == target[1] and l.layout == target[2] then
+              layout = l
+            end
+          end
+        end
+        t.ok(layout, 'tracé ' .. target[1])
+        import.startImport(app, layout)
+        drain(app, st)
+        t.eq(st.screen, 'diagnostic')
+        t.ok(st.session.current.readOnly, 'en ligne : lecture seule')
+        -- Première frame : lance le diagnostic ; puis on le laisse finir.
+        app.draw(1440, 900)
+        drain(app, st)
+        t.ok(st.ws and st.ws.result, 'diagnostic fait')
+        if os.getenv('WHK_SMOKE_VERBOSE') then
+          print(target[1], #st.ws.result.problems, #st.ws.result.skipped, #fakecsp.texts)
+          for _, sk in ipairs(st.ws.result.skipped) do
+            print('  skip', sk.id, sk.reason.key, sk.reason.params and sk.reason.params.message)
+          end
+        end
+        drawAll(app, st)
+        -- Chaque problème sélectionné à tour de rôle, et chaque filtre.
+        local u = st.ui.diagnostic
+        for _, p in ipairs(st.ws.result.problems) do
+          u.sel = p.uid
+          app.draw(1440, 900)
+          t.eq(st.ui.crash, nil, 'problème ' .. p.uid)
+        end
+        for _, f in ipairs({ 'grave', 'review', 'advice', 'all' }) do
+          u.filter = f
+          drawAll(app, st)
+        end
+        -- Ligne abîmée exprès (points écartés de 6 m, fin de boucle coupée) : des problèmes à afficher.
+        local spline = require('src/core/spline_io')
+        local workspace = require('src/core/workspace')
+        local doc = spline.clone(st.ws.bundle.fast)
+        for i = 200, 204 do
+          doc.points[i].x = doc.points[i].x + 6
+        end
+        doc.n = doc.n - 40
+        local broken = { fast = doc, pit = st.ws.bundle.pit, hints = st.ws.bundle.hints }
+        t.ok(workspace.commit(st.ws, { key = 'diag.ui.cmdSafe', params = { n = 1 } }, broken))
+        app.draw(1440, 900)
+        drain(app, st)
+        t.ok(#st.ws.result.problems > 0, 'problèmes détectés sur la ligne abîmée')
+        for _, p in ipairs(st.ws.result.problems) do
+          u.sel = p.uid
+          drawAll(app, st)
+        end
+        -- Ignorer puis réafficher.
+        local first = st.ws.result.problems[1]
+        workspace.ignore(st.ws, first.uid, true)
+        app.draw(1440, 900)
+        drain(app, st)
+        u.sel = first.uid
+        drawAll(app, st)
+        t.ok(#st.ws.result.ignored >= 1)
+        workspace.ignore(st.ws, first.uid, false)
+        t.ok(workspace.undo(st.ws), 'annulation')
+        app.draw(1440, 900)
+        drain(app, st)
+        -- Catégories : tout cocher relance le diagnostic.
+        fakecsp.clicks['##catf1'] = true
+        app.draw(1440, 900)
+        drain(app, st)
+        app.draw(1440, 900)
+        t.ok(st.ws.cats.f1, 'F1 cochée')
+        t.eq(st.ui.crash, nil)
+      end
+    end)
+    fakecsp.uninstall()
+    freshModules()
+    if not ok then
+      error(err, 0)
+    end
+  end)
+end

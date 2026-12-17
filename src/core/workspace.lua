@@ -1,0 +1,180 @@
+-- Document de travail d'un tracé importé : bundle courant, origine lue à l'import, pile d'annulation,
+-- diagnostic et états « corrigé / ignoré ». Pur : rien n'est écrit sur disque avant l'enregistrement (§14).
+local commands = require('src/core/commands')
+local diagnostics = require('src/core/diagnostics')
+local platform = require('src/core/platform')
+
+local M = {}
+
+---@class workspace.State
+---@field layout table
+---@field loaded table           -- track_scan.load
+---@field origin table           -- bundle tel que lu à l'import
+---@field bundle table           -- bundle courant { fast, pit, hints }
+---@field stack commands.Stack
+---@field ignored table<string, boolean>
+---@field fixed table[]          -- problèmes corrigés pendant la session (affichés « Corrigé »)
+---@field cats table<string, boolean>
+---@field result table?          -- dernier diagnostic
+---@field resultVersion integer
+---@field version integer        -- incrémenté à chaque modification du bundle
+---@field game table
+---@field readOnly boolean
+
+---Ouvre le document de travail d'un import réussi.
+---@param current table   -- session.current
+---@param cats table<string, boolean>?
+---@return workspace.State
+function M.new(current, cats)
+  local l = current.loaded
+  local bundle = { fast = l.fast, pit = l.pit, hints = l.hints }
+  return {
+    layout = current.layout,
+    loaded = l,
+    origin = { fast = l.fast, pit = l.pit, hints = l.hints },
+    bundle = bundle,
+    stack = commands.stack(),
+    ignored = {},
+    fixed = {},
+    cats = cats or { f1 = false, gt3 = true, touring = false },
+    result = nil,
+    resultVersion = -1,
+    version = 0,
+    game = l.game or {},
+    readOnly = current.readOnly,
+  }
+end
+
+---Contexte du diagnostic pour le bundle courant.
+---@param ws workspace.State
+---@return table
+function M.context(ws)
+  local ctx = diagnostics.context(
+    ws.bundle,
+    ws.loaded,
+    { origin = ws.origin, originLines = ws.originLines, cats = ws.cats, game = ws.game }
+  )
+  ws.originLines = ctx.origin
+  return ctx
+end
+
+---Lance le diagnostic (dans une tâche : les contrôles cèdent la main par platform.yield).
+---@param ws workspace.State
+---@return table result
+function M.analyse(ws)
+  local version = ws.version
+  local ctx = M.context(ws)
+  platform.yield()
+  local r = diagnostics.run(ws.bundle, ctx, ws.ignored)
+  r.ctx = ctx
+  -- Un problème corrigé qui réapparaît (annulation, autre retouche) quitte la liste « corrigés ».
+  local present = {}
+  for _, p in ipairs(r.problems) do
+    present[p.uid] = true
+  end
+  local keep = {}
+  for _, p in ipairs(ws.fixed) do
+    if not present[p.uid] then
+      keep[#keep + 1] = p
+    end
+  end
+  ws.fixed = keep
+  ws.result, ws.resultVersion = r, version
+  return r
+end
+
+---Le diagnostic est-il à jour ?
+---@param ws workspace.State
+---@return boolean
+function M.fresh(ws)
+  return ws.result ~= nil and ws.resultVersion == ws.version
+end
+
+---Remplace le bundle courant par une version modifiée, par une commande annulable.
+---@param ws workspace.State
+---@param label table          -- { key, params }
+---@param after table
+---@return boolean changed
+function M.commit(ws, label, after)
+  local b, changed = ws.stack:push(label, ws.bundle, after)
+  if changed then
+    ws.bundle = b
+    ws.version = ws.version + 1
+  end
+  return changed
+end
+
+---@param ws workspace.State
+---@return commands.Command?
+function M.undo(ws)
+  local b, cmd = ws.stack:undo(ws.bundle)
+  if cmd then
+    ws.bundle = b
+    ws.version = ws.version + 1
+  end
+  return cmd
+end
+
+---@param ws workspace.State
+---@return commands.Command?
+function M.redo(ws)
+  local b, cmd = ws.stack:redo(ws.bundle)
+  if cmd then
+    ws.bundle = b
+    ws.version = ws.version + 1
+  end
+  return cmd
+end
+
+---Le document diffère-t-il de l'origine lue à l'import ?
+---@param ws workspace.State
+---@return boolean
+function M.dirty(ws)
+  local b, o = ws.bundle, ws.origin
+  return b.fast ~= o.fast or b.pit ~= o.pit or b.hints ~= o.hints
+end
+
+---Fichiers modifiés depuis l'import (noms courts).
+---@param ws workspace.State
+---@return string[]
+function M.changedFiles(ws)
+  local out = {}
+  for _, k in ipairs({ { 'fast', 'fast_lane' }, { 'pit', 'pit_lane' }, { 'hints', 'ai_hints' } }) do
+    if ws.bundle[k[1]] ~= ws.origin[k[1]] then
+      out[#out + 1] = k[2]
+    end
+  end
+  return out
+end
+
+---Ignore (ou réactive) un problème.
+---@param ws workspace.State
+---@param uid string
+---@param on boolean
+function M.ignore(ws, uid, on)
+  ws.ignored[uid] = on or nil
+  ws.resultVersion = -1
+end
+
+---Retient un problème corrigé (affichage « Corrigé » jusqu'à ce qu'il réapparaisse).
+---@param ws workspace.State
+---@param p table
+function M.markFixed(ws, p)
+  for _, q in ipairs(ws.fixed) do
+    if q.uid == p.uid then
+      return
+    end
+  end
+  ws.fixed[#ws.fixed + 1] = p
+end
+
+---Change les catégories de référence (le diagnostic est à refaire).
+---@param ws workspace.State
+---@param cat string
+---@param on boolean
+function M.setCat(ws, cat, on)
+  ws.cats[cat] = on
+  ws.resultVersion = -1
+end
+
+return M

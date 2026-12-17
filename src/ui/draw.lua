@@ -26,6 +26,21 @@ local function v(x, y)
 end
 M.v = v
 
+---Point logique → pixels sans arrondi (tracés de lignes : courbes régulières).
+function M.vf(x, y)
+  return vec2(x * scale.k + ox, y * scale.k + oy)
+end
+
+---Position de la souris en coordonnées logiques (ou nil si indisponible).
+---@return number?, number?
+function M.mouse()
+  local m = ui.mouseLocalPos()
+  if m.x < 0 and m.y < 0 then
+    return nil
+  end
+  return (m.x - ox) / scale.k, (m.y - oy) / scale.k
+end
+
 ---Rectangle plein.
 function M.rect(x, y, w, h, color, rounding)
   if w > 0 and h > 0 then
@@ -63,6 +78,13 @@ end
 ---Cercle plein.
 function M.circle(x, y, r, color)
   ui.drawCircleFilled(v(x, y), math.max(1, px(r)), color, 16)
+end
+
+---Arc de cercle (anneau de la note) : angles en radians, 0 = droite, sens horaire à l'écran.
+function M.arc(x, y, r, a0, a1, color, thickness)
+  local segs = math.max(8, math.floor(math.abs(a1 - a0) * 12))
+  ui.pathArcTo(M.vf(x, y), r * scale.k, a0, a1, segs)
+  ui.pathStroke(color, false, math.max(1, px(thickness or 1)))
 end
 
 ---Texte à une position (police, taille logique).

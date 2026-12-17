@@ -83,10 +83,10 @@ function M.input(id, value, placeholder, x, y, w, h)
   return text, changed
 end
 
----Bandeau des 4 étapes (en-tête). Renvoie l'étape cliquée, ou nil.
+---Bandeau des 4 étapes (en-tête). Renvoie l'étape cliquée (ou nil) et l'abscisse de fin du bandeau.
 ---@param steps {label:string, enabled:boolean}[]
 ---@param current integer
----@return integer?
+---@return integer?, number
 function M.steps(steps, current, x, y, h)
   local clicked
   for i, st in ipairs(steps) do
@@ -117,7 +117,7 @@ function M.steps(steps, current, x, y, h)
     end
     x = x + w
   end
-  return clicked
+  return clicked, x
 end
 
 ---Barre de progression.

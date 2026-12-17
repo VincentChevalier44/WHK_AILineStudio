@@ -52,6 +52,7 @@ function M.init(opts)
     screen = 'import',
     screens = {
       import = require('src/ui/screens/import'),
+      diagnostic = require('src/ui/screens/diagnostic'),
     },
     jobs = {},
     ui = {},
@@ -130,16 +131,91 @@ local function header(w)
   for i, id in ipairs(STEP_SCREENS) do
     steps[i] = { label = labels[i], enabled = state.screens[id] ~= nil and (i == 1 or state.session.current ~= nil) }
   end
-  local clicked = widgets.steps(steps, cur, sx, 0, h)
+  local clicked, stepsEnd = widgets.steps(steps, cur, sx, 0, h)
   if clicked then
     M.go(STEP_SCREENS[clicked])
   end
+  M.docBar(stepsEnd or (sx + 520), w - 52, h)
   -- Fermer.
   local hit = draw.hit('##close', w - 40, 8, 28, 28)
   draw.line(w - 32, 16, w - 20, 28, c.text2, 1.5)
   draw.line(w - 20, 16, w - 32, 28, c.text2, 1.5)
   if hit then
     state.closeRequested = true
+  end
+end
+
+-- Flèche d'annulation (dir = −1) ou de rétablissement (dir = 1), dessinée au trait.
+local function undoIcon(x, y, dir, color)
+  local cx, cy = x + 16, y + 15
+  if dir < 0 then
+    draw.arc(cx, cy, 6, -math.pi * 0.95, math.pi * 0.55, color, 1.6)
+    draw.line(cx - 6, cy, cx - 9, cy - 4, color, 1.6)
+    draw.line(cx - 6, cy, cx - 2, cy - 3, color, 1.6)
+  else
+    draw.arc(cx, cy, 6, math.pi * 0.45, math.pi * 1.95, color, 1.6)
+    draw.line(cx + 6, cy, cx + 9, cy - 4, color, 1.6)
+    draw.line(cx + 6, cy, cx + 2, cy - 3, color, 1.6)
+  end
+end
+
+---Barre du document en cours (en-tête, à droite des étapes) : fichiers modifiés, annuler / rétablir, enregistrer.
+---@param x0 number   -- début de la zone libre
+---@param x1 number   -- fin de la zone libre (avant le bouton Fermer)
+---@param h number
+function M.docBar(x0, x1, h)
+  local ws = state.ws
+  if not ws then
+    return
+  end
+  local workspace = require('src/core/workspace')
+  -- Enregistrer (étape 04) : actif quand l'écran existe et que le document a changé.
+  local saveLabel = t('header.save'):upper()
+  local sw = widgets.buttonWidth(saveLabel, 13, 36)
+  local bx = x1 - 12 - sw
+  local canSave = state.screens.verify ~= nil and workspace.dirty(ws) and not ws.readOnly
+  if widgets.button('##save', saveLabel, bx, 7, sw, 30, 'green', not canSave, 13) then
+    M.go('verify')
+  end
+  -- Rétablir, annuler.
+  local rx = bx - 10 - 32
+  local canRedo, canUndo = ws.stack:canRedo(), ws.stack:canUndo()
+  for _, b in ipairs({ { rx, 1, canRedo, '##redo' }, { rx - 34, -1, canUndo, '##undo' } }) do
+    local hit, hov = draw.hit(b[4], b[1], 8, 32, 28)
+    draw.rect(b[1], 8, 32, 28, (hov and b[3]) and c.line2 or c.bgButton)
+    undoIcon(b[1], 8, b[2], b[3] and c.text or c.text3)
+    if hit and b[3] then
+      if b[2] < 0 then
+        workspace.undo(ws)
+      else
+        workspace.redo(ws)
+      end
+    end
+    if hov then
+      local u, r = ws.stack:peek()
+      local cmd = b[2] < 0 and u or r
+      if cmd and cmd.label then
+        ui.setTooltip(t(b[2] < 0 and 'header.undo' or 'header.redo', { what = t(cmd.label.key, cmd.label.params) }))
+      end
+    end
+  end
+  -- Fichiers modifiés et nombre de modifications.
+  local tx1 = rx - 34 - 14
+  local files = workspace.changedFiles(ws)
+  local names = {}
+  for _, f in ipairs(files) do
+    names[#names + 1] = f .. (f == 'ai_hints' and '.ini' or '.ai')
+  end
+  local n = #ws.stack.undoList
+  local label = #names > 0 and table.concat(names, ' · ') or t('header.noChange')
+  local edits = n > 0 and (' · ' .. (n == 1 and t('header.edits1') or t('header.edits', { n = n }))) or ''
+  local ew = draw.measure(edits, 'mono', 11.5)
+  draw.textBox(edits, 'mono', 11.5, tx1 - ew, 0, ew, h, 'end', 'center', false, c.warn)
+  local lw = math.max(0, tx1 - ew - x0 - 24)
+  draw.textBox(label, 'mono', 11.5, x0 + 24, 0, lw, h, 'end', 'center', false, c.text)
+  if #names > 0 then
+    local mw = math.min(lw, draw.measure(label, 'mono', 11.5))
+    draw.rect(tx1 - ew - mw - 16, h / 2 - 3, 6, 6, c.accent)
   end
 end
 

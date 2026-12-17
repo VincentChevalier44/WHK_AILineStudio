@@ -29,4 +29,10 @@ return {
   ['common.noTracks'] = 'Le dossier content/tracks d’Assetto Corsa est introuvable.',
   ['common.startError'] = 'WHK AI LineStudio n’a pas pu démarrer : {message}',
   ['common.crash'] = 'WHK AI LineStudio a rencontré une erreur et a arrêté cet écran. Vos fichiers n’ont pas été touchés. {message}',
+  ['header.save'] = 'Enregistrer',
+  ['header.undo'] = 'Annuler : {what}',
+  ['header.redo'] = 'Rétablir : {what}',
+  ['header.noChange'] = 'aucune modification',
+  ['header.edits1'] = '1 modification',
+  ['header.edits'] = '{n:int} modifications',
 }

@@ -62,7 +62,7 @@ end
 ---Contexte du diagnostic.
 ---@param bundle table                      -- { fast, pit, hints }
 ---@param loaded table?                     -- track_scan.load (erreurs de lecture, DRS, éléments du jeu)
----@param opts {origin:table?, cats:table?, game:table?, edges:table?, centre:function?}?
+---@param opts {origin:table?, originLines:table?, cats:table?, game:table?, edges:table?, centre:function?}?
 ---  origin : { fast = doc, pit = doc } d'origine ; cats : catégories cochées ; edges/centre : fournis en jeu.
 ---@return table
 function M.context(bundle, loaded, opts)
@@ -78,10 +78,20 @@ function M.context(bundle, loaded, opts)
     pit = not bundle.pit and loaded.pitError or nil,
   }
   local origin = opts.origin or {}
-  ctx.origin = {
-    fast = origin.fast and (origin.fast == bundle.fast and ctx.fast or geometry.line(origin.fast, true)) or ctx.fast,
-    pit = origin.pit and (origin.pit == bundle.pit and ctx.pit or geometry.line(origin.pit, false)) or ctx.pit,
-  }
+  -- Lignes d'origine : réutilise la vue courante si le document n'a pas changé, ou la vue gardée par l'appelant.
+  local cache = opts.originLines or {}
+  local function originLine(key, closed)
+    local d = origin[key]
+    if not d then
+      return ctx[key]
+    elseif d == bundle[key] then
+      return ctx[key]
+    elseif cache[key] and cache[key].doc == d then
+      return cache[key]
+    end
+    return geometry.line(d, closed)
+  end
+  ctx.origin = { fast = originLine('fast', true), pit = originLine('pit', false) }
   ctx.edges = opts.edges or M.edgesFromSides(ctx.origin.fast)
   ctx.centre = opts.centre
   local game = opts.game or loaded.game or {}

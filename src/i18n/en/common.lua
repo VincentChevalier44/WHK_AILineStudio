@@ -29,4 +29,10 @@ return {
   ['common.noTracks'] = 'The content/tracks folder of Assetto Corsa cannot be found.',
   ['common.startError'] = 'WHK AI LineStudio could not start: {message}',
   ['common.crash'] = 'WHK AI LineStudio hit an error and stopped this screen. Your files were not touched. {message}',
+  ['header.save'] = 'Save',
+  ['header.undo'] = 'Undo: {what}',
+  ['header.redo'] = 'Redo: {what}',
+  ['header.noChange'] = 'no change',
+  ['header.edits1'] = '1 change',
+  ['header.edits'] = '{n:int} changes',
 }
