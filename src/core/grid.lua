@@ -14,14 +14,29 @@
 --      à 32 éléments ou moins, tri par tas si la profondeur dépasse 1,5·log2 N) appliqué au tableau 0..N−1 entier,
 --      comparateur d[a] < d[b]. Un tri stable, partial_sort, une file de priorité ou un tri par insertion ne
 --      reproduisent pas ces cellules ; cet introsort les reproduit toutes.
--- Preuves : 16/16 fixtures à grille imbriquée reproduites octet pour octet (tests/test_grid.lua) ; sur le corpus
--- installé, voir le compte rendu du jalon (les grilles non reproduites y sont construites sur d'autres points que
--- ceux du fichier : bornes de l'en-tête incompatibles avec les points, cellules massivement différentes).
+-- Preuves (17/12/2026) :
+--   - fixtures : 16/16 grilles imbriquées reproduites octet pour octet (tests/test_grid.lua) ;
+--   - corpus installé (586 fichiers .ai, lecture seule) : 365/393 grilles imbriquées reproduites octet pour octet.
+--     Les 28 autres sont compatibles avec une grille construite sur d'autres points que ceux du fichier
+--     (prouvé pour 1) : 23 ont des bornes d'en-tête incompatibles avec les points (sx_lemans ×18, la_canyons ×4
+--     dont 2 aux dimensions différentes, fn_redbullring/layout_national) ; 5 ont l'en-tête attendu mais gardent
+--     des points plus loin de 0,7 à 3,9 m que le 10e voisin réel, pris principalement dans des segments contigus
+--     de la ligne. Preuve pour l'un d'eux : sx_lemans/chicane « fast_lane__from Kavoriken doesnt cut last red
+--     kurb.ai » a exactement la grille que build produit avec les points du fichier voisin « …cuts last red kurb.ai ».
+--   - ambiguïtés sans effet observable : les variantes de calcul du centre ((min + 10i) + 5, min + (10i + 5),
+--     min + (i + 0,5)·10) donnent les mêmes float32 sur les 224 424 centres du corpus ; nx et nz calculés en
+--     float32 ou en double sont égaux sur les 393 grilles. La forme retenue est celle du float32 pas à pas.
 --
 -- Mise en œuvre : kd-tree pour les 11 plus proches de chaque centre (11 pour voir une égalité au 10e rang).
 -- Si les 11 distances sont toutes distinctes, les 10 premières sont l'unique résultat possible de tout tri.
 -- Sinon seulement, l'introsort est rejoué sur les N points, élagué aux sous-intervalles qui touchent [0, 10) :
 -- partition, insertion et tas n'agissent qu'à l'intérieur de leur intervalle, l'élagage est donc exact.
+-- Coût : O(N log N + cellules · log N + cellules à égalité · N). Les cellules à égalité (2,5 % à Nordschleife,
+-- 7,6 % à Isle of Man, plus loin du tracé = float32 plus grossier) imposent un passage sur les N points chacune :
+-- c'est le prix de l'exactitude (l'ordre des égalités dépend du tableau entier). Mesures hors jeu (LuaJIT 2.1) :
+-- temps mural (os.clock sous Windows), machine partagée : Nordschleife (13 323 points, 375 231 cellules) ≈ 3 à
+-- 4,5 s ; Isle of Man (38 449 points, 3,35 M cellules) 190 à 250 s, jusqu'à 20 min sous forte charge.
+-- Mémoire : tampon de la grille + la chaîne renvoyée (2 × 147 Mo pour Isle of Man) + O(N) de travail.
 local ffi = require('ffi')
 local platform = require('src/core/platform')
 
@@ -58,7 +73,7 @@ local function dist(px, pz, cx, cz)
   local dz = f32(pz - cz)
   return f32(sqrt(f32(f32(dx * dx) + f32(dz * dz))))
 end
-M._dist = dist
+M._dist = dist -- exposé pour les tests
 
 ---@class grid.Error
 ---@field code string  -- E_GRID_POINTS, E_NONFINITE, E_GRID_SIZE
@@ -362,7 +377,8 @@ end
 -- Boucle principale de std::sort (_Sort_unchecked), sans récursion : les deux sous-intervalles d'une partition
 -- sont disjoints et chacun garde son propre compteur de profondeur (ideal), l'ordre de traitement est donc
 -- indifférent. Seuls les intervalles qui commencent avant KLIM sont gardés : disjoints, ils sont au plus KLIM
--- à la fois sur la pile. Pile : triplets (first, last, ideal).
+-- à la fois sur la pile (KLIM = 10 dans build). Un tri complet (KLIM = n, tests seulement) pourrait dépasser
+-- STACK : l'assert le signale alors au lieu d'écrire hors du tableau. Pile : triplets (first, last, ideal).
 local STACK = 64
 local stk = ffi.new('int32_t[?]', 3 * STACK)
 
