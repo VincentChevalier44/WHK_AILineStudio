@@ -340,6 +340,17 @@ local function center(app, ws, d, pd, p, x, y, w, h, profileH)
   if z and z.estimated then
     summary = summary .. ' · ' .. t('pits.zoneEstimated')
   end
+  local extra = {}
+  if z then
+    extra[#extra + 1] = { alpha(c.warn, 0.55), t('map.legend.limiter'), 6 }
+  end
+  if wl.entry or wl.exit then
+    extra[#extra + 1] = { c.text, t('map.legend.white'), 2 }
+  end
+  if pd.boxes and #pd.boxes > 0 then
+    extra[#extra + 1] = { c.marker, t('map.legend.boxes'), 6 }
+  end
+  map2d.lineLegend(L, v.x + 10, v.y + v.h - 38, v.w - 20, extra)
   draw.rect(v.x + 10, v.y + v.h - 34, v.w - 20, 24, alpha(c.bgWindow, 0.85))
   draw.textBox(summary, 'mono', 11, v.x + 18, v.y + v.h - 34, v.w - 36, 24, 'start', 'center', false, c.text2)
   -- Profil de vitesse de la voie.

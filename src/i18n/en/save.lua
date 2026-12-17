@@ -24,6 +24,7 @@ return {
   ['verify.skipped'] = 'Not evaluated (missing data).',
   ['verify.problems'] = '{n:int} problem(s)',
   ['verify.fix'] = 'Fix',
+  ['verify.see'] = 'View',
   ['verify.fixAll'] = 'Apply the safe fixes ({n:int})',
   ['verify.compare'] = 'Original versus modified',
   ['verify.compareHint'] = 'estimated from the speed field of the line',

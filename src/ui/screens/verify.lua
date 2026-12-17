@@ -145,7 +145,7 @@ local function checkRows(ws)
   return rows
 end
 
-local SEV_COLOR = { block = c.error, grave = c.error, review = c.warn, advice = c.fast }
+local SEV_COLOR = { block = c.error, grave = c.error, review = c.warn, advice = c.fast, info = c.fast }
 
 local function leftColumn(app, ws, u, x, y, w, h)
   draw.rect(x, y, w, h, c.bgPanel)
@@ -192,7 +192,7 @@ local function leftColumn(app, ws, u, x, y, w, h)
       local dot = r.status == 'ok' and c.ok or (r.status == 'skipped' and c.text3 or SEV_COLOR[r.severity] or c.warn)
       draw.circle(px0 + 10, ry + 14, 9, dot)
       draw.textBox(
-        r.status == 'ok' and '✓' or (r.status == 'skipped' and '–' or '!'),
+        r.status == 'ok' and '✓' or (r.status == 'skipped' and '–' or (r.severity == 'info' and 'i' or '!')),
         'cond',
         12,
         px0,
@@ -228,7 +228,17 @@ local function leftColumn(app, ws, u, x, y, w, h)
       draw.textBox(detail, 'body', 11, px0 + 28, ry + 20, cw - 110, 18, 'start', 'center', false, c.text3)
       if
         r.status == 'problem'
-        and widgets.button('##vfix' .. r.id, upper(t('verify.fix')), px0 + cw - 76, ry + 6, 76, 28, 'dark', false, 11)
+        and widgets.button(
+          '##vfix' .. r.id,
+          upper(t(r.first.fixId and 'verify.fix' or 'verify.see')),
+          px0 + cw - 76,
+          ry + 6,
+          76,
+          28,
+          'dark',
+          false,
+          11
+        )
       then
         local du = app.state().ui.diagnostic
         if du then
@@ -605,14 +615,17 @@ local function rightColumn(app, ws, u, x, y, w, h)
     end
   end
   local by = y + h - 18 - 38
-  local my = by - 8
+  -- Messages empilés au-dessus des boutons Retour / Abandonner (ils les chevauchaient), hauteur mesurée.
+  local my = by - 44 - 8
   for k = #msgs, 1, -1 do
     local m = msgs[k]
-    my = my - 34
-    if my < cy then
+    local mh = draw.wrapHeight(m[1], 'body', 11, cw, 4)
+    if my - mh < cy then
       break
     end
-    draw.textBox(m[1], 'body', 11, px0, my, cw, 32, 'start', 'end', true, m[2])
+    my = my - mh
+    draw.textBox(m[1], 'body', 11, px0, my, cw, mh, 'start', 'start', true, m[2])
+    my = my - 6
   end
   local hw = (cw - 6) / 2
   if widgets.button('##vback', upper(t('verify.back')), px0, by - 44, hw, 34, 'dark', false, 11) then

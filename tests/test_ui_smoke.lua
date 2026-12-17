@@ -44,6 +44,17 @@ end
 
 local truncated = {}
 
+-- Vrai si le texte traduit de key a été dessiné pendant la dernière frame.
+local function drew(key)
+  local s = require('src/i18n/init').t(key)
+  for _, x in ipairs(fakecsp.texts) do
+    if x == s then
+      return true
+    end
+  end
+  return false
+end
+
 local function drawAll(app, st)
   local c0 = os.clock()
   for _, sz in ipairs(SIZES) do
@@ -106,6 +117,9 @@ return function(test)
           end
         end
         drawAll(app, st)
+        -- Légende des lignes de la carte (demande en jeu) : course colorée par la vitesse, voie des stands.
+        t.ok(drew('map.legend.fastSpeed'), 'légende : ligne de course')
+        t.ok(drew('map.legend.pit'), 'légende : voie des stands')
         -- Chaque problème sélectionné à tour de rôle, et chaque filtre.
         local u = st.ui.diagnostic
         for _, p in ipairs(st.ws.result.problems) do
@@ -159,6 +173,8 @@ return function(test)
         app.go('editor')
         t.eq(st.screen, 'editor')
         drawAll(app, st)
+        t.ok(drew('map.legend.edges'), 'légende éditeur : bords de piste')
+        t.ok(drew('map.legend.brake'), 'légende éditeur : zones de freinage')
         local eu = st.ui.editor
         -- Calques : allumés tant qu'on ne clique pas (essai en jeu : ils s'éteignaient seuls), un clic les inverse.
         t.eq(eu.layers.line, true, 'calque ligne resté allumé')

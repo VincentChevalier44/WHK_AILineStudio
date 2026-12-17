@@ -316,6 +316,97 @@ function M.pointer(id, view, fit, opts)
   return ptr
 end
 
+M.LEGEND_SWATCH_W = 20 -- longueur du trait d'exemple (unités logiques)
+M.LEGEND_GAP = 14 -- espace entre deux éléments
+M.LEGEND_ROW_H = 18 -- hauteur d'une rangée
+
+---Éléments de légende des lignes réellement dessinées par draw(L), puis extra ({ color, label, width? }).
+---@return {color:rgbm?, speed:boolean?, width:number, label:string}[]
+function M.legendItems(L, extra)
+  local t = i18n.t
+  local items = {}
+  local hasFast = L.fast and L.fast.n > 1
+  if hasFast then
+    items[#items + 1] = L.speed and { speed = true, width = 3, label = t('map.legend.fastSpeed') }
+      or { color = c.text2, width = 3, label = t('map.legend.fast') }
+    if L.edges then
+      items[#items + 1] = { color = c.line2, width = 1.5, label = t('map.legend.edges') }
+    end
+    if L.drs and #L.drs > 0 then
+      items[#items + 1] = { color = alpha(c.drs, 0.35), width = 7, label = t('map.legend.drs') }
+    end
+  end
+  if L.pit and L.pit.n > 1 then
+    items[#items + 1] = { color = c.pit, width = 2, label = t('map.legend.pit') }
+  end
+  if L.ghost and L.ghost.n > 1 then
+    items[#items + 1] = { color = L.ghostColor or alpha(c.brake, 0.9), width = 2, label = t('map.legend.ghost') }
+  end
+  if L.highlight then
+    items[#items + 1] = { color = alpha(c.accent, 0.85), width = 5, label = t('map.legend.highlight') }
+  end
+  for _, e in ipairs(extra or {}) do
+    items[#items + 1] = { color = e[1], width = e[3] or 3, label = e[2] }
+  end
+  return items
+end
+
+---Légende des lignes, posée au-dessus de bottomY (rangées repliées sur maxW). Renvoie sa hauteur.
+---@return number
+function M.lineLegend(L, x, bottomY, maxW, extra)
+  local items = M.legendItems(L, extra)
+  if #items == 0 then
+    return 0
+  end
+  -- Placement : rangées successives, de gauche à droite.
+  local rows, rx, row = {}, 0, {}
+  for _, it in ipairs(items) do
+    local w = M.LEGEND_SWATCH_W + 6 + draw.measure(it.label, 'body', 10.5)
+    if rx > 0 and rx + w > maxW - 16 then
+      rows[#rows + 1], row, rx = row, {}, 0
+    end
+    row[#row + 1] = { it = it, x = rx, w = w }
+    rx = rx + w + M.LEGEND_GAP
+  end
+  rows[#rows + 1] = row
+  local h = #rows * M.LEGEND_ROW_H + 6
+  local wMax = 0
+  for _, r in ipairs(rows) do
+    local last = r[#r]
+    wMax = math.max(wMax, last.x + last.w)
+  end
+  local y0 = bottomY - h
+  draw.rect(x, y0, wMax + 16, h, alpha(c.bgWindow, 0.85))
+  for k, r in ipairs(rows) do
+    local ry = y0 + 3 + (k - 1) * M.LEGEND_ROW_H
+    for _, e in ipairs(r) do
+      local it, sx, sy = e.it, x + 8 + e.x, ry + M.LEGEND_ROW_H / 2
+      if it.speed then
+        local seg = M.LEGEND_SWATCH_W / 3
+        for j, kmh in ipairs({ 80, 170, 280 }) do
+          draw.line(sx + (j - 1) * seg, sy, sx + j * seg, sy, theme.speedColor(kmh), it.width)
+        end
+      else
+        draw.line(sx, sy, sx + M.LEGEND_SWATCH_W, sy, it.color, it.width)
+      end
+      draw.textBox(
+        it.label,
+        'body',
+        10.5,
+        sx + M.LEGEND_SWATCH_W + 6,
+        ry,
+        e.w - M.LEGEND_SWATCH_W - 6 + 2,
+        M.LEGEND_ROW_H,
+        'start',
+        'center',
+        false,
+        c.text2
+      )
+    end
+  end
+  return h
+end
+
 ---Légende des couleurs de vitesse (petite frise).
 function M.speedLegend(x, y, w)
   local steps = 24

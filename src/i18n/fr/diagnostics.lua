@@ -54,6 +54,8 @@ return {
   ['diag.ui.fixUnavailable'] = 'Correction automatique indisponible dans cette version : corrigez à la main dans l’éditeur.',
   ['diag.ui.nothingSelected'] = 'Choisissez un problème dans la liste ou sur la carte.',
   ['diag.ui.what'] = 'Ce qui ne va pas',
+  ['diag.ui.afterShort'] = 'Après',
+  ['diag.ui.noAutoFix'] = 'Pas de correction automatique',
   ['diag.ui.fix'] = 'Correction proposée',
   ['diag.ui.value'] = 'Valeur',
   ['diag.ui.fileChanged'] = 'Fichier modifié',

@@ -54,6 +54,8 @@ return {
   ['diag.ui.fixUnavailable'] = 'Automatic fix not available in this version: fix it by hand in the editor.',
   ['diag.ui.nothingSelected'] = 'Select a problem in the list or on the map.',
   ['diag.ui.what'] = 'What is wrong',
+  ['diag.ui.afterShort'] = 'After',
+  ['diag.ui.noAutoFix'] = 'No automatic fix',
   ['diag.ui.fix'] = 'Proposed fix',
   ['diag.ui.value'] = 'Value',
   ['diag.ui.fileChanged'] = 'File changed',

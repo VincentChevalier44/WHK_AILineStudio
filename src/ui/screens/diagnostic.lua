@@ -21,6 +21,10 @@ local t = i18n.t
 
 M.LEFT_W = 380 -- px logiques (maquette)
 M.RIGHT_W = 380
+M.TITLE_LINES = 3 -- lignes au plus pour le titre du problème (panneau de droite)
+M.DETAIL_LINES = 7 -- « Ce qui ne va pas »
+M.FIX_LINES = 6 -- « Correction proposée »
+M.ACTIONS_H = 18 + 38 + 6 + 34 + 8 + 42 + 30 -- hauteur réservée aux boutons en bas du panneau
 M.BEFORE_AFTER_H = 330
 M.FOOTER_H = 28
 M.ROW_H = 58
@@ -723,28 +727,41 @@ local function right(app, ws, e, pv, x, y, w, h)
     )
     draw.textBox(whereText(p), 'label', 10.5, px0 + cw / 2, cy, cw / 2, 30, 'end', 'center', false, c.text3)
     cy = cy + 42
-    draw.textBox(upper(textOf(p.title)), 'title', 21, px0, cy, cw, 46, 'start', 'start', true, c.text)
-    cy = cy + 52
+    -- Hauteurs mesurées : titre, détail et correction ne sont plus rognés (essais en jeu).
+    local title = upper(textOf(p.title))
+    local th = draw.wrapHeight(title, 'title', 21, cw, M.TITLE_LINES)
+    draw.textBox(title, 'title', 21, px0, cy, cw, th, 'start', 'start', true, c.text)
+    cy = cy + th + 8
     widgets.caption(t('diag.ui.what'), px0, cy, c.text3, 10)
     cy = cy + 16
     local detail = p.detail and textOf(p.detail) or ''
-    draw.textBox(detail, 'body', 13.5, px0, cy, cw, 84, 'start', 'start', true, c.text)
-    cy = cy + 90
+    local dh = draw.wrapHeight(detail, 'body', 13.5, cw, M.DETAIL_LINES)
+    draw.textBox(detail, 'body', 13.5, px0, cy, cw, dh, 'start', 'start', true, c.text)
+    cy = cy + dh + 10
     widgets.caption(t('diag.ui.fix'), px0, cy, c.accentText, 10)
     cy = cy + 16
     local fixText
     if not p.fixId then
-      fixText = t('diag.ui.noFixNeeded')
+      -- Contrôle sans correction : raison propre au contrôle quand elle existe (D11 : boxes du modèle 3D).
+      local own = 'diag.' .. p.id .. '.noFix'
+      fixText = t(own)
+      if fixText == own then
+        fixText = t('diag.ui.noFixNeeded')
+      end
     elseif fixes.available(p) then
       fixText = t('fix.' .. p.fixId .. '.desc')
     else
       fixText = t('diag.ui.fixUnavailable')
     end
-    draw.textBox(fixText, 'body', 13.5, px0, cy, cw, 64, 'start', 'start', true, c.text)
-    cy = cy + 70
-    -- Tableau des valeurs.
-    local rows = metricRows(p, pv.bundle and pv.after or nil)
-    if #rows > 0 then
+    local fh = draw.wrapHeight(fixText, 'body', 13.5, cw, M.FIX_LINES)
+    draw.textBox(fixText, 'body', 13.5, px0, cy, cw, fh, 'start', 'start', true, c.text)
+    cy = cy + fh + 10
+    -- Tableau des valeurs (problème corrigé : « — » ; sans aperçu : vide).
+    local after = e.status == 'fixed' and false or (pv.bundle and pv.after or nil)
+    local rows = metricRows(p, after)
+    local tableBottom = y + h - M.ACTIONS_H - 8
+    local fitRows = math.max(0, math.floor((tableBottom - cy - 18) / 32))
+    if #rows > 0 and fitRows > 0 then
       draw.textBox(
         upper(t('diag.ui.value')),
         'label',
@@ -772,7 +789,7 @@ local function right(app, ws, e, pv, x, y, w, h)
         c.text3
       )
       draw.textBox(
-        upper(t('diag.ui.after')),
+        upper(t('diag.ui.afterShort')),
         'label',
         9.5,
         px0 + cw - 82,
@@ -785,18 +802,18 @@ local function right(app, ws, e, pv, x, y, w, h)
         c.accentText
       )
       cy = cy + 18
-      for i = 1, math.min(#rows, 4) do
+      for i = 1, math.min(#rows, 4, fitRows) do
         local r = rows[i]
         draw.rect(px0, cy, cw, 30, c.bgWindow)
         draw.textBox(r[1], 'body', 12.5, px0 + 10, cy, cw - 180, 30, 'start', 'center', false, c.textButton)
         draw.textBox(r[2], 'monoSemi', 12.5, px0 + cw - 160, cy, 72, 30, 'end', 'center', false, c.errorText)
-        draw.textBox(r[3] or '·', 'monoSemi', 12.5, px0 + cw - 82, cy, 72, 30, 'end', 'center', false, c.text)
+        draw.textBox(r[3] or '', 'monoSemi', 12.5, px0 + cw - 82, cy, 72, 30, 'end', 'center', false, c.text)
         cy = cy + 32
       end
     end
   end
   -- Actions (bas de colonne).
-  local by = y + h - 18 - 38 - 6 - 34 - 8 - 42 - 30
+  local by = y + h - M.ACTIONS_H
   if e then
     local p = e.p
     local files = pv.diff and pv.diff.files
@@ -805,7 +822,9 @@ local function right(app, ws, e, pv, x, y, w, h)
     draw.textBox(ftxt, 'mono', 11.5, px0 + cw / 3, by - 2, cw * 2 / 3, 16, 'end', 'center', false, c.text)
     local ay = by + 22
     local canApply = e.status == 'open' and pv.bundle ~= nil and not ws.readOnly
-    local label = e.status == 'fixed' and t('diag.ui.st.fixed') or t('diag.ui.apply')
+    local label = e.status == 'fixed' and t('diag.ui.st.fixed')
+      or (not p.fixId and t('diag.ui.noAutoFix'))
+      or t('diag.ui.apply')
     if widgets.button('##apply', upper(label), px0, ay, cw, 42, 'green', not canApply, 14) then
       M.applyFix(app, ws, p, pv)
     end
@@ -877,7 +896,7 @@ local function center(app, ws, list, cur, pv, x, y, w, h)
     local hl = cur
       and cur.p.where.sFrom
       and { sFrom = cur.p.where.sFrom, sTo = cur.p.where.sTo or cur.p.where.sFrom, line = cur.p.where.line }
-    map2d.draw(v, {
+    local L = {
       fast = ctx.fast,
       pit = ctx.pit,
       speed = true,
@@ -885,7 +904,8 @@ local function center(app, ws, list, cur, pv, x, y, w, h)
       drs = ctx.drs,
       highlight = hl,
       markers = markers,
-    })
+    }
+    map2d.draw(v, L)
     local m = map2d.interact('##map', v, fit)
     if m then
       u.sel = m.id
@@ -904,6 +924,7 @@ local function center(app, ws, list, cur, pv, x, y, w, h)
       lx = lx + 24 + draw.measure(it[2], 'body', 11)
     end
     map2d.speedLegend(v.x + v.w - 172, v.y + v.h - 30, 160)
+    map2d.lineLegend(L, v.x + 6, v.y + v.h - 32, v.w - 12)
   end
   beforeAfter(app, ws, cur, pv, x, y + mapH, w, M.BEFORE_AFTER_H)
 end

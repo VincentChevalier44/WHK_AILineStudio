@@ -772,6 +772,14 @@ local function center(app, ws, d, x, y, w, h)
     )
   end
   map2d.speedLegend(v.x + 12, v.y + v.h - 30, 160)
+  local extra = {}
+  if u.layers.brake and u.layers.line then
+    extra[#extra + 1] = { alpha(c.brake, 0.45), t('map.legend.brake'), 6 }
+  end
+  if u.layers.pit and wl and (wl.entry or wl.exit) then
+    extra[#extra + 1] = { c.text, t('map.legend.white'), 2 }
+  end
+  map2d.lineLegend(L, v.x + 6, v.y + v.h - 36, v.w - 12, extra)
   -- Profil.
   local py = y + mapH
   draw.rect(x, py, w, M.PROFILE_H, c.bgPanel)

@@ -24,6 +24,7 @@ return {
   ['verify.skipped'] = 'Non évalué (donnée manquante).',
   ['verify.problems'] = '{n:int} problème(s)',
   ['verify.fix'] = 'Corriger',
+  ['verify.see'] = 'Voir',
   ['verify.fixAll'] = 'Appliquer les corrections sûres ({n:int})',
   ['verify.compare'] = 'Origine contre modifiée',
   ['verify.compareHint'] = 'estimé d’après le champ vitesse de la ligne',

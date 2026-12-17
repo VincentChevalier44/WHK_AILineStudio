@@ -236,6 +236,16 @@ function M.measure(str, face, size, wrapWidth)
   return s.x / scale.k, s.y / scale.k
 end
 
+---Hauteur (unités logiques) d'un texte replié sur la largeur w, bornée à maxLines lignes : sert à placer ce qui
+---suit au lieu d'une hauteur fixe qui rognait les titres longs (essais en jeu).
+---@return number
+function M.wrapHeight(str, face, size, w, maxLines)
+  local _, h = M.measure(str, face, size, w)
+  local _, one = M.measure('Ag', face, size)
+  local lines = math.max(1, math.floor(h / math.max(one, 1) + 0.5))
+  return one * math.min(lines, maxLines or lines) + 2
+end
+
 ---Image (chemin relatif à l'app).
 function M.image(path, x, y, w, h, color)
   ui.drawImage(path, v(x, y), v(x + w, y + h), color or rgbm.colors.white)
