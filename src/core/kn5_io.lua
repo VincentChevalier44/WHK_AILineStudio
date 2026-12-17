@@ -23,7 +23,8 @@ M.VERTEX_BYTES = 44 -- position, normale, uv, tangente
 M.MAX_STRING = 4096 -- octets : au-delà, fichier jugé corrompu
 M.MAX_COUNT = 50000000 -- bornes des compteurs (sommets, indices, textures…)
 M.MAX_DEPTH = 64 -- profondeur de nœuds
-M.YIELD_EVERY = 200 -- nœuds entre deux points de reprise
+M.YIELD_EVERY = 50 -- nœuds entre deux points de reprise
+M.VERTEX_BATCH = 8192 -- sommets lus et placés entre deux points de reprise (budget de frame, PDR §3)
 
 ffi.cdef([[ typedef struct { float x, y, z; } whk_kn5_v3; ]])
 
@@ -139,12 +140,18 @@ function M.read(h, want)
     if version > 5 then
       r.i32()
     end
-    for _ = 1, r.count('textures') do
+    for q = 1, r.count('textures') do
+      if q % 8 == 0 then
+        platform.yield()
+      end
       r.i32()
       r.str()
       r.skip(r.count('taille de texture'))
     end
-    for _ = 1, r.count('matériaux') do
+    for q = 1, r.count('matériaux') do
+      if q % 8 == 0 then
+        platform.yield()
+      end
       r.str()
       r.str()
       r.u8()
@@ -181,15 +188,23 @@ function M.read(h, want)
         r.skip(3)
         local nv = r.count('sommets')
         if want(name) then
-          local raw = r.bytes(nv * M.VERTEX_BYTES)
-          local src = ffi.cast('const uint8_t*', raw)
+          -- Lecture par lots : un maillage d'un million de sommets ne bloque pas la frame.
           local v = ffi.new('whk_kn5_v3[?]', math.max(1, nv))
-          for k = 0, nv - 1 do
-            local p = ffi.cast('const float*', src + k * M.VERTEX_BYTES)
-            local x, y, z = p[0], p[1], p[2]
-            v[k].x = x * m[1] + y * m[5] + z * m[9] + m[13]
-            v[k].y = x * m[2] + y * m[6] + z * m[10] + m[14]
-            v[k].z = x * m[3] + y * m[7] + z * m[11] + m[15]
+          local k0 = 0
+          while k0 < nv do
+            local cnt = math.min(M.VERTEX_BATCH, nv - k0)
+            local raw = r.bytes(cnt * M.VERTEX_BYTES)
+            local src = ffi.cast('const uint8_t*', raw)
+            for k = 0, cnt - 1 do
+              local p = ffi.cast('const float*', src + k * M.VERTEX_BYTES)
+              local x, y, z = p[0], p[1], p[2]
+              local o = v[k0 + k]
+              o.x = x * m[1] + y * m[5] + z * m[9] + m[13]
+              o.y = x * m[2] + y * m[6] + z * m[10] + m[14]
+              o.z = x * m[3] + y * m[7] + z * m[11] + m[15]
+            end
+            k0 = k0 + cnt
+            platform.yield()
           end
           local ni = r.count('indices')
           local rawi = r.bytes(ni * 2)
@@ -198,6 +213,9 @@ function M.read(h, want)
           for k = 0, ni - 1 do
             if idx[k] >= nv then
               error('kn5 : indice hors maillage dans ' .. name, 0)
+            end
+            if k % (M.VERTEX_BATCH * 8) == 0 then
+              platform.yield()
             end
           end
           meshes[#meshes + 1] = { name = name, n = nv, v = v, nIdx = ni, idx = idx }

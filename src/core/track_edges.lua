@@ -30,7 +30,8 @@ M.FRICTIONS = { 0.85, 0.90, 0.95, 0.97 } -- seuils de friction des ensembles can
 M.SAMPLE_EVERY = 4 -- points : sous-échantillonnage pour le choix de l'ensemble
 M.QUALITY_MEDIAN_MAX_M = 0.5 -- m, écart médian maximal avec les bords du fichier sur la partie saine
 M.AGREE_M = 0.5 -- m, écart jugé concordant (part des points « à 0,5 m près »)
-M.YIELD_EVERY = 64 -- points entre deux points de reprise
+M.YIELD_EVERY = 8 -- points sondés entre deux points de reprise
+M.TRI_BATCH = 4000 -- triangles indexés entre deux points de reprise
 
 ---Lit les clés de surfaces (KEY, FRICTION, IS_VALID_TRACK) d'un ou plusieurs surfaces.ini ; les suivants
 ---remplacent les précédents, clé par clé.
@@ -158,7 +159,7 @@ function M.buildIndex(meshes)
   local kid = ffi.new('uint16_t[?]', math.max(1, nt))
   local names, nameId = {}, {}
   local t = 0
-  for mi, m in ipairs(meshes) do
+  for _, m in ipairs(meshes) do
     local id = nameId[m.key]
     if not id then
       names[#names + 1] = m.key
@@ -174,10 +175,11 @@ function M.buildIndex(meshes)
       P[o + 6], P[o + 7], P[o + 8] = c.x, c.y, c.z
       kid[t] = id
       t = t + 1
+      if t % M.TRI_BATCH == 0 then
+        platform.yield()
+      end
     end
-    if mi % 16 == 0 then
-      platform.yield()
-    end
+    platform.yield()
   end
   -- Deux passes : nombre de triangles par case, puis remplissage.
   local count = {}
@@ -187,7 +189,7 @@ function M.buildIndex(meshes)
       count[ck] = (count[ck] or 0) + 1
       total = total + 1
     end)
-    if q % 20000 == 0 then
+    if q % M.TRI_BATCH == 0 then
       platform.yield()
     end
   end
@@ -204,7 +206,7 @@ function M.buildIndex(meshes)
       list[fill[ck]] = q
       fill[ck] = fill[ck] + 1
     end)
-    if q % 20000 == 0 then
+    if q % M.TRI_BATCH == 0 then
       platform.yield()
     end
   end
@@ -416,6 +418,9 @@ function M.compute(opts, origin, excluded, job)
         d[#d + 1] = el and math.abs(el - fl) or math.huge
         d[#d + 1] = er and math.abs(er - fr) or math.huge
       end
+      if i % 2048 == 0 then
+        platform.yield()
+      end
     end
     local within = 0
     for _, v in ipairs(d) do
@@ -438,6 +443,9 @@ function M.compute(opts, origin, excluded, job)
     local r = rays[i]
     left[i] = edgeFor(r.l, best.cand.set) or 0 / 0
     right[i] = edgeFor(r.r, best.cand.set) or 0 / 0
+    if i % 4096 == 0 then
+      platform.yield()
+    end
   end
   report(1, 'edges.job.done')
   local surfaces = {}

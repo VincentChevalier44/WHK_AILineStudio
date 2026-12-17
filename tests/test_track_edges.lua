@@ -350,6 +350,43 @@ return function(test)
     t.eq(rs.err.key, 'edges.err.noPhysics')
   end)
 
+  test('mesure en tâche : état complété sur place, vu par un contexte construit pendant la mesure', function()
+    local fakecsp = require('tests/fakecsp')
+    local jobs = require('src/core/jobs')
+    fakecsp.install()
+    local diagScreen = require('src/ui/screens/diagnostic')
+    ringFs()
+    local doc = ringLine()
+    local loaded = { fast = doc }
+    local st = { session = { tracksDir = TRACKS }, jobs = {} }
+    local fakeApp = {
+      state = function()
+        return st
+      end,
+      run = function(j)
+        st.jobs[#st.jobs + 1] = j
+      end,
+    }
+    local ok, err = pcall(function()
+      diagScreen.startRealEdges(fakeApp, { loaded = loaded, layout = LAYOUT })
+      local bundle = { fast = doc, hints = hints.read('') }
+      local ctx = diagnostics.context(bundle, loaded, {})
+      t.eq(ctx.realEdges.state, 'loading')
+      for _ = 1, 100000 do
+        if #st.jobs == 0 then
+          break
+        end
+        st.jobs = jobs.stepAll(st.jobs, os.clock, 1)
+      end
+      t.eq(ctx.realEdges.state, 'ready')
+      local nb, diff = f15.apply(bundle, d15.check(bundle, ctx)[1], ctx, 1)
+      t.ok(nb, diff and diff.key)
+    end)
+    mockfs.uninstall()
+    fakecsp.uninstall()
+    assert(ok, err)
+  end)
+
   -- F15 ---------------------------------------------------------------------------------------------------------
   test(
     'F15 : bords du passage remplacés par les vrais, tout le reste identique octet pour octet, D15 résolu',

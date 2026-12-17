@@ -81,6 +81,22 @@ local FOLD = {
   ['Œ'] = 'oe',
 }
 
+---Coupe un texte UTF-8 à maxBytes octets au plus sans couper un caractère en deux.
+---@param s string
+---@param maxBytes integer
+---@return string
+function M.cut(s, maxBytes)
+  if #s <= maxBytes then
+    return s
+  end
+  local i = maxBytes + 1
+  -- Recule tant que l'octet suivant la coupe est un octet de continuation (10xxxxxx).
+  while i > 1 and s:byte(i) >= 0x80 and s:byte(i) < 0xC0 do
+    i = i - 1
+  end
+  return s:sub(1, i - 1)
+end
+
 ---Identifiant sûr à partir d'un nom saisi : minuscules, chiffres et « _ » seulement (nil s'il ne reste rien).
 ---@param name string
 ---@param maxLen integer
@@ -135,7 +151,7 @@ function M.target(layout, name)
   if not paths.checkSegment(id) then
     return nil, { key = 'save.copy.err.name' }
   end
-  local clean = name:gsub('[%c]', ''):sub(1, 60)
+  local clean = M.cut(name:gsub('[%c]', ''), 60)
   local orig = layout.name and layout.name ~= '' and layout.name or layout.layout
   local dir = paths.join(circuitDir, id)
   return {

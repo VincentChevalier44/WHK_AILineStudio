@@ -644,7 +644,7 @@ local function rightColumn(app, ws, u, x, y, w, h)
     local hint = t(isCopy and 'verify.newLayout.default' or 'verify.defaultName')
     local nv = widgets.input('##vname', u.name, hint, px0, cy, cw, 30)
     if nv and nv ~= u.name then
-      u.name = nv:sub(1, M.NAME_MAX)
+      u.name = layoutCopy.cut(nv, M.NAME_MAX)
     end
     cy = cy + 40
     local cur = app.state().session.current

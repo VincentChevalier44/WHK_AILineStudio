@@ -20,12 +20,15 @@ local F = spline.F
 M.END_CHECK_M = 50 -- m, longueur contrôlée de chaque côté du passage
 M.END_MEDIAN_MAX_M = 0.5 -- m, écart médian maximal aux extrémités
 M.CHANGE_EPS_M = 1e-4 -- m, en dessous un bord n'est pas modifié
-M.YIELD_EVERY = 256 -- points entre deux points de reprise
+M.YIELD_EVERY = 8 -- points mesurés entre deux points de reprise (chaque mesure sonde deux rayons)
 
 -- Écart médian entre bords réels et bords du fichier sur des points donnés (nil si aucun point comparable).
 local function endMedian(re, line, src, list)
   local d = {}
-  for _, i in ipairs(list) do
+  for q, i in ipairs(list) do
+    if q % M.YIELD_EVERY == 0 then
+      platform.yield()
+    end
     local x, y, z = line:pos(i)
     local nx, nz = line:leftNormal(i)
     local l, r = te.measureAt(re, x, y, z, nx, nz)

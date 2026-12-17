@@ -99,22 +99,26 @@ function M.startRealEdges(app, cur)
   if loaded.realEdges or not loaded.fast or not lay or not tracksDir then
     return
   end
-  loaded.realEdges = { state = 'loading' }
+  -- Une seule table, complétée sur place à la fin de la mesure : les contextes déjà construits (diagnostic,
+  -- éditeur) la voient passer de « en cours » à « prête » sans être refaits.
+  local rs = { state = 'loading' }
+  loaded.realEdges = rs
   local job = jobs.start('realEdges', function(j)
     return trackEdges.forLayout(lay, tracksDir, loaded.fast, j)
   end)
   job.onDone = function(j)
-    if j.ok and type(j.result) == 'table' then
-      loaded.realEdges = j.result
-    else
-      loaded.realEdges =
-        { state = 'error', err = { key = 'diag.common.error', params = { message = tostring(j.error) } } }
+    local res = (j.ok and type(j.result) == 'table') and j.result
+      or { state = 'error', err = { key = 'diag.common.error', params = { message = tostring(j.error) } } }
+    rs.state, rs.result, rs.err = res.state, res.result, res.err
+    -- Le diagnostic est refait : l'aperçu de F15 dépend de la mesure.
+    local ws = app.state().ws
+    if ws and ws.loaded == loaded then
+      ws.resultVersion = -1
     end
-    if loaded.realEdges.state == 'ready' then
-      local r = loaded.realEdges.result
-      log.info('edges.ready', { median = r.median, share = r.share, usable = r.usable })
+    if rs.state == 'ready' then
+      log.info('edges.ready', { median = rs.result.median, share = rs.result.share, usable = rs.result.usable })
     else
-      log.warn('edges.failed', { key = loaded.realEdges.err and loaded.realEdges.err.key })
+      log.warn('edges.failed', { key = rs.err and rs.err.key })
     end
   end
   app.run(job)
