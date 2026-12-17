@@ -133,6 +133,8 @@ return function(test)
         t.ok(#st.ws.result.ignored >= 1)
         workspace.ignore(st.ws, first.uid, false)
         t.ok(workspace.undo(st.ws), 'annulation')
+        t.eq(workspace.dirty(st.ws), false, 'tout annulé : document revenu à l’origine')
+        t.eq(#workspace.changedFiles(st.ws), 0)
         app.draw(1440, 900)
         drain(app, st)
         -- Catégories : tout cocher relance le diagnostic.

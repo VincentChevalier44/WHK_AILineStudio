@@ -128,6 +128,22 @@ return function(test)
     t.near(edit.falloff(5, 10), 0.5, 1e-12)
   end)
 
+  test('édition : distances aux bords recalculées pour un point déplacé', function()
+    local doc = stadiumDoc({ side = 6 })
+    local ctx = diagnostics.context({ fast = doc, hints = hints.read('') }, { drs = {} })
+    local d = spline.clone(doc)
+    local line = geometry.line(d, true)
+    edit.shiftLateral(d, line, 20, 1)
+    edit.refresh(d, true, 20, 20, ctx.edges)
+    t.near(d.extra[20].v[F.sideLeft], 5, 0.05, 'bord côté sideLeft')
+    t.near(d.extra[20].v[F.sideRight], 7, 0.05, 'bord côté sideRight')
+    t.eq(d.extra[21].v[F.sideLeft], doc.extra[21].v[F.sideLeft], 'voisin intact')
+    -- Au-delà du bord : 0, jamais négatif.
+    edit.shiftLateral(d, line, 40, 8)
+    edit.refresh(d, true, 40, 40, ctx.edges)
+    t.eq(d.extra[40].v[F.sideLeft], 0)
+  end)
+
   test('commandes : annuler et rétablir exactement, octets identiques', function()
     local doc = stadiumDoc()
     local b0 = { fast = doc, pit = nil, hints = hints.read('') }

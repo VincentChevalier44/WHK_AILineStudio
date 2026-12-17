@@ -99,4 +99,5 @@ return {
   ['diag.metric.finish'] = 'Fin de la zone',
   ['diag.metric.value'] = 'Coefficient de vitesse',
   ['diag.metric.vMax'] = 'Vitesse max dans la zone',
+  ['diag.ui.previewRunning'] = 'Calcul de l’aperçu…',
 }

@@ -7,7 +7,9 @@
 --   point.id     : 0…n−1 ;
 --   forward      : tangente 3D unitaire (confirmé sur fast_lane), recalculée autour des points touchés,
 --                  laissée à 0 là où elle valait 0 (pit_lane, ideal_line) ;
---   radius       : rayon du cercle circonscrit en XZ (confirmé sur fast_lane), toujours positif, même règle.
+--   radius       : rayon du cercle circonscrit en XZ (confirmé sur fast_lane), toujours positif, même règle ;
+--   sideLeft/Right : distances (m) aux bords (confirmé, V-03), recalculées pour les points déplacés depuis les
+--                  bords de référence (diagnostics : edges.margin), laissées à 0 là où elles valaient 0.
 -- Tous les autres champs (rôle non confirmé) sont gardés tels quels : jamais inventés.
 local spline = require('src/core/spline_io')
 
@@ -40,15 +42,30 @@ local function circumRadius(a, b, c)
 end
 M.circumRadius = circumRadius
 
----Recalcule forward et radius des points i0−1…i1+1, puis point.length à partir de i0 et les id.
+---Recalcule forward et radius des points i0−1…i1+1, les distances aux bords des points i0…i1 (si edges est
+---fourni), puis point.length à partir de i0 et les id.
 ---@param doc table
 ---@param closed boolean
 ---@param i0 integer
 ---@param i1 integer   -- inclus ; i1 < i0 sur une boucle = plage qui passe par la fin
-function M.refresh(doc, closed, i0, i1)
+---@param edges table?  -- bords de référence (diagnostics.edgesFromSides ou bords du jeu)
+function M.refresh(doc, closed, i0, i1, edges)
   local n = doc.n
   local p, e = doc.points, doc.extra
   local span = closed and ((i1 - i0) % n) or (i1 - i0)
+  if edges then
+    for j = 0, span do
+      local i = wrap(n, closed, i0 + j)
+      local ev = e[i].v
+      if ev[F.sideLeft] ~= 0 or ev[F.sideRight] ~= 0 then
+        local s, mL, mR = edges.margin(p[i].x, p[i].z)
+        if s then
+          -- Au-delà d'un bord, la distance enregistrée est 0 (jamais négative).
+          ev[F.sideLeft], ev[F.sideRight] = math.max(0, mL), math.max(0, mR)
+        end
+      end
+    end
+  end
   for j = -1, span + 1 do
     local i = i0 + j
     if closed or (i >= 0 and i < n) then
@@ -101,7 +118,8 @@ end
 ---@param intensity number?
 ---@param k number?
 ---@param iters integer?
-function M.smooth(doc, closed, idx, intensity, k, iters)
+---@param edges table?   -- bords de référence : distances aux bords recalculées (voir refresh)
+function M.smooth(doc, closed, idx, intensity, k, iters, edges)
   local n = doc.n
   local m = #idx
   if m < 3 then
@@ -124,7 +142,7 @@ function M.smooth(doc, closed, idx, intensity, k, iters)
       b.x, b.y, b.z = xs[j], ys[j], zs[j]
     end
   end
-  M.refresh(doc, closed, idx[1], idx[m])
+  M.refresh(doc, closed, idx[1], idx[m], edges)
 end
 
 ---Déplace un point latéralement (le long de la normale gauche horizontale de la ligne, en m).

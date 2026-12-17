@@ -177,17 +177,29 @@ end
 
 -- Aperçu de la correction du problème sélectionné : bundle corrigé et problème « après » (même contrôle,
 -- même passage), mis en cache par version du document.
-local function preview(ws, u, e)
-  local p = e.p
-  local key = p.uid .. '#' .. ws.version
-  if u.preview and u.preview.key == key then
-    return u.preview
+-- Le problème « après » recouvre-t-il le passage d'origine ? (abscisses dans le sens de marche ; un passage
+-- avec sFrom > sTo traverse la ligne de départ)
+local function overlaps(p, q, total)
+  local function span(w)
+    local a, b = w.sFrom or 0, w.sTo or w.sFrom or 0
+    if b < a and total then
+      b = b + total
+    end
+    return a, b
   end
-  local pv = { key = key }
-  u.preview = pv
-  if e.status ~= 'open' or not p.fixId then
-    return pv
+  local a1, b1 = span(p.where)
+  local a2, b2 = span(q.where)
+  for _, shift in ipairs({ 0, total or 0, -(total or 0) }) do
+    if a2 + shift <= b1 + 1 and b2 + shift >= a1 - 1 then
+      return true
+    end
   end
+  return false
+end
+
+-- Calcul de l'aperçu (dans une tâche) : bundle corrigé et problème « après » (même contrôle, même passage).
+local function computePreview(ws, p)
+  local pv = {}
   local ctx = ws.result and ws.result.ctx or workspace.context(ws)
   local nb, diff = fixes.apply(p, ws.bundle, ctx, 1)
   if not nb then
@@ -195,30 +207,68 @@ local function preview(ws, u, e)
     return pv
   end
   pv.bundle, pv.diff = nb, diff
-  local okRun, after = pcall(function()
-    local actx =
-      diagnostics.context(nb, ws.loaded, { origin = ws.origin, originLines = ws.originLines, cats = ws.cats })
-    pv.ctx = actx
-    return diagnostics.run(nb, actx, nil, { p.id })
-  end)
-  if okRun then
-    pv.after = false
-    for _, q in ipairs(after.problems) do
-      local a1, b1 = p.where.sFrom or 0, p.where.sTo or 0
-      local a2, b2 = q.where.sFrom or 0, q.where.sTo or 0
-      if q.uid == p.uid or (q.file == p.file and a2 <= b1 + 1 and b2 >= a1 - 1) then
-        pv.after = q
-        break
-      end
+  local actx = diagnostics.context(nb, ws.loaded, { origin = ws.origin, originLines = ws.originLines, cats = ws.cats })
+  pv.ctx = actx
+  local after = diagnostics.run(nb, actx, nil, { p.id })
+  pv.after = false
+  local line = p.where.line == 'pit' and actx.pit or actx.fast
+  for _, q in ipairs(after.problems) do
+    if q.uid == p.uid or (q.file == p.file and overlaps(p, q, line and line.total)) then
+      pv.after = q
+      break
     end
   end
   return pv
 end
 
+-- Aperçu de la correction du problème sélectionné, calculé en tâche de fond et mis en cache par version du
+-- document (aucune correction n'est exécutée pendant le dessin).
+local function preview(app, ws, u, e)
+  local p = e.p
+  local key = p.uid .. '#' .. ws.version
+  if u.preview and u.preview.key == key then
+    return u.preview
+  end
+  local pv = { key = key }
+  u.preview = pv
+  if e.status ~= 'open' or not p.fixId or not fixes.available(p) then
+    return pv
+  end
+  pv.pending = true
+  if u.previewJob and not u.previewJob.done then
+    u.previewJob:cancel()
+  end
+  local version = ws.version
+  local job = jobs.start('preview', function()
+    return computePreview(ws, p)
+  end)
+  job.onDone = function(j)
+    if u.preview ~= pv or ws.version ~= version then
+      return
+    end
+    if j.ok then
+      for k, v in pairs(j.result) do
+        pv[k] = v
+      end
+    else
+      pv.error = { key = 'diag.common.error', params = { message = tostring(j.error) } }
+    end
+    pv.pending = false
+  end
+  u.previewJob = job
+  app.run(job)
+  return pv
+end
+
 ---Applique la correction d'un problème au document de travail (commande annulable).
-function M.applyFix(app, ws, p)
-  local ctx = ws.result and ws.result.ctx or workspace.context(ws)
-  local nb, diff = fixes.apply(p, ws.bundle, ctx, 1)
+function M.applyFix(app, ws, p, pv)
+  local nb, diff
+  if pv and pv.bundle and pv.key == p.uid .. '#' .. ws.version then
+    nb, diff = pv.bundle, pv.diff
+  else
+    local ctx = ws.result and ws.result.ctx or workspace.context(ws)
+    nb, diff = fixes.apply(p, ws.bundle, ctx, 1)
+  end
   if not nb then
     app.dialog({
       title = t('diag.ui.applyFailed'),
@@ -571,6 +621,9 @@ local function beforeAfter(app, ws, e, pv, x, y, w, h)
       if e.p.fixId and not pv.error and e.status == 'open' then
         msg = t('diag.ui.fixUnavailable')
       end
+      if pv.pending then
+        msg = t('diag.ui.previewRunning')
+      end
       draw.rect(vx, py, pw, ph, c.shade)
       draw.textBox(msg, 'body', 12.5, vx + 16, py, pw - 32, ph, 'center', 'center', true, c.text2)
     end
@@ -736,7 +789,7 @@ local function right(app, ws, e, pv, x, y, w, h)
     local canApply = e.status == 'open' and pv.bundle ~= nil and not ws.readOnly
     local label = e.status == 'fixed' and t('diag.ui.st.fixed') or t('diag.ui.apply')
     if widgets.button('##apply', label:upper(), px0, ay, cw, 42, 'green', not canApply, 14) then
-      M.applyFix(app, ws, p)
+      M.applyFix(app, ws, p, pv)
     end
     local hw = (cw - 6) / 2
     local ry = ay + 42 + 8
@@ -881,7 +934,7 @@ function M.draw(app, x, y, w, h)
   if cur then
     u.sel = cur.p.uid
   end
-  local pv = cur and ws.result and preview(ws, u, cur) or {}
+  local pv = cur and ws.result and preview(app, ws, u, cur) or {}
   left(app, ws, list, x, y, M.LEFT_W, bodyH)
   local midW = w - M.LEFT_W - M.RIGHT_W
   center(app, ws, list, cur, pv, x + M.LEFT_W, y, midW, bodyH)

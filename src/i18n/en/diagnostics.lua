@@ -99,4 +99,5 @@ return {
   ['diag.metric.finish'] = 'End of the zone',
   ['diag.metric.value'] = 'Speed factor',
   ['diag.metric.vMax'] = 'Top speed in the zone',
+  ['diag.ui.previewRunning'] = 'Computing the preview…',
 }

@@ -1,6 +1,8 @@
 -- Document de travail d'un tracé importé : bundle courant, origine lue à l'import, pile d'annulation,
 -- diagnostic et états « corrigé / ignoré ». Pur : rien n'est écrit sur disque avant l'enregistrement (§14).
 local commands = require('src/core/commands')
+local ffi = require('ffi')
+local spline = require('src/core/spline_io')
 local diagnostics = require('src/core/diagnostics')
 local platform = require('src/core/platform')
 
@@ -90,6 +92,49 @@ function M.fresh(ws)
   return ws.result ~= nil and ws.resultVersion == ws.version
 end
 
+-- Deux documents spline aux contenus identiques (points, extra et champs Lua) ?
+local function sameDoc(a, b)
+  if a == b then
+    return true
+  end
+  if not a or not b or a.n ~= b.n then
+    return false
+  end
+  if ffi.C.memcmp(a.points, b.points, a.n * spline.POINT_SIZE) ~= 0 then
+    return false
+  end
+  if ffi.C.memcmp(a.extra, b.extra, a.n * spline.EXTRA_SIZE) ~= 0 then
+    return false
+  end
+  for k, v in pairs(a) do
+    if k ~= 'points' and k ~= 'extra' and b[k] ~= v then
+      return false
+    end
+  end
+  for k, v in pairs(b) do
+    if k ~= 'points' and k ~= 'extra' and a[k] ~= v then
+      return false
+    end
+  end
+  return true
+end
+M.sameDoc = sameDoc
+
+-- Un fichier revenu à l'identique de l'origine (annulation, retouche inverse) reprend la référence d'origine :
+-- il n'est plus « modifié » et ne sera pas réécrit.
+local function normalize(ws)
+  for _, k in ipairs({ 'fast', 'pit' }) do
+    if ws.bundle[k] ~= ws.origin[k] and sameDoc(ws.bundle[k], ws.origin[k]) then
+      local b = {}
+      for key, v in pairs(ws.bundle) do
+        b[key] = v
+      end
+      b[k] = ws.origin[k]
+      ws.bundle = b
+    end
+  end
+end
+
 ---Remplace le bundle courant par une version modifiée, par une commande annulable.
 ---@param ws workspace.State
 ---@param label table          -- { key, params }
@@ -99,6 +144,7 @@ function M.commit(ws, label, after)
   local b, changed = ws.stack:push(label, ws.bundle, after)
   if changed then
     ws.bundle = b
+    normalize(ws)
     ws.version = ws.version + 1
   end
   return changed
@@ -110,6 +156,7 @@ function M.undo(ws)
   local b, cmd = ws.stack:undo(ws.bundle)
   if cmd then
     ws.bundle = b
+    normalize(ws)
     ws.version = ws.version + 1
   end
   return cmd
@@ -121,6 +168,7 @@ function M.redo(ws)
   local b, cmd = ws.stack:redo(ws.bundle)
   if cmd then
     ws.bundle = b
+    normalize(ws)
     ws.version = ws.version + 1
   end
   return cmd
