@@ -314,6 +314,40 @@ local function dialogLayer(w, h)
   end
 end
 
+-- Clavier de la fenêtre active (PDR §15.5, §15.6) : dans un dialogue, Entrée = dernier bouton (action proposée),
+-- Échap = premier (annuler) ; ailleurs, Échap quitte les réglages, Ctrl+Entrée ouvre l'étape Enregistrer.
+local function windowKeys()
+  if not (ui.windowFocused and ui.windowFocused()) or ui.anyItemActive() then
+    return
+  end
+  local K = ui.KeyIndex
+  local d = state.dialog
+  if d then
+    local buttons = d.buttons or {}
+    local b
+    if ui.keyboardButtonPressed(K.Escape, false) then
+      b = buttons[1]
+    elseif ui.keyboardButtonPressed(K.Return, false) then
+      b = buttons[#buttons]
+    end
+    if b then
+      state.dialog = nil
+      if b.action then
+        b.action()
+      end
+    end
+    return
+  end
+  if state.screen == 'settings' and ui.keyboardButtonPressed(K.Escape, false) then
+    M.go(state.previous or 'import')
+  elseif ui.keyboardButtonDown(K.Control) and ui.keyboardButtonPressed(K.Return, false) then
+    local ws = state.ws
+    if ws and state.screens.verify and require('src/core/workspace').dirty(ws) and not ws.readOnly then
+      M.go('verify')
+    end
+  end
+end
+
 ---Dessine la fenêtre principale. w, h : taille en pixels.
 function M.draw(wpx, hpx)
   scale.set(wpx, hpx)
@@ -344,6 +378,7 @@ function M.draw(wpx, hpx)
   if state.dialog then
     dialogLayer(w, h)
   end
+  windowKeys()
 end
 
 return M
