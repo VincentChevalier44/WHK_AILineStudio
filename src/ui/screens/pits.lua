@@ -502,7 +502,7 @@ local function rightPanel(app, ws, d, pd, p, x, y, w, h)
   cy = cy + 36
   if
     prefs.whiteLines
-    and widgets.button('##whiteClear', t('pits.white.clear'):upper(), px0, cy, cw, 26, 'dark', false, 11)
+    and widgets.button('##whiteClear', t('pits.white.clear'):upper(), px0, cy, cw, 28, 'dark', false, 11)
   then
     prefs.whiteLines = nil
     savePrefs(app, ws)

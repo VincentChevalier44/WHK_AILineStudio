@@ -509,7 +509,7 @@ local function left(app, ws, list, x, y, w, h)
   if r and #r.skipped > 0 then
     local n = #r.skipped
     local txt = n == 1 and t('diag.ui.skipped1') or t('diag.ui.skipped', { n = n })
-    local clicked, hovered = draw.hit('##skipped', px0, by - 26, cw, 20)
+    local clicked, hovered = draw.hit('##skipped', px0, by - 30, cw, 28)
     draw.textBox(txt, 'body', 11.5, px0, by - 26, cw, 20, 'start', 'center', false, hovered and c.text or c.text2b)
     if clicked then
       local lines = {}

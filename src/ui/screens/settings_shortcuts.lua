@@ -159,7 +159,7 @@ function M.draw(app, x, y, w, h)
       if not e.fixed then
         local bx = x0 + cw - 196
         if
-          widgets.button('##scChange' .. e.id, t('shortcuts.change'):upper(), bx, cy + 7, 92, 26, 'dark', false, 10.5)
+          widgets.button('##scChange' .. e.id, t('shortcuts.change'):upper(), bx, cy + 6, 92, 28, 'dark', false, 10.5)
         then
           u.capturing, u.msg = e.id, nil
         end
@@ -168,9 +168,9 @@ function M.draw(app, x, y, w, h)
             '##scNone' .. e.id,
             t('shortcuts.none'):upper(),
             bx + 96,
-            cy + 7,
+            cy + 6,
             46,
-            26,
+            28,
             'dark',
             not e.combo,
             10.5
@@ -179,7 +179,7 @@ function M.draw(app, x, y, w, h)
           user[e.id] = false
           saveUser(st, user)
         end
-        if widgets.button('##scDef' .. e.id, '↺', bx + 146, cy + 7, 46, 26, 'amber', not e.custom, 12) then
+        if widgets.button('##scDef' .. e.id, '↺', bx + 146, cy + 6, 46, 28, 'amber', not e.custom, 12) then
           user[e.id] = nil
           saveUser(st, user)
         end
@@ -203,10 +203,10 @@ function M.draw(app, x, y, w, h)
   end
   draw.unclip()
   if #rows > maxRows then
-    if widgets.button('##scUp', '▲', x0 + cw - 64, y + 18, 30, 24, 'dark', u.scroll == 0, 10) then
+    if widgets.button('##scUp', '▲', x0 + cw - 64, y + 18, 30, 28, 'dark', u.scroll == 0, 10) then
       u.scroll = u.scroll - 1
     end
-    if widgets.button('##scDn', '▼', x0 + cw - 30, y + 18, 30, 24, 'dark', u.scroll >= #rows - maxRows, 10) then
+    if widgets.button('##scDn', '▼', x0 + cw - 30, y + 18, 30, 28, 'dark', u.scroll >= #rows - maxRows, 10) then
       u.scroll = u.scroll + 1
     end
   end

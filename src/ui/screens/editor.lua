@@ -287,10 +287,10 @@ local function leftRail(app, x, y, w, h)
     cy = cy + 24
   end
   -- En piste.
-  local by = y + h - 92
+  local by = y + h - 98
   if by > cy + 8 then
-    draw.rect(px0, by, cw, 80, c.bgWindow)
-    draw.frame(px0, by, cw, 80, c.line2)
+    draw.rect(px0, by, cw, 86, c.bgWindow)
+    draw.frame(px0, by, cw, 86, c.line2)
     draw.textBox(
       t('editor.ontrack'):upper(),
       'cond',
@@ -307,7 +307,7 @@ local function leftRail(app, x, y, w, h)
     draw.textBox(t('editor.ontrackHint'), 'body', 11, px0 + 10, by + 24, cw - 20, 28, 'start', 'start', true, c.text2)
     local can = st.screens.ontrack ~= nil
     if
-      widgets.button('##ontrack', t('editor.ontrackGo'):upper(), px0 + 10, by + 52, cw - 20, 22, 'dark', not can, 11)
+      widgets.button('##ontrack', t('editor.ontrackGo'):upper(), px0 + 10, by + 52, cw - 20, 28, 'dark', not can, 11)
     then
       app.go('ontrack')
     end
@@ -784,7 +784,7 @@ local function center(app, ws, d, x, y, w, h)
     local cw2 = widgets.buttonWidth(label, 11, 28)
     cx = cx - cw2
     local on = u.chart == mode
-    local clicked = draw.hit('##chart' .. mode, cx, py + 8, cw2, 24)
+    local clicked = draw.hit('##chart' .. mode, cx, py + 6, cw2, 28)
     if on then
       draw.vgradient(cx, py + 8, cw2, 24, c.accentTop, c.accentBottom)
     else
@@ -827,7 +827,7 @@ local function inspector(app, ws, d, x, y, w, h)
   for k, tab in ipairs({ 'corner', 'hints' }) do
     local on = (u.panel or 'corner') == tab
     local bx = px0 + (k - 1) * half
-    local clicked = draw.hit('##insp' .. tab, bx, cy, half, 26)
+    local clicked = draw.hit('##insp' .. tab, bx, cy, half, 28)
     draw.rect(bx, cy + 24, half, 2, on and c.accent or c.line)
     draw.textBox(
       t('editor.panel.' .. tab):upper(),

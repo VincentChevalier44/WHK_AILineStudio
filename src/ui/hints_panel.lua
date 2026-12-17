@@ -166,13 +166,13 @@ function M.draw(app, ws, d, x, y, w, h, commit)
     cy = cy + M.ROW_H
   end
   if #list > maxRows then
-    if widgets.button('##hzUp', '▲', px0 + cw - 64, cy, 30, 22, 'dark', u.scroll == 0, 10) then
+    if widgets.button('##hzUp', '▲', px0 + cw - 64, cy, 30, 28, 'dark', u.scroll == 0, 10) then
       u.scroll = u.scroll - 1
     end
-    if widgets.button('##hzDn', '▼', px0 + cw - 30, cy, 30, 22, 'dark', u.scroll >= #list - maxRows, 10) then
+    if widgets.button('##hzDn', '▼', px0 + cw - 30, cy, 30, 28, 'dark', u.scroll >= #list - maxRows, 10) then
       u.scroll = u.scroll + 1
     end
-    cy = cy + 28
+    cy = cy + 34
   end
   -- Zone sélectionnée : valeur, bornes, suppression.
   local z = u.sel and list[u.sel]
