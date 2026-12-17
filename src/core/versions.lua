@@ -1,0 +1,475 @@
+-- Versions nommées, restauration et rétention (PDR §6 R5, R7 ; §14 étapes 2–3).
+--
+-- <tracé>/ai/WHK_AILineStudio/
+--   versions.json                  index : une entrée par état archivé (les 4 fichiers gérés)
+--   versions/<AAAAMMJJ-HHMMSS>_<nom>/<fichier>
+--
+-- Stockage par contenu : un fichier identique (même SHA-256) à une origine ou à une version déjà archivée n'est
+-- pas recopié, l'entrée y fait référence. La rétention supprime les entrées les plus anciennes (hors entrées
+-- épinglées) et ne supprime un fichier que s'il est sous versions/, référencé par une entrée retirée et par aucune
+-- entrée restante. Les origines ne sont jamais concernées (R2) : elles ne sont pas sous versions/.
+local atomic = require('src/core/atomic')
+local backup = require('src/core/backup')
+local json = require('src/core/json')
+local paths = require('src/core/paths')
+local platform = require('src/core/platform')
+
+local M = {}
+
+M.INDEX = 'versions.json'
+M.DIR = 'versions'
+M.SCHEMA = 1
+M.RETENTION_DEFAULT = 10
+M.RETENTION_MIN = 1
+M.RETENTION_MAX = 100
+M.NAME_MAX = 40 -- octets du nom dans le dossier de version
+
+---@class versions.FileRef
+---@field absent boolean?
+---@field path string?     -- relatif au dossier de l'app, séparateur '/'
+---@field sha256 string?
+---@field size integer?
+
+---@class versions.Entry
+---@field id string
+---@field name string
+---@field date integer
+---@field kind string       -- 'save', 'beforeSave', 'beforeRestore'
+---@field pinned boolean?
+---@field files table<string, versions.FileRef>
+
+local function isHex64(s)
+  return type(s) == 'string' and #s == 64 and s:match('^[0-9a-f]+$') ~= nil
+end
+
+local function indexPath(st)
+  return paths.join(st.ctx.whk, M.INDEX)
+end
+
+local function checkIndex(st, idx)
+  if type(idx) ~= 'table' or idx.schema ~= M.SCHEMA or type(idx.entries) ~= 'table' then
+    return false
+  end
+  if type(idx.retention) ~= 'number' then
+    return false
+  end
+  for _, e in ipairs(idx.entries) do
+    if type(e) ~= 'table' or type(e.id) ~= 'string' or type(e.name) ~= 'string' or type(e.date) ~= 'number' then
+      return false
+    end
+    if type(e.files) ~= 'table' then
+      return false
+    end
+    for _, f in ipairs(backup.FILES) do
+      local r = e.files[f.key]
+      if type(r) ~= 'table' then
+        return false
+      end
+      if r.absent ~= true then
+        if not isHex64(r.sha256) or type(r.size) ~= 'number' or not backup.resolve(st.ctx, r.path) then
+          return false
+        end
+      end
+    end
+  end
+  return true
+end
+
+---Charge l'index (une seule fois par état). Index endommagé : nil + message, jamais réécrit.
+---@param st backup.State
+---@return table?, string?
+function M.load(st)
+  if st.versions then
+    return st.versions
+  end
+  local p = indexPath(st)
+  atomic.recover(st.ctx.base, p)
+  local text = platform.readFile(p)
+  if not text then
+    if platform.exists(p) then
+      return nil, 'index des versions illisible'
+    end
+    st.versions = { schema = M.SCHEMA, retention = M.RETENTION_DEFAULT, entries = {} }
+    return st.versions
+  end
+  local idx = json.decode(text)
+  if not idx or not checkIndex(st, idx) then
+    return nil, 'index des versions endommagé : enregistrement bloqué, aucun fichier modifié'
+  end
+  st.versions = idx
+  return idx
+end
+
+local function saveIndex(st)
+  local text = json.encode(st.versions)
+  return atomic.write(st.ctx.base, indexPath(st), text, function(back)
+    local idx = json.decode(back)
+    return idx ~= nil and checkIndex(st, idx), 'index relu invalide'
+  end)
+end
+
+---Liste des entrées, la plus récente en premier.
+---@param st backup.State
+---@return versions.Entry[]?, string?
+function M.list(st)
+  local idx, e = M.load(st)
+  if not idx then
+    return nil, e
+  end
+  local out = {}
+  for i = #idx.entries, 1, -1 do
+    out[#out + 1] = idx.entries[i]
+  end
+  return out
+end
+
+-- Fichier déjà stocké avec cette empreinte (origine ou version), et toujours présent avec la bonne taille.
+local function findStored(st, key, sha, size)
+  for _, o in ipairs(st.manifest.files[key].origins) do
+    if o.sha256 == sha and o.size == size then
+      local p = backup.resolve(st.ctx, o.file)
+      if p and platform.fileSize(p) == size then
+        return o.file
+      end
+    end
+  end
+  for _, e in ipairs(st.versions.entries) do
+    local r = e.files[key]
+    if r and r.sha256 == sha and r.size == size then
+      local p = backup.resolve(st.ctx, r.path)
+      if p and platform.fileSize(p) == size then
+        return r.path
+      end
+    end
+  end
+  return nil
+end
+
+local function newId(st, name)
+  local stamp = os.date('%Y%m%d-%H%M%S', platform.now())
+  local safe = paths.safeName(name, M.NAME_MAX) or 'version'
+  local id = stamp .. '_' .. safe
+  local i = 2
+  while platform.exists(paths.join(st.ctx.whk, M.DIR, id)) do
+    id = stamp .. '_' .. safe .. '-' .. i
+    i = i + 1
+  end
+  return id
+end
+
+local function sameFiles(a, b)
+  for _, f in ipairs(backup.FILES) do
+    local x, y = a[f.key], b[f.key]
+    if (x.absent == true) ~= (y.absent == true) or x.sha256 ~= y.sha256 then
+      return false
+    end
+  end
+  return true
+end
+
+---Archive l'état actuel des fichiers en jeu (R5). Les contenus sont relus et hachés (pas de cache).
+---reuse : si l'état est identique à la dernière entrée, aucune nouvelle entrée n'est créée.
+---@param st backup.State
+---@param name string
+---@param kind string
+---@param reuse boolean?
+---@return versions.Entry?, string?
+function M.archive(st, name, kind, reuse)
+  local idx, ie = M.load(st)
+  if not idx then
+    return nil, ie
+  end
+  name = (type(name) == 'string' and name ~= '') and name:sub(1, 120) or 'version'
+  local id = newId(st, name)
+  local dirRel = M.DIR .. '/' .. id
+  local dir = paths.join(st.ctx.whk, M.DIR, id)
+  local created = {}
+  local entry = { id = id, name = name, date = platform.now(), kind = kind, files = {} }
+  local function undo(msg)
+    for _, p in ipairs(created) do
+      platform.deleteFile(p)
+    end
+    if platform.dirExists(dir) then
+      platform.deleteDir(dir)
+    end
+    return nil, msg
+  end
+  for _, f in ipairs(backup.FILES) do
+    local state, e = backup.fileState(st.ctx.path[f.key], nil, true)
+    if not state then
+      return undo(e)
+    end
+    if state.absent then
+      entry.files[f.key] = { absent = true }
+    else
+      local rel = findStored(st, f.key, state.sha256, state.size)
+      if not rel then
+        if not platform.dirExists(dir) then
+          local ok, de = platform.createDir(dir)
+          if not ok then
+            return undo('dossier de version impossible à créer (' .. tostring(de) .. ')')
+          end
+        end
+        rel = dirRel .. '/' .. f.name
+        local target = paths.join(dir, f.name)
+        local ok, ce = atomic.create(st.ctx.base, target, state.data)
+        if not ok then
+          return undo('archivage impossible (' .. tostring(ce) .. ')')
+        end
+        created[#created + 1] = target
+      end
+      entry.files[f.key] = { path = rel, sha256 = state.sha256, size = state.size }
+    end
+    state.data = nil
+  end
+  local last = idx.entries[#idx.entries]
+  if reuse and last and #created == 0 and sameFiles(last.files, entry.files) then
+    return last
+  end
+  idx.entries[#idx.entries + 1] = entry
+  local ok, se = saveIndex(st)
+  if not ok then
+    table.remove(idx.entries)
+    return undo('index des versions impossible à écrire (' .. tostring(se) .. ')')
+  end
+  M.prune(st)
+  return entry
+end
+
+---Applique la rétention (non bloquant : un fichier impossible à supprimer reste sur le disque).
+---@param st backup.State
+function M.prune(st)
+  local idx = st.versions
+  local unpinned = 0
+  for _, e in ipairs(idx.entries) do
+    if not e.pinned then
+      unpinned = unpinned + 1
+    end
+  end
+  local excess = unpinned - idx.retention
+  if excess <= 0 then
+    return
+  end
+  local removed, kept = {}, {}
+  for _, e in ipairs(idx.entries) do
+    if excess > 0 and not e.pinned then
+      removed[#removed + 1] = e
+      excess = excess - 1
+    else
+      kept[#kept + 1] = e
+    end
+  end
+  idx.entries = kept
+  if not saveIndex(st) then
+    -- Index non réécrit : on garde tout, rien n'est supprimé.
+    for i = #removed, 1, -1 do
+      table.insert(idx.entries, 1, removed[i])
+    end
+    return
+  end
+  local used = {}
+  for _, e in ipairs(kept) do
+    for _, r in pairs(e.files) do
+      if r.path then
+        used[r.path] = true
+      end
+    end
+  end
+  local prefix = M.DIR .. '/'
+  for _, e in ipairs(removed) do
+    for _, r in pairs(e.files) do
+      if r.path and not used[r.path] and r.path:sub(1, #prefix) == prefix then
+        local p = backup.resolve(st.ctx, r.path)
+        if p and paths.checkInside(paths.join(st.ctx.whk, M.DIR), p) then
+          platform.deleteFile(p)
+        end
+      end
+    end
+    local dir = backup.resolve(st.ctx, prefix .. e.id)
+    if dir and platform.dirExists(dir) then
+      platform.deleteDir(dir) -- échoue sans dommage si le dossier n'est pas vide
+    end
+  end
+end
+
+---Règle la rétention (bornée).
+---@param st backup.State
+---@param n integer
+---@return boolean ok, string? err
+function M.setRetention(st, n)
+  local idx, e = M.load(st)
+  if not idx then
+    return false, e
+  end
+  n = math.floor(tonumber(n) or M.RETENTION_DEFAULT)
+  idx.retention = math.max(M.RETENTION_MIN, math.min(M.RETENTION_MAX, n))
+  local ok, se = saveIndex(st)
+  if ok then
+    M.prune(st)
+  end
+  return ok, se
+end
+
+---Épingle ou libère une entrée (une entrée épinglée échappe à la rétention).
+---@param st backup.State
+---@param id string
+---@param pinned boolean
+---@return boolean ok, string? err
+function M.setPinned(st, id, pinned)
+  local idx, e = M.load(st)
+  if not idx then
+    return false, e
+  end
+  for _, en in ipairs(idx.entries) do
+    if en.id == id then
+      en.pinned = pinned and true or nil
+      return saveIndex(st)
+    end
+  end
+  return false, 'version introuvable'
+end
+
+---@class versions.WriteResult
+---@field ok boolean
+---@field written string[]   -- clés écrites
+---@field failed string?     -- clé en échec
+---@field error string?
+---@field archived versions.Entry?
+
+-- Écrit un ensemble de fichiers : enregistrement des empreintes (R3), puis écriture atomique de chacun (R6).
+-- contents : clé -> octets, ou false pour supprimer. validate : clé -> fonction de validation (facultatif).
+local function writeSet(st, contents, validate)
+  local shas = {}
+  for key, data in pairs(contents) do
+    assert(backup.SPEC[key], 'versions : fichier inconnu ' .. tostring(key))
+    shas[key] = data and platform.sha256(data) or false
+  end
+  local ok, e = backup.registerWrites(st, shas)
+  if not ok then
+    return { ok = false, written = {}, error = 'manifeste impossible à mettre à jour (' .. tostring(e) .. ')' }
+  end
+  local written = {}
+  for _, f in ipairs(backup.FILES) do
+    local data = contents[f.key]
+    if data ~= nil then
+      local wok, we
+      if data == false then
+        wok, we = atomic.remove(st.ctx.base, st.ctx.path[f.key])
+      else
+        wok, we = atomic.write(st.ctx.base, st.ctx.path[f.key], data, validate and validate[f.key])
+      end
+      if not wok then
+        backup.afterWrites(st, shas)
+        return { ok = false, written = written, failed = f.key, error = we }
+      end
+      written[#written + 1] = f.key
+    end
+  end
+  backup.afterWrites(st, shas)
+  return { ok = true, written = written }
+end
+
+---Enregistrement (§14 étapes 2–3) : archivage de l'état actuel (R5), puis écriture atomique (R6).
+---mode 'version' : l'état écrit est aussi archivé sous le nom donné ; mode 'overwrite' : non.
+---@param st backup.State
+---@param contents table<string, string|false>
+---@param opts {mode:string, name:string?, validate:table<string,function>?}
+---@return versions.WriteResult
+function M.save(st, contents, opts)
+  local before, e = M.archive(st, 'Avant enregistrement', 'beforeSave', true)
+  if not before then
+    return { ok = false, written = {}, error = 'archivage avant enregistrement impossible : ' .. tostring(e) }
+  end
+  local res = writeSet(st, contents, opts.validate)
+  res.archived = before
+  if res.ok and opts.mode == 'version' then
+    local saved, se = M.archive(st, opts.name or 'Version', 'save')
+    if not saved then
+      -- Les fichiers sont écrits et l'état précédent est archivé : seul le nom de cette version manque.
+      res.error = "enregistré, mais la version nommée n'a pas pu être archivée : " .. tostring(se)
+    end
+  end
+  return res
+end
+
+---Cible de restauration : une version de l'index, ou les origines ('first' : premier import ; 'latest' : la
+---plus récente de chaque fichier).
+---@param st backup.State
+---@param spec {id:string?, origin:string?}
+---@return table<string, versions.FileRef>?, string?
+function M.target(st, spec)
+  if spec.id then
+    local idx, e = M.load(st)
+    if not idx then
+      return nil, e
+    end
+    for _, en in ipairs(idx.entries) do
+      if en.id == spec.id then
+        return en.files
+      end
+    end
+    return nil, 'version introuvable'
+  end
+  local out = {}
+  for _, f in ipairs(backup.FILES) do
+    local origins = st.manifest.files[f.key].origins
+    local o = spec.origin == 'latest' and origins[#origins] or origins[1]
+    out[f.key] = o.absent and { absent = true } or { path = o.file, sha256 = o.sha256, size = o.size }
+  end
+  return out
+end
+
+---Restauration (R7) : tous les fichiers de la cible sont relus et vérifiés AVANT toute écriture ; l'état actuel
+---est archivé ; puis chaque fichier est écrit de façon atomique. La confirmation est demandée par l'interface.
+---@param st backup.State
+---@param spec {id:string?, origin:string?}
+---@return versions.WriteResult
+function M.restore(st, spec)
+  local files, e = M.target(st, spec)
+  if not files then
+    return { ok = false, written = {}, error = e }
+  end
+  local contents = {}
+  for _, f in ipairs(backup.FILES) do
+    local r = files[f.key]
+    if r.absent then
+      contents[f.key] = false
+    else
+      local p = backup.resolve(st.ctx, r.path)
+      local data = p and platform.readFile(p)
+      if not data or #data ~= r.size or platform.sha256(data) ~= r.sha256 then
+        return { ok = false, written = {}, error = 'copie endommagée ou absente : ' .. tostring(r.path) }
+      end
+      contents[f.key] = data
+    end
+  end
+  -- Fichiers déjà identiques : rien à écrire.
+  for _, f in ipairs(backup.FILES) do
+    local cur = backup.fileState(st.ctx.path[f.key], nil, false)
+    local want = files[f.key]
+    if cur and ((cur.absent and want.absent) or (not cur.absent and cur.sha256 == want.sha256)) then
+      contents[f.key] = nil
+    end
+  end
+  if next(contents) == nil then
+    return { ok = true, written = {} }
+  end
+  local before, ae = M.archive(st, 'Avant restauration', 'beforeRestore')
+  if not before then
+    return { ok = false, written = {}, error = 'archivage avant restauration impossible : ' .. tostring(ae) }
+  end
+  local validate = {}
+  for key, data in pairs(contents) do
+    if data then
+      local sha = files[key].sha256
+      validate[key] = function(back)
+        return platform.sha256(back) == sha, 'empreinte différente après écriture'
+      end
+    end
+  end
+  local res = writeSet(st, contents, validate)
+  res.archived = before
+  return res
+end
+
+return M

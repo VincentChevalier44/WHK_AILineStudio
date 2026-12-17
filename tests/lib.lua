@@ -11,6 +11,8 @@ function M.suite(name, fn)
   current = name
   fn(function(caseName, f)
     local ok, e = xpcall(f, debug.traceback)
+    -- Un cas qui échoue au milieu ne laisse jamais une plateforme simulée aux cas suivants.
+    require('src/core/platform').reset()
     if ok then
       passed = passed + 1
     else

@@ -6,6 +6,13 @@
 -- Toute fonction non fournie par l'implémentation active échoue proprement (nil, message), jamais en silence.
 local M = {}
 
+---@class platform.Attr
+---@field size integer
+---@field mtime integer       -- dernière écriture, secondes depuis l'époque
+---@field isDirectory boolean
+---@field isLink boolean      -- point d'analyse (lien symbolique, jonction)
+---@field readOnly boolean
+
 ---@class platform.Impl
 ---@field readFile fun(path:string):(string?, string?)
 ---@field writeFile fun(path:string, data:string):(boolean, string?)
@@ -14,11 +21,13 @@ local M = {}
 ---@field createDir fun(path:string):(boolean, string?)
 ---@field copyFile fun(src:string, dst:string, failIfExists:boolean):(boolean, string?)
 ---@field replaceFile fun(dst:string, src:string):(boolean, string?)
----@field moveFile fun(src:string, dst:string):(boolean, string?)
+---@field moveFile fun(src:string, dst:string, replace:boolean?):(boolean, string?)  -- renommage (même volume)
 ---@field deleteFile fun(path:string):(boolean, string?)
+---@field deleteDir fun(path:string):(boolean, string?)        -- dossier vide seulement
 ---@field listDir fun(path:string):(string[]?, string?)   -- noms (fichiers et dossiers)
 ---@field isLink fun(path:string):boolean
 ---@field fileSize fun(path:string):integer?
+---@field attributes fun(path:string):platform.Attr?          -- nil si absent
 ---@field now fun():integer                                   -- secondes depuis l'époque
 ---@field sha256 fun(data:string):string?                     -- hexadécimal minuscule, ou nil si indisponible
 
@@ -57,6 +66,7 @@ local default = {
   replaceFile = unavailable('replaceFile'),
   moveFile = unavailable('moveFile'),
   deleteFile = unavailable('deleteFile'),
+  deleteDir = unavailable('deleteDir'),
   listDir = unavailable('listDir'),
   isLink = function()
     return false
@@ -69,6 +79,16 @@ local default = {
     local n = f:seek('end')
     f:close()
     return n
+  end,
+  -- Hors jeu, la date de modification n'est pas connue : mtime = 0 force le recalcul des empreintes.
+  attributes = function(path)
+    local f = io.open(path, 'rb')
+    if not f then
+      return nil
+    end
+    local n = f:seek('end')
+    f:close()
+    return { size = n, mtime = 0, isDirectory = false, isLink = false, readOnly = false }
   end,
   now = function()
     return os.time()
@@ -101,9 +121,11 @@ local NAMES = {
   'replaceFile',
   'moveFile',
   'deleteFile',
+  'deleteDir',
   'listDir',
   'isLink',
   'fileSize',
+  'attributes',
   'now',
   'sha256',
 }

@@ -9,6 +9,9 @@ local SUITES = {
   'tests/test_ini_io',
   'tests/test_hints_io',
   'tests/test_paths',
+  'tests/test_json',
+  'tests/test_atomic',
+  'tests/test_backup',
 }
 
 local filter = arg and arg[1]

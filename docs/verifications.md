@@ -55,10 +55,12 @@ APIs relevées dans le SDK de 0.3.2-preview2, par ligne de `ac_apps/lib.lua` :
 - **Fenêtre** : `ui.windowSize()`, `ui.windowResizing()` et `ac.setWindowSizeConstraints(windowID, min, max)`. Les apps WHK déclarent `SIZE` et `MIN_SIZE` dans `manifest.ini` (SuperHUD 870×729 et 480×390, AdvancedIA 765×595 et 480×390).
 - **Divers** : `os.openURL(url)` et `ui.setClipboardText` (§15.7), `ui.pushDWriteFont` (polices), `ffi`.
 
-**À tester en jeu (procédure T-01)** :
-1. Une app de test écrit `test.tmp` dans `content/tracks/<copie de test>/ai/WHK_AILineStudio/`.
-2. Elle remplace un fichier par `io.replaceFile`.
-3. Elle vérifie qu'aucun `.bak` n'apparaît.
+**À tester en jeu (procédure T-01)**, mise à jour à J2. L'app n'utilise plus `io.replaceFile` (qui laisse un `.bak` pouvant appartenir à un autre outil), mais les primitives de `src/core/atomic.lua`. Dans `<tracé>/ai/WHK_AILineStudio/selftest/`, la fenêtre Auto-test :
+1. écrit `a.bin` par `io.save` (sans `ensure`) et le relit à l'identique ;
+2. renomme `a.bin` en `b.bin` par `io.move(…, false)`, et vérifie que le renommage échoue si `b.bin` existe déjà ;
+3. supprime `b.bin` par `io.deleteFile`, crée et retire un dossier vide (`io.createDir`, `io.deleteDir`) ;
+4. lit `io.getAttributes` : `fileSize` exact, `lastWriteTime` non nul et modifié par une écriture, `isReparsePoint` faux ;
+5. vérifie qu'aucun fichier n'est apparu hors de `selftest/`.
 
 C'est la condition de J2 : si CSP refuse les écritures sous `content/tracks`, l'architecture §6 change.
 
@@ -270,6 +272,6 @@ Le détail et les SHA-256 sont dans `tests/fixtures/PROVENANCE.md`. Seuls les fi
 
 ## Tests en jeu à mener (à faire par l'utilisateur ou avec lui, sur **copies** de circuits)
 
-T-01 écritures et remplacement atomique sous `content/tracks` · T-02 ligne sans grille (`hasGrid = 0`) acceptée · T-03 champs recalculés · T-04 effet de `HINT VALUE` · T-05 nœuds `AC_*` · T-06 bords et vibreurs · T-07 lignes blanches · T-09 panneaux · T-10/T-10b `setAISpline` et enregistreur natif · T-11 relance de session · T-13 caches · T-15 capture du clavier · T-16 `Ctrl+Alt+lettre`.
+T-01 écritures, renommage et attributs sous `content/tracks` (primitives d'`atomic`) · T-02 ligne sans grille (`hasGrid = 0`) acceptée · T-03 champs recalculés · T-04 effet de `HINT VALUE` · T-05 nœuds `AC_*` · T-06 bords et vibreurs · T-07 lignes blanches · T-09 panneaux · T-10/T-10b `setAISpline` et enregistreur natif · T-11 relance de session · T-13 caches · T-15 capture du clavier · T-16 `Ctrl+Alt+lettre`.
 
 **État de J0 : non accepté.** Les preuves hors jeu sont réunies. Les points marqués « en attente » demandent une session de jeu. **J1** (lecture et écriture octet pour octet) repose sur V-02, qui est confirmé, et sur le format de V-04. Pour V-04, l'inventaire des sections et des clés suffit à lire et écrire `ai_hints.ini` en préservant tout. L'effet en jeu n'est pas nécessaire à J1. Il peut démarrer dès que les outils de qualité sont disponibles, si l'utilisateur l'accepte.

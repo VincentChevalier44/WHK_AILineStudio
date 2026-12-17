@@ -65,13 +65,15 @@ for _, pat in ipairs({ 'ai_hints.ini', 'drs_zones.ini' }) do
     end
   end
 end
-io.write(('.ai : %d lus, %d valides, %d réécrits différents, %d illisibles (%.1f s)\n'):format(
-  stats.ai,
-  stats.aiOk,
-  stats.aiMismatch,
-  stats.unreadable,
-  tAi
-))
+io.write(
+  ('.ai : %d lus, %d valides, %d réécrits différents, %d illisibles (%.1f s)\n'):format(
+    stats.ai,
+    stats.aiOk,
+    stats.aiMismatch,
+    stats.unreadable,
+    tAi
+  )
+)
 for code, n in pairs(codes) do
   io.write(('  refus %s : %d\n'):format(code, n))
 end
