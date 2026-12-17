@@ -249,6 +249,15 @@ function M.read(data)
   return doc
 end
 
+-- Contournement d'un défaut du compilateur LuaJIT (constaté avec LuaJIT 2.1, GC64) : une trace qui part de la fin
+-- de read et enchaîne sur l'appel suivant (nouvelles allocations ffi) fait planter le processus quand le
+-- ramasse-miettes passe, avec les optimisations fwd / cse actives. read reste interprétée ; les fonctions qu'elle
+-- appelle gardent le JIT. Coût mesuré : Nordschleife 0,02 → 0,04 s, Isle of Man 0,19 → 0,26 s.
+-- Cas reproduit : tests/test_jit_read.lua.
+if rawget(_G, 'jit') and jit.off then
+  jit.off(M.read)
+end
+
 ---Sérialise une spline. Pour un document relu sans modification, le résultat est identique au fichier.
 ---@param doc spline.Doc
 ---@return string

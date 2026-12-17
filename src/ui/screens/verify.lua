@@ -1,6 +1,7 @@
 -- Écran 04 Tester, valider, enregistrer (PDR §13–§14, maquette « Verifier »). Contrôles automatiques, comparaison
 -- origine / modifiée, test en piste, enregistrement. L'écriture passe par versions.save : archivage de l'état
 -- actuel (R5), puis écriture atomique avec relecture (R6) ; l'origine n'est jamais touchée (R2).
+local log = require('src/core/log')
 local corner = require('src/core/corner_ops')
 local diagnosticScreen = require('src/ui/screens/diagnostic')
 local diagnostics = require('src/core/diagnostics')
@@ -417,6 +418,11 @@ local function startSave(app, ws, u)
     local res = j.ok and j.result or { ok = false, error = tostring(j.error) }
     if res.ok then
       u.saved = { files = res.written, warn = res.error }
+      log.info('save', { mode = u.mode, files = table.concat(res.written, ',') })
+      -- Les modifications sont dans les fichiers du jeu : la session sauvegardée automatiquement est retirée.
+      if app.autosaveClear then
+        app.autosaveClear()
+      end
       -- Relance de session demandée (T-11 validé, hors ligne).
       local restart = st.actions and st.actions.restartSession
       if u.opts.reload and restart and selftest.passed(st.selftest, 'T-11', st.env) and not st.session.online then
@@ -435,6 +441,7 @@ local function startSave(app, ws, u)
         buttons = { { label = t('common.ok'), style = 'gold' } },
       })
     else
+      log.error('save.failed', { error = tostring(res.error) })
       local body = t('verify.failedBody', { message = tostring(res.error) })
       if res.notRestored and #res.notRestored > 0 then
         body = body .. '\n' .. t('verify.notRestored', { files = table.concat(res.notRestored, ', ') })

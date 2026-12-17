@@ -300,6 +300,9 @@ return function(test)
           end
           up.phase = 'idle'
         end
+        fakecsp.clicks['##logCopy'] = true
+        drawAll(app, st)
+        t.ok(st.ui.about.logMsg ~= nil, 'copie du journal : message affiché')
         st.ui.settings.tab = 'general'
         app.update(0.016)
         st.ws.readOnly = true

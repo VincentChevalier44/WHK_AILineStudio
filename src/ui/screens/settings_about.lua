@@ -4,6 +4,7 @@
 local app_info = require('src/core/app_info')
 local draw = require('src/ui/draw')
 local i18n = require('src/i18n/init')
+local log = require('src/core/log')
 local paths = require('src/core/paths')
 local platform = require('src/core/platform')
 local theme = require('src/ui/theme')
@@ -336,6 +337,27 @@ local function aboutCard(app, x, y, w, h)
   ry = updateBlock(app, cx, ry + 14, cw) + 6
   draw.textBox(t('about.report'), 'bodySemi', 12.5, cx, ry, cw, 20, 'start', 'center', false, c.text)
   draw.textBox(t('about.reportNote'), 'body', 11, cx, ry + 20, cw, 30, 'start', 'start', true, c.text3)
+  -- Journal (§15.8) : écrit d'abord sur disque, puis montré dans l'Explorateur ou copié (déjà nettoyé des chemins
+  -- personnels et identifiants par src/core/log.lua).
+  local st = app.state()
+  local uu = st.ui.about
+  ry = ry + 56
+  local sl, cl = t('about.log.show'), t('about.log.copy')
+  local sw, cw2 = widgets.buttonWidth(sl, 11, 28), widgets.buttonWidth(cl, 11, 28)
+  local dir = st.settings.dir
+  if widgets.button('##logShow', sl:upper(), cx, ry, sw, 30, 'dark', not dir, 11) then
+    log.flush()
+    local file = dir and paths.join(dir, log.FILES[1])
+    uu.logMsg = (file and platform.showInExplorer(file)) and nil or 'about.log.failed'
+  end
+  if widgets.button('##logCopy', cl:upper(), cx + sw + 8, ry, cw2, 30, 'dark', false, 11) then
+    local ok = platform.setClipboard(log.export())
+    uu.logMsg = ok and 'about.log.copied' or 'about.log.failed'
+  end
+  if uu.logMsg then
+    local col = uu.logMsg == 'about.log.copied' and c.ok or c.warnText
+    draw.textBox(t(uu.logMsg), 'body', 11, cx, ry + 34, cw, 18, 'start', 'center', false, col)
+  end
 end
 
 function M.draw(app, x, y, w, h)

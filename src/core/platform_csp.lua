@@ -240,6 +240,13 @@ function M.impl()
       end
       return guarded('os', 'openURL', url)
     end,
+    -- os.showInExplorer (l. 4641) : ouvre le dossier du fichier et le sélectionne (journal, §15.8).
+    showInExplorer = function(path)
+      if type(path) ~= 'string' or path == '' then
+        return false, 'chemin attendu'
+      end
+      return guarded('os', 'showInExplorer', path)
+    end,
     -- ac.setClipboardText (l. 4027 ; ui.setClipboardText, l. 14611, est déclaré obsolète par le SDK).
     setClipboard = function(text)
       if type(text) ~= 'string' then

@@ -38,6 +38,7 @@ local M = {}
 ---@field restartApp fun():(boolean, string?)
 ---@field openURL fun(url:string):(boolean, string?)
 ---@field setClipboard fun(text:string):(boolean, string?)
+---@field showInExplorer fun(path:string):(boolean, string?)  -- montre un fichier dans l'Explorateur
 
 -- Réponse d'une requête : err (nil si la requête a abouti), statut HTTP, corps. Appelé une seule fois.
 ---@alias platform.HttpCallback fun(err:string?, status:integer?, body:string?)
@@ -127,6 +128,7 @@ local default = {
   restartApp = unavailable('restartApp'),
   openURL = unavailable('openURL'),
   setClipboard = unavailable('setClipboard'),
+  showInExplorer = unavailable('showInExplorer'),
 }
 
 local impl = default
@@ -167,6 +169,7 @@ local NAMES = {
   'restartApp',
   'openURL',
   'setClipboard',
+  'showInExplorer',
 }
 for _, name in ipairs(NAMES) do
   M[name] = function(...)

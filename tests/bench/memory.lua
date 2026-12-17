@@ -36,7 +36,20 @@ end
 collectgarbage('collect')
 local m2 = collectgarbage('count')
 print(('fichier %.1f Mo, %d points, longueur %.0f m'):format(#data / 1e6, doc.n, line.total))
-print(('lecture %.2f s · géométrie %.2f s · diagnostic %.2f s (%d problèmes) · écriture %.2f s · grille %.2f s'):format(
-  tRead, tLine, tDiag, #res.problems, tWrite, tGrid))
-print(('tas Lua : document %.1f Mo, après analyse %.1f Mo (hors octets du fichier) ; identique : %s'):format(
-  (m1 - m0) / 1024, (m2 - m0) / 1024, tostring(out == data)))
+print(
+  ('lecture %.2f s · géométrie %.2f s · diagnostic %.2f s (%d problèmes) · écriture %.2f s · grille %.2f s'):format(
+    tRead,
+    tLine,
+    tDiag,
+    #res.problems,
+    tWrite,
+    tGrid
+  )
+)
+print(
+  ('tas Lua : document %.1f Mo, après analyse %.1f Mo (hors octets du fichier) ; identique : %s'):format(
+    (m1 - m0) / 1024,
+    (m2 - m0) / 1024,
+    tostring(out == data)
+  )
+)

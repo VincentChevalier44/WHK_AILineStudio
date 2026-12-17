@@ -60,6 +60,25 @@ local started, startError = pcall(function()
 end)
 
 local lastError
+local log = require('src/core/log')
+
+-- Erreur attrapée : affichée, et notée une fois dans le journal (pas à chaque frame).
+local function caught(e)
+  local msg = tostring(e)
+  if msg ~= lastError then
+    log.error('caught', { message = msg })
+  end
+  lastError = msg
+end
+
+-- Fermeture ou rechargement de l'app : dernière sauvegarde de session et vidage du journal.
+if ac.onRelease then
+  ac.onRelease(function()
+    if started then
+      pcall(app.release)
+    end
+  end)
+end
 
 -- Rendu 3D de la ligne (manifest : [RENDER_CALLBACKS] TRANSPARENT = draw3D).
 function script.draw3D()
@@ -70,7 +89,7 @@ function script.draw3D()
   local ok, e = pcall(app.draw3D)
   measure('draw3D', t0)
   if not ok then
-    lastError = tostring(e)
+    caught(e)
   end
 end
 
@@ -83,7 +102,7 @@ function script.update(dt)
   local ok, e = pcall(app.update, dt)
   measure('update', t0)
   if not ok then
-    lastError = tostring(e)
+    caught(e)
   end
 end
 
@@ -99,7 +118,7 @@ function script.windowMain()
   local ok, e = pcall(app.draw, size.x, size.y)
   measure('draw', t0)
   if not ok then
-    lastError = tostring(e)
+    caught(e)
   end
   if lastError then
     ui.setCursor(vec2(16, size.y - 28))

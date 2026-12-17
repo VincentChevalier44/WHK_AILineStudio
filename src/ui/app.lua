@@ -6,7 +6,10 @@ local jobs = require('src/core/jobs')
 local scale = require('src/ui/scale')
 local selftest = require('src/core/selftest')
 local session = require('src/core/session')
+local autosave = require('src/core/autosave')
 local langpacks = require('src/core/langpacks')
+local log = require('src/core/log')
+local platform = require('src/core/platform')
 local settings = require('src/core/settings')
 local updater = require('src/core/updater')
 local shortcutsCore = require('src/core/shortcuts')
@@ -34,11 +37,17 @@ M.FOOTER_H = 28
 ---@field env string
 
 local state
+local autosaveTick
 
 ---Initialise l'app (une fois).
 ---@param opts table -- tracksDir, settingsDir, online, inGame, game (fonction), sim (src/game/sim.lua), env
 ---@return app.State
 function M.init(opts)
+  -- Journal local (§15.8) : ouvert d'abord, pour noter la suite du lancement.
+  if opts.settingsDir then
+    log.open(opts.settingsDir)
+  end
+  log.info('start', { version = require('src/core/app_info').VERSION, env = opts.env, inGame = opts.inGame })
   local store = settings.load(opts.settingsDir)
   -- Packs de langue installés chargés avant d'appliquer la langue réglée (sinon retour silencieux à l'anglais).
   local packs = langpacks.new(opts.settingsDir)
@@ -84,6 +93,7 @@ function M.init(opts)
   end
   if opts.recovered then
     local r = opts.recovered
+    log.warn('update.recover', { outcome = r.outcome, from = r.from, to = r.to })
     M.dialog({
       title = t('update.title'),
       body = t('update.recover.' .. r.outcome, { from = r.from or '', to = r.to or '' }),
@@ -143,6 +153,149 @@ function M.run(job)
   state.jobs[#state.jobs + 1] = job
 end
 
+-- Sauvegarde automatique de la session (§16) ---------------------------------------------------------------------
+-- Pour chaque nouveau document : recherche d'une session à reprendre (tâche), proposition, puis seulement ensuite
+-- sauvegardes toutes les autosave.INTERVAL_S s si le document a changé. Ses tâches ont leur propre liste : elles ne
+-- bloquent ni annuler / rétablir ni l'indicateur des tâches de l'utilisateur.
+
+local function autosaveJob(as, name, fn, done)
+  local job = jobs.start(name, fn)
+  job.onDone = function(j)
+    as.job = nil
+    done(j.ok, j.ok and j.result or tostring(j.error))
+  end
+  as.job = job
+end
+
+local function autosaveActive(as, sess)
+  as.sess = sess or autosave.new(state.settings.dir, as.circuit, as.layout)
+  as.phase = as.sess and 'active' or 'off'
+end
+
+local function autosaveOffer(as, info)
+  local ws = as.ws
+  local dir = state.settings.dir
+  local date = info.savedAt and os.date('%d/%m/%Y %H:%M', info.savedAt) or '—'
+  M.dialog({
+    title = t('autosave.title'),
+    body = t('autosave.offer', { date = date, undo = info.undo or 0 })
+      .. (info.truncated and ('\n' .. t('autosave.truncated')) or ''),
+    buttons = {
+      {
+        label = t('autosave.ignore'),
+        style = 'dark',
+        action = function()
+          log.info('autosave.ignored')
+          autosaveActive(as)
+        end,
+      },
+      {
+        label = t('autosave.resume'),
+        style = 'gold',
+        action = function()
+          as.phase = 'loading'
+          autosaveJob(as, 'autosave', function()
+            return { autosave.load(dir, as.circuit, as.layout, ws) }
+          end, function(ok, r)
+            local sess, why = ok and r[1], ok and r[2] or r
+            if sess then
+              log.info('autosave.restored', { undo = type(why) == 'table' and why.undo or nil })
+              autosaveActive(as, sess)
+            else
+              log.warn('autosave.loadFailed', { reason = tostring(why), detail = ok and r[3] or nil })
+              autosaveActive(as)
+              M.dialog({
+                title = t('autosave.title'),
+                body = t('autosave.loadFailed', { reason = t('autosave.why.' .. tostring(why)) }),
+                color = c.error,
+                buttons = { { label = t('common.ok'), style = 'gold' } },
+              })
+            end
+          end)
+        end,
+      },
+    },
+  })
+end
+
+autosaveTick = function()
+  local ws, dir = state.ws, state.settings.dir
+  local as = state.autosave
+  if not ws or not dir or not ws.layout then
+    return
+  end
+  if not as or as.ws ~= ws then
+    local lay = ws.layout
+    as = { ws = ws, circuit = lay.circuit or '', layout = lay.layout or '', phase = 'checking' }
+    state.autosave = as
+    if ws.readOnly then
+      as.phase = 'off'
+      return
+    end
+    -- Rien n'est écrit avant la décision : une session en attente ne doit pas être écrasée.
+    autosaveJob(as, 'autosave', function()
+      return { autosave.peek(dir, as.circuit, as.layout, ws) }
+    end, function(ok, r)
+      if state.autosave ~= as then
+        return
+      end
+      if ok and r[1] then
+        as.phase = 'offer'
+        autosaveOffer(as, r[1])
+      else
+        if ok and r[2] ~= 'none' then
+          log.info('autosave.peek', { reason = tostring(r[2]) })
+        end
+        autosaveActive(as)
+      end
+    end)
+  end
+  if as.job then
+    jobs.stepAll({ as.job })
+  elseif as.phase == 'active' and autosave.due(as.sess, platform.now(), ws) then
+    local sess = as.sess
+    autosaveJob(as, 'autosave', function()
+      return { autosave.save(sess, ws) }
+    end, function(ok, r)
+      if not (ok and r[1]) then
+        log.warn('autosave.saveFailed', { detail = tostring(ok and r[2] or r) })
+      end
+    end)
+  end
+end
+
+---Session enregistrée dans les fichiers du jeu : la sauvegarde automatique du tracé n'a plus lieu d'être.
+function M.autosaveClear()
+  local as = state.autosave
+  if as and as.sess then
+    if as.job then
+      as.job:cancel()
+      as.job = nil
+    end
+    local ok, e = autosave.clear(state.settings.dir, as.circuit, as.layout, as.sess)
+    if not ok then
+      log.warn('autosave.clearFailed', { detail = tostring(e) })
+    end
+    as.phase = 'off'
+  end
+end
+
+---Fermeture de l'app (ac.onRelease) : dernière sauvegarde de la session si le document a changé, puis journal.
+function M.release()
+  if not state then
+    return
+  end
+  local as = state.autosave
+  if as and as.phase == 'active' and as.sess and as.ws == state.ws and as.sess.savedVersion ~= as.ws.version then
+    local ok, e = autosave.save(as.sess, as.ws)
+    if not ok then
+      log.warn('autosave.saveFailed', { detail = tostring(e) })
+    end
+  end
+  log.info('stop')
+  log.close()
+end
+
 ---Fait avancer les tâches (appelé depuis script.update).
 function M.update(dt)
   if not state then
@@ -165,6 +318,8 @@ function M.update(dt)
       end
     end
   end
+  autosaveTick()
+  log.update(platform.now())
   -- Mise à jour : la sauvegarde de la version actuelle avance de quelques fichiers par frame.
   if state.updater and state.updater.phase == 'backingUp' then
     updater.step(state.updater)
