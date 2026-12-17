@@ -85,6 +85,7 @@ end
 ---@field edges boolean?
 ---@field drs table[]?              -- zones DRS (fractions du tour)
 ---@field highlight {sFrom:number, sTo:number, line:string}?
+---@field hideFast boolean?   -- ligne de course chargée pour les bords seulement (calque éteint)
 ---@field markers {x:number, z:number, num:integer|string, color:rgbm, selected:boolean, id:any}[]?
 ---@field ranges {sFrom:number, sTo:number, line:string?, color:rgbm, width:number?}[]?  -- passages surlignés
 ---@field polylines {pts:{x:number, z:number}[], color:rgbm, width:number?}[]?           -- tracés monde
@@ -108,8 +109,8 @@ function M.draw(view, L)
     if L.edges then
       local lx, ly = edge(view, fast, fidx, 1)
       local rx, ry = edge(view, fast, fidx, -1)
-      stroke(lx, ly, c.line2, 1.5)
-      stroke(rx, ry, c.line2, 1.5)
+      stroke(lx, ly, c.edgeLeft, 1.5)
+      stroke(rx, ry, c.edgeRight, 1.5)
     end
     for _, z in ipairs(L.drs or {}) do
       local xs, ys = polyOf(view, fast, rangeIdx(fast, z.start * fast.total, z.finish * fast.total))
@@ -124,7 +125,7 @@ function M.draw(view, L)
     local gx, gy = view2d.decimate(view, L.ghost)
     stroke(gx, gy, L.ghostColor or alpha(c.brake, 0.9), 2)
   end
-  if fx then
+  if fx and not L.hideFast then
     local colors
     if L.speed then
       colors = {}
@@ -327,10 +328,13 @@ function M.legendItems(L, extra)
   local items = {}
   local hasFast = L.fast and L.fast.n > 1
   if hasFast then
-    items[#items + 1] = L.speed and { speed = true, width = 3, label = t('map.legend.fastSpeed') }
-      or { color = c.text2, width = 3, label = t('map.legend.fast') }
+    if not L.hideFast then
+      items[#items + 1] = L.speed and { speed = true, width = 3, label = t('map.legend.fastSpeed') }
+        or { color = c.text2, width = 3, label = t('map.legend.fast') }
+    end
     if L.edges then
-      items[#items + 1] = { color = c.line2, width = 1.5, label = t('map.legend.edges') }
+      items[#items + 1] = { color = c.edgeLeft, width = 2, label = t('map.legend.edgeLeft') }
+      items[#items + 1] = { color = c.edgeRight, width = 2, label = t('map.legend.edgeRight') }
     end
     if L.drs and #L.drs > 0 then
       items[#items + 1] = { color = alpha(c.drs, 0.35), width = 7, label = t('map.legend.drs') }

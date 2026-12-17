@@ -65,6 +65,7 @@ M.OPTIONS = {
 }
 M.LAYERS = {
   { id = 'line', color = c.accent },
+  { id = 'edges', color = c.edgeLeft },
   { id = 'pit', color = c.pit },
   { id = 'brake', color = c.brake },
   { id = 'drs', color = c.drs },
@@ -82,6 +83,7 @@ local function ui_(app)
       view = view2d.new(),
       layers = {
         line = true,
+        edges = true,
         pit = true,
         brake = true,
         drs = true,
@@ -658,10 +660,11 @@ local function center(app, ws, d, x, y, w, h)
   local st = u.stroke
   local showLine = st and st.doc and geometry.line(st.doc, d.line.closed) or d.line
   local L = {
-    fast = u.layers.line and showLine or nil,
+    fast = (u.layers.line or u.layers.edges) and showLine or nil,
+    hideFast = not u.layers.line,
     pit = u.layers.pit and d.pit or nil,
     speed = true,
-    edges = u.layers.line,
+    edges = u.layers.edges,
     drs = u.layers.drs and d.ctx.drs or nil,
     markers = {},
     ranges = {},

@@ -40,6 +40,7 @@ return {
   ['editor.opt.marginGuard'] = 'Garde au bord',
   ['editor.layers'] = 'Calques',
   ['editor.layer.line'] = 'Ligne de course',
+  ['editor.layer.edges'] = 'Bords de piste',
   ['editor.layer.pit'] = 'Voie des stands',
   ['editor.layer.brake'] = 'Zones de freinage',
   ['editor.layer.drs'] = 'Zones DRS',

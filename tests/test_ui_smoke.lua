@@ -173,7 +173,8 @@ return function(test)
         app.go('editor')
         t.eq(st.screen, 'editor')
         drawAll(app, st)
-        t.ok(drew('map.legend.edges'), 'légende éditeur : bords de piste')
+        t.ok(drew('map.legend.edgeLeft'), 'légende éditeur : bord gauche')
+        t.ok(drew('map.legend.edgeRight'), 'légende éditeur : bord droit')
         t.ok(drew('map.legend.brake'), 'légende éditeur : zones de freinage')
         local eu = st.ui.editor
         -- Calques : allumés tant qu'on ne clique pas (essai en jeu : ils s'éteignaient seuls), un clic les inverse.
@@ -185,6 +186,17 @@ return function(test)
         fakecsp.clicks['##layline'] = true
         drawAll(app, st)
         t.eq(eu.layers.line, true, 'un second clic rallume')
+        -- Bords de piste : calque à part ; ligne éteinte, bords toujours là (et l'inverse).
+        fakecsp.clicks['##layline'] = true
+        drawAll(app, st)
+        t.ok(drew('map.legend.edgeLeft') and not drew('map.legend.fastSpeed'), 'bords seuls')
+        fakecsp.clicks['##layline'] = true
+        fakecsp.clicks['##layedges'] = true
+        drawAll(app, st)
+        t.eq(eu.layers.edges, false, 'calque bords éteint')
+        t.ok(drew('map.legend.fastSpeed') and not drew('map.legend.edgeLeft'), 'ligne seule')
+        fakecsp.clicks['##layedges'] = true
+        drawAll(app, st)
         for i = 1, #eu.cache.turns do
           eu.sel = i
           app.draw(1440, 900)

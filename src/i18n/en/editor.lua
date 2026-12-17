@@ -40,6 +40,7 @@ return {
   ['editor.opt.marginGuard'] = 'Edge guard',
   ['editor.layers'] = 'Layers',
   ['editor.layer.line'] = 'Racing line',
+  ['editor.layer.edges'] = 'Track edges',
   ['editor.layer.pit'] = 'Pit lane',
   ['editor.layer.brake'] = 'Braking zones',
   ['editor.layer.drs'] = 'DRS zones',
