@@ -1,6 +1,8 @@
 -- Implémentation de la plateforme dans le jeu (Custom Shaders Patch). Seul fichier de src/core/ qui appelle CSP.
 -- Chaque primitive renvoie (ok, message) comme la plateforme par défaut ; une API absente de la version de CSP
 -- donne une erreur « non disponible » au lieu d'une exception.
+local jobs = require('src/core/jobs')
+
 local M = {}
 
 local function has(t, k)
@@ -130,9 +132,9 @@ function M.impl()
       return os.time()
     end,
     sha256 = sha256,
+    -- Ne rend la main que depuis une tâche de src/core/jobs : jamais une coroutine de CSP ou d'un autre module.
     yield = function()
-      local co, main = coroutine.running()
-      if co and not main then
+      if jobs.inJob() then
         coroutine.yield()
       end
     end,

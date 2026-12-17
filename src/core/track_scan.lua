@@ -172,16 +172,17 @@ function M.listAll(tracksDir)
 end
 
 ---Un dossier choisi par l'utilisateur (« Autre dossier… ») est-il un tracé valide ? Il doit contenir ai/ ou
----data/ et un ui_track.json au niveau du circuit (§17). Renvoie le tracé ou nil, raison.
+---data/ et un ui_track.json au niveau du circuit (§17). Renvoie le tracé ou nil, code de refus
+---('notFound' | 'link' | 'notTrack', texte : import.folder.<code>).
 ---@param dir string
 ---@return scan.Layout?, string?
 function M.validateFolder(dir)
   local d = paths.normalize(dir)
   if not d or not platform.dirExists(d) then
-    return nil, 'dossier introuvable'
+    return nil, 'notFound'
   end
   if platform.isLink(d) then
-    return nil, 'lien symbolique refusé'
+    return nil, 'link'
   end
   -- Le dossier peut être un tracé dans un circuit, ou le circuit lui-même (tracé à la racine).
   local parent = paths.dirname(d)
@@ -197,7 +198,7 @@ function M.validateFolder(dir)
       return l
     end
   end
-  return nil, "ce dossier n'est pas un circuit d'Assetto Corsa (ui_track.json introuvable)"
+  return nil, 'notTrack' -- ui_track.json introuvable
 end
 
 ---@class scan.Loaded

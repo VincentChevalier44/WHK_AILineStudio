@@ -78,7 +78,7 @@ return function(test)
     fs.links[(L .. '\\ai'):lower()] = true
     local ok, steps = selftest.t01(L)
     t.eq(ok, false)
-    t.eq(steps[1].name, 'liens')
+    t.eq(steps[1].name, 'links')
     local fs2 = mockfs.new():install()
     fs2:put(L .. '\\data\\x.ini', '')
     t.eq((selftest.t01(L)), false)

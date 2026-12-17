@@ -26,5 +26,7 @@ return {
   ['common.unreadable'] = 'unreadable',
   ['common.dash'] = '—',
   ['common.online'] = 'Online session: read only. Nothing is written to the track files.',
+  ['common.noTracks'] = 'The content/tracks folder of Assetto Corsa cannot be found.',
+  ['common.startError'] = 'WHK AI LineStudio could not start: {message}',
   ['common.crash'] = 'WHK AI LineStudio hit an error and stopped this screen. Your files were not touched. {message}',
 }

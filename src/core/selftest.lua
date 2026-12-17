@@ -82,13 +82,14 @@ local function names(dir)
 end
 
 ---T-01 : écritures, renommage, suppression, dossiers et attributs dans le dossier d'un tracé.
----Renvoie ok et la liste des étapes { name, ok, detail }.
+---Renvoie ok et la liste des étapes { name, ok, detail } : name est un identifiant (texte selftest.step.<name>),
+---detail une donnée technique (chemin, taille, date, erreur système) ou nil.
 ---@param layoutDir string
 ---@return boolean ok, table[] steps
 function M.t01(layoutDir)
   local steps = {}
   local function step(name, ok, detail)
-    steps[#steps + 1] = { name = name, ok = ok and true or false, detail = detail }
+    steps[#steps + 1] = { name = name, ok = ok and true or false, detail = type(detail) == 'string' and detail or nil }
     return ok
   end
   local base = paths.normalize(layoutDir)
@@ -98,16 +99,16 @@ function M.t01(layoutDir)
   local a, b = paths.join(dir, 'a.bin'), paths.join(dir, 'b.bin')
   local sub = paths.join(dir, 'vide')
   if not platform.dirExists(ai) then
-    return step('dossier ai', false, 'absent'), steps
+    return step('ai', false), steps
   end
   if platform.isLink(ai) or (platform.dirExists(whk) and platform.isLink(whk)) then
-    return step('liens', false, 'ai/ ou ai/WHK_AILineStudio est un lien : refusé'), steps
+    return step('links', false), steps
   end
   -- Chaque chemin écrit est vérifié avant toute écriture (refus des liens, de « .. », d'un autre lecteur).
   for _, p in ipairs({ ai, whk, dir, a, b, sub }) do
     local inside, e = paths.checkInside(base, p)
     if not inside then
-      return step('chemins', false, e), steps
+      return step('paths', false, e), steps
     end
   end
   local beforeAi = names(ai)
@@ -130,29 +131,29 @@ function M.t01(layoutDir)
     end
   end
   local ok = (function()
-    if createdWhk and not step('créer WHK_AILineStudio', platform.createDir(whk)) then
+    if createdWhk and not step('mkdirWhk', platform.createDir(whk)) then
       return false
     end
     if platform.dirExists(dir) then
       cleanup()
     end
-    if not step('créer selftest', platform.createDir(dir)) then
+    if not step('mkdir', platform.createDir(dir)) then
       return false
     end
     -- 1. Écriture et relecture à l'identique.
-    if not step('écriture', platform.writeFile(a, M.SAMPLE)) then
+    if not step('write', platform.writeFile(a, M.SAMPLE)) then
       return false
     end
-    if not step('relecture', platform.readFile(a) == M.SAMPLE, 'contenu relu différent') then
+    if not step('read', platform.readFile(a) == M.SAMPLE) then
       return false
     end
     -- 4. Attributs : taille exacte, date non nulle, pas de lien.
     local at = platform.attributes(a)
     if
       not step(
-        'attributs',
+        'attrs',
         at and at.size == #M.SAMPLE and (at.mtime or 0) > 0 and not at.isLink,
-        at and ('taille %s, date %s'):format(tostring(at.size), tostring(at.mtime)) or 'absents'
+        at and ('%s / %s'):format(tostring(at.size), tostring(at.mtime)) or nil
       )
     then
       return false
@@ -162,36 +163,36 @@ function M.t01(layoutDir)
     while platform.now() <= at.mtime and os.clock() - t0 < M.WAIT_MTIME_S do
       platform.yield()
     end
-    if not step('réécriture', platform.writeFile(a, M.SAMPLE .. 'x')) then
+    if not step('rewrite', platform.writeFile(a, M.SAMPLE .. 'x')) then
       return false
     end
     local at2 = platform.attributes(a)
     if
       not step(
-        'date modifiée',
+        'mtime',
         at2 and at2.mtime > at.mtime and at2.size == #M.SAMPLE + 1,
-        at2 and ('date %s → %s'):format(tostring(at.mtime), tostring(at2.mtime)) or 'absents'
+        at2 and ('%s → %s'):format(tostring(at.mtime), tostring(at2.mtime)) or nil
       )
     then
       return false
     end
     -- 2. Renommage sans remplacement ; refusé si la cible existe.
-    if not step('renommage', platform.moveFile(a, b, false) and platform.exists(b) and not platform.exists(a)) then
+    if not step('move', platform.moveFile(a, b, false) and platform.exists(b) and not platform.exists(a)) then
       return false
     end
     platform.writeFile(a, 'autre')
     local refused = not platform.moveFile(a, b, false)
-    if not step('renommage refusé si la cible existe', refused and platform.readFile(b) == M.SAMPLE .. 'x') then
+    if not step('moveRefused', refused and platform.readFile(b) == M.SAMPLE .. 'x') then
       return false
     end
     -- 3. Suppression, dossier vide créé puis retiré.
-    if not step('suppression', platform.deleteFile(b) and not platform.exists(b)) then
+    if not step('delete', platform.deleteFile(b) and not platform.exists(b)) then
       return false
     end
     platform.deleteFile(a)
     if
       not step(
-        'dossier',
+        'dir',
         platform.createDir(sub) and platform.dirExists(sub) and platform.deleteDir(sub) and not platform.dirExists(sub)
       )
     then
@@ -215,7 +216,7 @@ function M.t01(layoutDir)
     end
   end
   table.sort(extra)
-  local clean = step('aucun fichier en trop', #extra == 0, table.concat(extra, ', '))
+  local clean = step('extra', #extra == 0, table.concat(extra, ', '))
   return ok and clean, steps
 end
 

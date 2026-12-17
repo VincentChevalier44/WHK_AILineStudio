@@ -14,6 +14,7 @@ M.FRAME_BUDGET_S = 0.008 -- s de travail par frame (≈ moitié d'une frame à 6
 ---@field error string?
 ---@field progress number     -- 0–1, renseigné par la tâche via job.report()
 ---@field label table?        -- { key, params } i18n de l'étape en cours
+---@field cancelled boolean?
 local Job = {}
 Job.__index = Job
 
@@ -39,6 +40,19 @@ function Job:report(fraction, key, params)
   end
 end
 
+---Annule la tâche : elle ne sera plus reprise et son onDone n'est pas appelé.
+function Job:cancel()
+  if not self.done then
+    self.done, self.ok, self.cancelled, self.error = true, false, true, 'annulée'
+  end
+end
+
+---La coroutine en cours est-elle celle d'une tâche de ce module ?
+---@return boolean
+function M.inJob()
+  return current ~= nil and coroutine.running() == current.co
+end
+
 ---Reprend la tâche jusqu'à épuisement du budget. clock() renvoie des secondes.
 ---@param clock (fun():number)?
 ---@param budget number?
@@ -51,9 +65,10 @@ function Job:step(clock, budget)
   budget = budget or M.FRAME_BUDGET_S
   local t0 = clock()
   repeat
+    local prev = current -- tâche lancée depuis une autre tâche : on rétablit la précédente ensuite
     current = self
     local ok, res = coroutine.resume(self.co)
-    current = nil
+    current = prev
     if not ok then
       self.done, self.ok, self.error = true, false, tostring(res)
       return true
@@ -65,6 +80,33 @@ function Job:step(clock, budget)
     end
   until clock() - t0 >= budget
   return false
+end
+
+---Fait avancer une liste de tâches avec un budget commun à la frame. Les tâches finies sont retirées ;
+---onDone(job) est appelé pour celles qui ont abouti ou échoué (pas pour les annulées).
+---@param list jobs.Job[]
+---@param clock (fun():number)?
+---@param budget number?
+---@return jobs.Job[] remaining
+function M.stepAll(list, clock, budget)
+  clock = clock or os.clock
+  local deadline = clock() + (budget or M.FRAME_BUDGET_S)
+  local keep = {}
+  for _, job in ipairs(list) do
+    local left = deadline - clock()
+    local finished = job.done
+    if not finished and left > 0 then
+      finished = job:step(clock, left)
+    end
+    if finished then
+      if job.onDone and not job.cancelled then
+        job.onDone(job)
+      end
+    else
+      keep[#keep + 1] = job
+    end
+  end
+  return keep
 end
 
 ---Exécute la tâche jusqu'au bout (tests, outils hors jeu).

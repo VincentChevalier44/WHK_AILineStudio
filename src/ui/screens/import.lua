@@ -88,6 +88,9 @@ local function preview(app, layout)
   if u.previewFor == layout then
     return u.preview
   end
+  if u.previewJob then
+    u.previewJob:cancel() -- un seul aperçu à la fois : l'ancien est abandonné
+  end
   u.previewFor, u.preview = layout, nil
   local job = jobs.start('preview', function()
     local loaded = scan.load(layout, nil)
@@ -102,6 +105,7 @@ local function preview(app, layout)
       u.preview = j.result
     end
   end
+  u.previewJob = job
   app.run(job)
   return nil
 end
@@ -409,8 +413,8 @@ local function right(app, x, y, w, h)
     note = eventsText(imported.events)
     note = note ~= '' and note or t('import.backup.note')
   elseif imported and imported.backupError then
-    title, color = t('import.result.blocked', { message = '' }), c.error
-    path, note = imported.backupError.message, ''
+    title, color = t('import.backup.blocked'), c.error
+    path, note = imported.backupError.code, t('backup.err.' .. imported.backupError.code)
   else
     title, color = t('import.backup.todo'), c.accent
     path = t('import.backup.path', { folder = layout.layout ~= '' and layout.layout or layout.circuit })
@@ -489,20 +493,23 @@ function M.startSelftest(app, layout)
     local failed
     for _, s in ipairs(steps) do
       if not s.ok then
-        failed = s.name .. (s.detail and s.detail ~= '' and (' : ' .. s.detail) or '')
+        failed = s
         break
       end
     end
-    selftest.record(st.selftest, 'T-01', ok, st.env, failed)
+    local detail = failed and (failed.name .. (failed.detail and (' : ' .. failed.detail) or '')) or nil
+    selftest.record(st.selftest, 'T-01', ok, st.env, detail)
     return { ok = ok, failed = failed }
   end)
   ui_(app).selftestJob = job
   job.onDone = function(j)
-    local res = j.ok and j.result or { ok = false, failed = tostring(j.error) }
+    local res = j.ok and j.result or { ok = false, failed = { name = 'crash', detail = tostring(j.error) } }
     if not res.ok then
+      local f = res.failed or { name = 'crash' }
+      local stepText = t('selftest.step.' .. f.name) .. ((f.detail and f.detail ~= '') and (' — ' .. f.detail) or '')
       app.dialog({
         title = t('import.selftest.failTitle'),
-        body = t('import.selftest.failBody', { step = res.failed or '' }),
+        body = t('import.selftest.failBody', { step = stepText }),
         color = c.error,
         buttons = { { label = t('common.ok') } },
       })
@@ -528,7 +535,7 @@ function M.pickFolder(app)
     if not layout then
       app.dialog({
         title = t('import.otherFolder'),
-        body = t('import.otherFolder.invalid', { reason = reason }),
+        body = t('import.folder.' .. tostring(reason)),
         color = c.error,
         buttons = { { label = t('common.ok') } },
       })

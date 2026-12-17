@@ -1,0 +1,23 @@
+-- Sauvegarde et auto-test d'écriture (anglais, référence).
+return {
+  ['backup.err.E_LAYOUT'] = 'The track folder is not valid for writing (outside the track, link or unreadable path). Nothing was changed.',
+  ['backup.err.E_MANIFEST'] = 'The backup register of this layout is damaged. Editing is blocked to protect the original; nothing was changed.',
+  ['backup.err.E_ORIGIN'] = 'The original could not be saved. Editing is blocked; nothing was changed.',
+  ['backup.err.E_READ'] = 'An AI file of this layout could not be read. Editing is blocked; nothing was changed.',
+  ['selftest.step.ai'] = 'ai folder missing',
+  ['selftest.step.links'] = 'ai folder is a link',
+  ['selftest.step.paths'] = 'path refused',
+  ['selftest.step.mkdirWhk'] = 'creating ai/WHK_AILineStudio',
+  ['selftest.step.mkdir'] = 'creating the test folder',
+  ['selftest.step.write'] = 'writing a file',
+  ['selftest.step.read'] = 'reading it back identically',
+  ['selftest.step.attrs'] = 'file size and date',
+  ['selftest.step.rewrite'] = 'writing it again',
+  ['selftest.step.mtime'] = 'date updated by a write',
+  ['selftest.step.move'] = 'renaming',
+  ['selftest.step.moveRefused'] = 'renaming refused when the target exists',
+  ['selftest.step.delete'] = 'deleting',
+  ['selftest.step.dir'] = 'creating and removing a folder',
+  ['selftest.step.extra'] = 'no file left outside the test folder',
+  ['selftest.step.crash'] = 'unexpected error',
+}

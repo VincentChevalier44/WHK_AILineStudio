@@ -1,0 +1,23 @@
+-- Sauvegarde et auto-test d'écriture (français).
+return {
+  ['backup.err.E_LAYOUT'] = 'Le dossier du tracé n’est pas valide pour l’écriture (hors du tracé, lien ou chemin illisible). Rien n’a été modifié.',
+  ['backup.err.E_MANIFEST'] = 'Le registre de sauvegarde de ce tracé est endommagé. L’édition est bloquée pour protéger l’origine ; rien n’a été modifié.',
+  ['backup.err.E_ORIGIN'] = 'L’origine n’a pas pu être sauvegardée. L’édition est bloquée ; rien n’a été modifié.',
+  ['backup.err.E_READ'] = 'Un fichier IA de ce tracé n’a pas pu être lu. L’édition est bloquée ; rien n’a été modifié.',
+  ['selftest.step.ai'] = 'dossier ai absent',
+  ['selftest.step.links'] = 'dossier ai en lien',
+  ['selftest.step.paths'] = 'chemin refusé',
+  ['selftest.step.mkdirWhk'] = 'création de ai/WHK_AILineStudio',
+  ['selftest.step.mkdir'] = 'création du dossier de test',
+  ['selftest.step.write'] = 'écriture d’un fichier',
+  ['selftest.step.read'] = 'relecture à l’identique',
+  ['selftest.step.attrs'] = 'taille et date du fichier',
+  ['selftest.step.rewrite'] = 'nouvelle écriture',
+  ['selftest.step.mtime'] = 'date mise à jour par l’écriture',
+  ['selftest.step.move'] = 'renommage',
+  ['selftest.step.moveRefused'] = 'renommage refusé si la cible existe',
+  ['selftest.step.delete'] = 'suppression',
+  ['selftest.step.dir'] = 'création et retrait d’un dossier',
+  ['selftest.step.extra'] = 'aucun fichier laissé hors du dossier de test',
+  ['selftest.step.crash'] = 'erreur inattendue',
+}

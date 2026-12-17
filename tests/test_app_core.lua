@@ -75,6 +75,50 @@ return function(test)
     t.ok(e:find('boum', 1, true))
   end)
 
+  test('tâches : budget commun, annulation, inJob', function()
+    local now = 0
+    local clock = function()
+      return now
+    end
+    local function worker(name, log)
+      return jobs.start(name, function()
+        for _ = 1, 3 do
+          log[#log + 1] = name
+          t.ok(jobs.inJob(), 'dans la tâche')
+          now = now + 0.005 -- 5 ms de travail par tranche
+          coroutine.yield()
+        end
+        return name
+      end)
+    end
+    local log, done = {}, {}
+    local a, b = worker('a', log), worker('b', log)
+    a.onDone = function()
+      done[#done + 1] = 'a'
+    end
+    b.onDone = function()
+      done[#done + 1] = 'b'
+    end
+    -- Budget de 8 ms pour la frame : a consomme 10 ms, b n'est pas repris.
+    local list = jobs.stepAll({ a, b }, clock, 0.008)
+    t.eq(#list, 2)
+    t.eq(table.concat(log), 'aa')
+    b:cancel()
+    for _ = 1, 5 do
+      list = jobs.stepAll(list, clock, 0.008)
+    end
+    t.eq(#list, 0)
+    t.eq(table.concat(done), 'a', 'onDone non appelé pour la tâche annulée')
+    t.eq(b.cancelled, true)
+    t.eq(jobs.inJob(), false, 'hors tâche')
+    -- Une coroutine étrangère n'est pas une tâche.
+    local co = coroutine.create(function()
+      return jobs.inJob()
+    end)
+    local _, inside = coroutine.resume(co)
+    t.eq(inside, false)
+  end)
+
   test('traductions : FR complet, mêmes paramètres, pack validé', function()
     local en = i18n.reference()
     t.ok(i18n.setLanguage('fr'))
@@ -152,6 +196,21 @@ return function(test)
     for _, k in ipairs({ 'firstImport', 'newOrigin', 'adopted', 'recovered' }) do
       t.ok(en['import.ev.' .. k] and fr['import.ev.' .. k], k)
     end
+    for _, k in ipairs({ 'E_LAYOUT', 'E_MANIFEST', 'E_ORIGIN', 'E_READ' }) do
+      t.ok(en['backup.err.' .. k] and fr['backup.err.' .. k], k)
+    end
+    for _, k in ipairs({ 'notFound', 'link', 'notTrack' }) do
+      t.ok(en['import.folder.' .. k] and fr['import.folder.' .. k], k)
+    end
+    -- Chaque étape de T-01 a son texte : identifiants relevés dans le module.
+    local src = readAll(root .. '\\src\\core\\selftest.lua')
+    local steps = 0
+    for id in src:gmatch("step%(%s*'([%w]+)'") do
+      steps = steps + 1
+      t.ok(en['selftest.step.' .. id] and fr['selftest.step.' .. id], 'étape ' .. id)
+    end
+    t.ok(steps >= 15, 'étapes trouvées : ' .. steps)
+    t.ok(en['selftest.step.crash'] and fr['selftest.step.crash'])
   end)
 
   test('réglages : bornes, valeurs illisibles, écriture atomique dans le dossier', function()

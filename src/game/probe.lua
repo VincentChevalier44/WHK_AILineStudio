@@ -59,23 +59,26 @@ end
 ---@param pattern string
 ---@return table[]?
 function M.nodes(pattern)
-  local refs = try(ac.findNodes, pattern)
-  if not refs then
-    return nil
-  end
-  local n = try(refs.size, refs)
-  if type(n) ~= 'number' or n == 0 then
-    return nil
-  end
-  local out = {}
-  for i = 1, n do
-    local node = try(refs.at, refs, i)
-    local p = node and try(node.getWorldPosition, node)
-    if p then
-      out[#out + 1] = { x = p.x, y = p.y, z = p.z }
+  -- ac.findNodes, :size(), :at(), :getWorldTransformationRaw() existent dans le SDK installé ; leur comportement
+  -- sur les nœuds AC_* reste à confirmer en jeu (V-05) : tout le corps est protégé.
+  local ok, out = pcall(function()
+    local refs = ac.findNodes(pattern)
+    local n = refs and refs:size() or 0
+    local list = {}
+    for i = 1, n do
+      -- Position monde : ligne « position » de la matrice de transformation monde du nœud.
+      local m = refs:at(i):getWorldTransformationRaw()
+      local p = m and m.position
+      if p then
+        list[#list + 1] = { x = p.x, y = p.y, z = p.z }
+      end
     end
+    return list
+  end)
+  if ok and type(out) == 'table' and #out > 0 then
+    return out
   end
-  return #out > 0 and out or nil
+  return nil
 end
 
 ---Éléments du jeu pour le tracé chargé (track_scan.load). La limite des stands n'est pas lue tant que V-08

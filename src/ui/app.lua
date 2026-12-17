@@ -2,6 +2,7 @@
 -- tâches de fond. Aucune lecture ni écriture de fichier ici : tout passe par src/core (PDR §4).
 local draw = require('src/ui/draw')
 local i18n = require('src/i18n/init')
+local jobs = require('src/core/jobs')
 local scale = require('src/ui/scale')
 local selftest = require('src/core/selftest')
 local session = require('src/core/session')
@@ -31,11 +32,14 @@ M.FOOTER_H = 28
 local state
 
 ---Initialise l'app (une fois).
----@param opts {tracksDir:string, settingsDir:string?, online:boolean, inGame:table?, game:function?, env:string}
+---@param opts {tracksDir:string?, settingsDir:string?, online:boolean, inGame:table?, game:function?, env:string}
 ---@return app.State
 function M.init(opts)
   local store = settings.load(opts.settingsDir)
   i18n.setLanguage(settings.get(store, 'language'))
+  if not opts.tracksDir then
+    error(t('common.noTracks'), 0)
+  end
   local tests = selftest.load(opts.settingsDir)
   opts.canWrite = function()
     return selftest.passed(tests, 'T-01', opts.env)
@@ -73,15 +77,8 @@ function M.update()
   if not state then
     return
   end
-  local keep = {}
-  for _, job in ipairs(state.jobs) do
-    if not job:step() then
-      keep[#keep + 1] = job
-    elseif job.onDone then
-      job.onDone(job)
-    end
-  end
-  state.jobs = keep
+  -- Un seul budget de temps pour toutes les tâches de la frame.
+  state.jobs = jobs.stepAll(state.jobs)
 end
 
 ---Ouvre un dialogue modal : { title, body, buttons = { {label, style, action} } }.
