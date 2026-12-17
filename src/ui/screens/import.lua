@@ -448,6 +448,9 @@ local function right(app, x, y, w, h)
     title, color, note = t('import.selftest.title'), c.warn, t('import.selftest.note')
   elseif imported and imported.readOnlyReason == 'selftest' then
     title, color, note = t('import.result.readOnly'), c.warn, t('import.selftest.failed')
+  elseif imported and imported.readOnlyReason == 'hints' then
+    title, color = t('import.backup.blocked'), c.error
+    path, note = 'ai_hints.ini', t('backup.err.E_HINTS', { code = tostring(imported.loaded.hintsError) })
   end
   local _, nh = draw.measure(note, 'body', 12, cw - 24)
   local boxH = 24 + 18 + 16 + nh + 8

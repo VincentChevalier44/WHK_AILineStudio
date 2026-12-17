@@ -14,6 +14,7 @@ M.MAX_SECTIONS = 5000 -- sections de controls.ini examinées au plus
 M.MAX_APPS = 500 -- dossiers d'apps examinés au plus
 M.MAX_USER_TEXT = 1024 -- octets : choix de l'utilisateur sérialisés (réglage `shortcuts`)
 M.MAX_NAME = 64 -- octets : nom de section ou d'app gardé pour l'affichage
+M.MAX_MODIFIER_BOUND = 5 -- sections « touche de modification seule » listées (les autres comptées)
 
 -- Codes de touches : valeurs de `ui.KeyIndex` du SDK de CSP (lua-sdk/ac_apps/lib.lua), recopiées telles quelles.
 M.KEY = {
@@ -524,7 +525,12 @@ function M.readControls(path, selfNamespace)
         info.ignored = info.ignored + 1
       end
       if code and MODIFIER[code] then
-        info.modifierBound[#info.modifierBound + 1] = sec.name
+        -- Gardés pour l'affichage : nombre et longueur bornés (J9 m7), le reste seulement compté.
+        if #info.modifierBound < M.MAX_MODIFIER_BOUND then
+          info.modifierBound[#info.modifierBound + 1] = sec.name:sub(1, M.MAX_NAME)
+        else
+          info.modifierBoundMore = (info.modifierBoundMore or 0) + 1
+        end
       elseif code then
         local source = { kind = kind, name = name }
         local mods = kv.KEY_MODIFICATOR

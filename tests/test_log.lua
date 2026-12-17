@@ -74,6 +74,43 @@ return function(test)
     t.eq(log.sanitize('a\r\nb\nc\td'), 'a ⏎ b ⏎ c d')
   end)
 
+  test('J9 B3/M1 : profils hors C:\\Users, noms collés au texte, accents, identifiants, coût borné', function()
+    local cases = {
+      { { 'dossier C:\\Users\\bob introuvable, essai C:\\Users\\bob\\Documents' }, 'bob' },
+      { { "ouverture impossible 'C:\\Users\\bob'", 'utilisateur bob' }, 'bob' },
+      { { 'lu \\\\PC-DE-BOB\\partage\\x' }, 'PC-DE-BOB' },
+      { { 'échec Z:\\home\\bob\\.steam\\x' }, 'bob' },
+      { { 'échec /home/bob/.steam/x' }, 'bob' },
+      { { 'C:\\Users\\Élodie\\x', 'élodie' }, 'élodie' },
+      { { 'file:///C%3A/Users/bob/x' }, 'bob' },
+      { { 'D:\\Steam\\userdata\\52179950\\config' }, '52179950' },
+      { { 'joueur [U:1:52179950]' }, '52179950' },
+      { { 'C:\\Users\\x\\OneDrive - ACME Industries\\y' }, 'ACME' },
+    }
+    for _, c in ipairs(cases) do
+      log.reset()
+      local out
+      for _, line in ipairs(c[1]) do
+        out = log.sanitize(line)
+      end
+      t.ok(not out:lower():find(c[2]:lower(), 1, true), out)
+    end
+    t.eq(log.sanitize('\\\\?\\D:\\Jeux\\x'), '\\\\?\\D:\\Jeux\\x', 'préfixe \\\\?\\ intact')
+    -- Documents redirigé hors de \Users : appris à l'ouverture.
+    log.reset()
+    mockfs.new():install()
+    log.open('E:\\Jean Dupont\\Documents\\Assetto Corsa\\cfg\\apps\\whk_ailinestudio')
+    local out = log.sanitize('écriture E:\\Jean Dupont\\Documents\\x ; Jean a cliqué')
+    t.ok(not out:find('Jean', 1, true), out)
+    mockfs.uninstall()
+    -- Coût borné : mot géant sans @, texte géant.
+    log.reset()
+    local t0 = os.clock()
+    log.sanitize(('a'):rep(4 * 1024 * 1024))
+    log.sanitize(('a.'):rep(100000) .. '@')
+    t.ok(os.clock() - t0 < 1, 'nettoyage borné')
+  end)
+
   test('entrées : format, champs nettoyés, nom du dossier de réglages appris, écritures en lot', function()
     local fs = fresh()
     t.ok(log.open(SET))

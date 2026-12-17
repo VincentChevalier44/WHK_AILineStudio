@@ -20,4 +20,5 @@ return {
   ['selftest.step.dir'] = 'creating and removing a folder',
   ['selftest.step.extra'] = 'no file left outside the test folder',
   ['selftest.step.crash'] = 'unexpected error',
+  ['backup.err.E_HINTS'] = "This layout's ai_hints.ini could not be read or is larger than 1 MB ({code}). Editing is blocked so that it is not replaced; nothing was changed.",
 }

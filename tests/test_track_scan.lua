@@ -96,6 +96,8 @@ return function(test)
   test('ui_track.json de mods : JSON non strict, échappements, noms longs', function()
     t.eq(scan.jsonField('{"name": "A \\"B\\" \\u00e9",}', 'name'), 'A "B" é')
     t.eq(scan.jsonField('{ "name" : "" }', 'name'), '')
+    t.eq(scan.jsonField('{"name":"", "country":"x"}', 'name'), '', 'valeur vide : pas le champ suivant')
+    t.eq(scan.jsonField('{"name":"a\\\\"}', 'name'), 'a\\')
     t.eq(scan.jsonField('{"x":1}', 'name'), nil)
     local long = scan.jsonField('{"name":"' .. ('é'):rep(100) .. '"}', 'name')
     t.ok(#long <= scan.MAX_NAME and long:sub(-2) == 'é', 'coupure UTF-8')
@@ -128,5 +130,33 @@ return function(test)
     t.ok(drs.contains(z[2], 0.99) and drs.contains(z[2], 0.01))
     t.ok(not drs.contains(z[2], 0.5))
     t.eq(#drs.read(nil), 0)
+  end)
+
+  test('J9 B2 : ai_hints.ini ou drs_zones.ini géants : jamais lus, édition bloquée pour les consignes', function()
+    local fs = mockfs.new():install()
+    local D = 'D:\\AC\\content\\tracks\\piste\\data\\'
+    fs:put(D .. 'ai_hints.ini', ('\r'):rep(scan.MAX_INI_BYTES + 1))
+    fs:put(D .. 'drs_zones.ini', ('\n'):rep(scan.MAX_INI_BYTES + 1))
+    local function f(name, exists)
+      return { exists = exists, path = D .. name }
+    end
+    local layout = {
+      files = {
+        fast_lane = f('x', false),
+        pit_lane = f('x', false),
+        ideal_line = f('x', false),
+        ai_hints = f('ai_hints.ini', true),
+        drs_zones = f('drs_zones.ini', true),
+      },
+    }
+    local r = scan.load(layout)
+    t.eq(r.hintsError, 'E_TOO_BIG')
+    t.eq(r.hints.existed, true)
+    t.eq(#r.drs, 0)
+    -- Fichier présent mais illisible : même blocage.
+    fs:put(D .. 'ai_hints.ini', '[HINT_0]\r\n')
+    fs:fail('read', 'ai_hints.ini', 'verrouillé')
+    t.eq(scan.load(layout).hintsError, 'E_READ')
+    mockfs.uninstall()
   end)
 end

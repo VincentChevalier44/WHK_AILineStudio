@@ -558,4 +558,26 @@ return function(test)
     t.eq(count(st3.events, 'interrupted'), 1)
     t.eq(count(assert(backup.open(L)).events, 'interrupted'), 0, 'signalé une seule fois')
   end)
+
+  test('J9 M2 : rétention altérée dans versions.json : valeur par défaut, aucune version perdue', function()
+    local fs = layout()
+    local st = assert(backup.open(L))
+    for i = 1, 4 do
+      fs.clock = fs.clock + 60
+      assert(versions.save(st, { fast_lane = ('V'):rep(3000 + i) }, { mode = 'version', name = 'v' .. i }).ok)
+    end
+    local n = #versions.list(st)
+    local path = WHK .. versions.INDEX
+    for _, bad in ipairs({ 0, -1, 0.5 }) do
+      local idx = json.decode(fs:get(path))
+      idx.retention = bad
+      fs:put(path, json.encode(idx))
+      local st2 = assert(backup.open(L))
+      t.eq(versions.load(st2).retention, versions.RETENTION_DEFAULT)
+      fs.clock = fs.clock + 60
+      assert(versions.save(st2, { fast_lane = 'X' .. bad }, { mode = 'overwrite' }).ok)
+      t.ok(#versions.list(st2) >= n, 'versions gardées')
+      n = #versions.list(st2)
+    end
+  end)
 end

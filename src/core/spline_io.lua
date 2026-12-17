@@ -19,6 +19,7 @@ M.MAX_POINTS = 200000 -- points
 M.POINT_SIZE = 20 -- octets
 M.EXTRA_SIZE = 72 -- octets (18 float32)
 M.HEADER_SIZE = 16 -- octets
+M.MAX_COORD = 1e6 -- m : aucun circuit ne s'étend à 1000 km de l'origine ; au-delà, fichier abîmé (E_RANGE)
 
 pcall(ffi.cdef, 'int memcmp(const void *a, const void *b, size_t n);')
 if not pcall(ffi.typeof, 'whk_ai_point') then
@@ -52,7 +53,8 @@ M.F = {
 }
 
 ---@class spline.Error
----@field code string  -- E_TOO_SHORT, E_VERSION, E_COUNT, E_TRUNCATED, E_EXTRA_COUNT, E_NONFINITE, E_GRID_FLAG, E_GRID
+---@field code string  -- E_TOO_SHORT, E_VERSION, E_COUNT, E_TRUNCATED, E_EXTRA_COUNT, E_NONFINITE, E_RANGE,
+---                       E_GRID_FLAG, E_GRID
 ---@field message string
 ---@field offset integer?
 
@@ -211,6 +213,10 @@ function M.read(data)
     local p = points[i]
     if not (isFinite(p.x) and isFinite(p.y) and isFinite(p.z) and isFinite(p.length)) then
       return err('E_NONFINITE', ('point %d : coordonnée non finie'):format(i), M.HEADER_SIZE + i * M.POINT_SIZE)
+    end
+    local lim = M.MAX_COORD
+    if not (p.x >= -lim and p.x <= lim and p.y >= -lim and p.y <= lim and p.z >= -lim and p.z <= lim) then
+      return err('E_RANGE', ('point %d : coordonnée à plus de 1000 km'):format(i), M.HEADER_SIZE + i * M.POINT_SIZE)
     end
     local v = extra[i].v
     for j = 0, 17 do

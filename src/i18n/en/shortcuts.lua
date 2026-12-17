@@ -67,4 +67,5 @@ return {
   ['shortcuts.capture'] = 'Press…',
   ['shortcuts.change'] = 'Change',
   ['shortcuts.fixed'] = 'Fixed',
+  ['shortcuts.controls.more'] = '… and {n:int} more.',
 }

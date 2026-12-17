@@ -4,6 +4,8 @@
 -- Les fichiers sont des données : rien n'est jamais exécuté (PDR §18).
 local M = {}
 
+local index -- défini plus bas (index des sections)
+
 local BOM = '\239\187\191'
 
 ---@class ini.Line
@@ -76,16 +78,17 @@ function M.parse(text)
     doc.bom, pos = true, 4
   end
   local len = #text
+  -- Une seule recherche par ligne (linéaire) : chercher « \r\n » plus loin à chaque ligne rendait l'analyse
+  -- quadratique sur un fichier à fins de ligne LF ou CR seules (fichier de mod piégé, J9 B2).
   while pos <= len do
-    local s, e = text:find('\r\n', pos, true)
     local lf = text:find('[\r\n]', pos)
     local line
-    if lf and (not s or lf < s) then
+    if lf and text:byte(lf) == 13 and text:byte(lf + 1) == 10 then
+      line = { text = text:sub(pos, lf - 1), eol = '\r\n' }
+      pos = lf + 2
+    elseif lf then
       line = { text = text:sub(pos, lf - 1), eol = text:sub(lf, lf) }
       pos = lf + 1
-    elseif s then
-      line = { text = text:sub(pos, s - 1), eol = '\r\n' }
-      pos = e + 1
     else
       line = { text = text:sub(pos), eol = '' }
       pos = len + 1
@@ -127,11 +130,12 @@ end
 ---@field first integer   -- index de la ligne d'en-tête (0 pour les clés avant toute section)
 ---@field last integer    -- dernière ligne appartenant à la section
 
----Liste les sections dans l'ordre du fichier.
----@param doc ini.Doc
----@return ini.Section[]
-function M.sections(doc)
-  local list, cur = {}, nil
+-- Index des sections, gardé dans le document (doc._idx) : sans lui, chaque recherche de section reparcourait tout
+-- le fichier, et l'édition d'un ai_hints.ini à milliers de sections devenait quadratique (J9 B2). Renommer met
+-- l'index à jour ; supprimer une section le décale ; ajouter une ligne ou une section l'invalide (rare : actions de
+-- l'utilisateur). Contrôle de cohérence : le nombre de lignes.
+local function buildIndex(doc)
+  local list, byName, cur = {}, {}, nil
   for i, l in ipairs(doc.lines) do
     if l.kind == 'section' then
       if cur then
@@ -139,10 +143,41 @@ function M.sections(doc)
       end
       cur = { name = l.name, first = i, last = i }
       list[#list + 1] = cur
+      local up = l.name:upper()
+      local same = byName[up]
+      if not same then
+        same = {}
+        byName[up] = same
+      end
+      same[#same + 1] = cur
     end
   end
   if cur then
     cur.last = #doc.lines
+  end
+  return { list = list, byName = byName, n = #doc.lines }
+end
+
+index = function(doc)
+  local idx = rawget(doc, '_idx')
+  if not idx or idx.n ~= #doc.lines then
+    idx = buildIndex(doc)
+    doc._idx = idx
+  end
+  return idx
+end
+
+local function invalidate(doc)
+  doc._idx = nil
+end
+
+---Liste les sections dans l'ordre du fichier.
+---@param doc ini.Doc
+---@return ini.Section[]
+function M.sections(doc)
+  local list = {}
+  for i, s in ipairs(index(doc).list) do
+    list[i] = { name = s.name, first = s.first, last = s.last }
   end
   return list
 end
@@ -152,13 +187,9 @@ end
 ---@param name string
 ---@return ini.Section?
 function M.findSection(doc, name)
-  local up = name:upper()
-  for _, s in ipairs(M.sections(doc)) do
-    if s.name:upper() == up then
-      return s
-    end
-  end
-  return nil
+  local same = index(doc).byName[name:upper()]
+  local s = same and same[1]
+  return s and { name = s.name, first = s.first, last = s.last } or nil
 end
 
 ---Valeur brute (texte) d'une ligne clé=valeur.
@@ -254,6 +285,7 @@ function M.set(doc, section, key, value)
   end
   classify(line)
   table.insert(doc.lines, at + 1, line)
+  invalidate(doc)
 end
 
 ---Ajoute une section vide en fin de fichier (précédée d'une ligne vide si besoin).
@@ -275,6 +307,7 @@ function M.addSection(doc, name)
   local line = { text = '[' .. name .. ']', eol = '' }
   classify(line)
   doc.lines[#doc.lines + 1] = line
+  invalidate(doc)
 end
 
 ---Renomme l'en-tête d'une section (le reste de la ligne est conservé).
@@ -283,10 +316,29 @@ end
 ---@param newName string
 function M.renameSection(doc, oldName, newName)
   assert(newName:match('^[%w_%.%-]+$'), 'ini_io : nom de section invalide')
-  local sec = assert(M.findSection(doc, oldName), 'ini_io : section absente : ' .. oldName)
+  local idx = index(doc)
+  local same = idx.byName[oldName:upper()]
+  local sec = assert(same and same[1], 'ini_io : section absente : ' .. oldName)
   local l = doc.lines[sec.first]
   l.text = l.text:gsub('%[[^%]]*%]', '[' .. newName .. ']', 1)
   classify(l)
+  -- Index : la section quitte la liste de son ancien nom et rejoint celle du nouveau, à sa place dans le fichier.
+  table.remove(same, 1)
+  if #same == 0 then
+    idx.byName[oldName:upper()] = nil
+  end
+  sec.name = l.name
+  local up = l.name:upper()
+  local dest = idx.byName[up]
+  if not dest then
+    dest = {}
+    idx.byName[up] = dest
+  end
+  local at = #dest + 1
+  while at > 1 and dest[at - 1].first > sec.first do
+    at = at - 1
+  end
+  table.insert(dest, at, sec)
 end
 
 ---Supprime une section et ses lignes. Les commentaires placés juste avant la section suivante lui restent attachés.
@@ -300,8 +352,42 @@ function M.removeSection(doc, name)
       last = last - 1
     end
   end
-  for _ = sec.first, last do
-    table.remove(doc.lines, sec.first)
+  -- Un seul décalage des lignes suivantes (table.remove en boucle : quadratique sur un grand fichier).
+  local lines, cnt, n = doc.lines, last - sec.first + 1, #doc.lines
+  for k = last + 1, n do
+    lines[k - cnt] = lines[k]
+  end
+  for k = n - cnt + 1, n do
+    lines[k] = nil
+  end
+  -- Index : la section disparaît (ses lignes de commentaire finales, gardées, rejoignent la section d'avant),
+  -- les suivantes reculent de cnt lignes.
+  local idx = rawget(doc, '_idx')
+  if idx then
+    local pos
+    for k, s in ipairs(idx.list) do
+      if s.first == sec.first then
+        pos = k
+      elseif s.first > sec.first then
+        s.first, s.last = s.first - cnt, s.last - cnt
+      end
+    end
+    local removed = table.remove(idx.list, pos)
+    local same = idx.byName[removed.name:upper()]
+    for k, s in ipairs(same) do
+      if s == removed then
+        table.remove(same, k)
+        break
+      end
+    end
+    if #same == 0 then
+      idx.byName[removed.name:upper()] = nil
+    end
+    local prev = idx.list[pos - 1]
+    if prev then
+      prev.last = (idx.list[pos] and idx.list[pos].first - 1) or (n - cnt)
+    end
+    idx.n = n - cnt
   end
   -- Pas de fin de ligne orpheline : si la section supprimée était la dernière, la nouvelle dernière ligne
   -- garde sa fin de ligne (comportement identique à un fichier qui se termine par une ligne vide).

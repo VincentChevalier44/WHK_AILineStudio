@@ -16,6 +16,9 @@ M.TURN_K_MIN = 1 / 400 -- 1/m, courbure minimale d'un virage (rayon 400 m)
 M.TURN_MIN_ANGLE = math.rad(15) -- rad, variation de cap minimale d'un virage
 M.TURN_MERGE_M = 30 -- m, deux virages de même sens plus proches sont fusionnés
 M.GRID_CELL_M = 25 -- m, maille de l'index spatial des projections
+M.GRID_SEG_CELLS_MAX = 1024 -- cellules : au-delà, le segment va dans la liste des longs segments (point aberrant)
+M.GRID_COORD_MAX = 1e9 -- cellules : au-delà, plus d'indexation (flottants trop grands pour un pas de 1)
+M.GRID_RINGS_MAX = 400 -- anneaux de recherche autour du point projeté
 
 M.SIDE_SIGN = -1
 M.sideConfirmedInGame = false -- passe à vrai après T-06b
@@ -264,29 +267,44 @@ function Line:indicesBetween(s1, s2)
   return out
 end
 
--- Index spatial des segments (grille uniforme XZ) pour les projections répétées.
+-- Index spatial des segments (grille uniforme XZ) pour les projections répétées. Un segment qui couvrirait trop de
+-- cellules (point aberrant d'un .ai abîmé, à des km ou à 1e30 m) n'est pas indexé : il va dans L.long, toujours
+-- parcourue. Sans cela, coût et mémoire croissent comme le carré de la distance, et au-delà de 2e17 m le
+-- compteur de boucle cesse d'avancer (x + 1 == x).
 local function buildGrid(L)
   local cell = M.GRID_CELL_M
-  local g = {}
+  local g, long = {}, {}
+  local gx0, gx1, gz0, gz1 = math.huge, -math.huge, math.huge, -math.huge
   local segs = L.closed and L.n or L.n - 1
   for i = 0, segs - 1 do
     local ax, _, az = L:pos(i)
     local bx, _, bz = L:pos(i + 1)
     local x0, x1 = math.floor(math.min(ax, bx) / cell), math.floor(math.max(ax, bx) / cell)
     local z0, z1 = math.floor(math.min(az, bz) / cell), math.floor(math.max(az, bz) / cell)
-    for gx = x0, x1 do
-      for gz = z0, z1 do
-        local key = gx * 1000003 + gz
-        local list = g[key]
-        if not list then
-          list = {}
-          g[key] = list
+    local lim = M.GRID_COORD_MAX
+    if
+      not (x0 >= -lim and x1 <= lim and z0 >= -lim and z1 <= lim)
+      or (x1 - x0 + 1) * (z1 - z0 + 1) > M.GRID_SEG_CELLS_MAX
+    then
+      long[#long + 1] = i
+    else
+      gx0, gx1 = math.min(gx0, x0), math.max(gx1, x1)
+      gz0, gz1 = math.min(gz0, z0), math.max(gz1, z1)
+      for gx = x0, x1 do
+        for gz = z0, z1 do
+          local key = gx * 1000003 + gz
+          local list = g[key]
+          if not list then
+            list = {}
+            g[key] = list
+          end
+          list[#list + 1] = i
         end
-        list[#list + 1] = i
       end
     end
   end
-  L.grid = g
+  L.grid, L.long = g, long
+  L.gridBox = { gx0, gx1, gz0, gz1 }
 end
 
 local function projectOnSeg(L, i, x, z)
@@ -319,26 +337,71 @@ function Line:project(x, z)
   local cell = M.GRID_CELL_M
   local gx, gz = math.floor(x / cell), math.floor(z / cell)
   local best, bestT, bestD = nil, 0, math.huge
-  -- Recherche en anneaux croissants ; on s'arrête quand l'anneau ne peut plus contenir mieux.
-  for r = 0, 400 do
-    for ix = gx - r, gx + r do
-      for iz = gz - r, gz + r do
-        if math.abs(ix - gx) == r or math.abs(iz - gz) == r then
-          local list = self.grid[ix * 1000003 + iz]
-          if list then
-            for _, i in ipairs(list) do
-              local t, d2 = projectOnSeg(self, i, x, z)
-              if d2 < bestD then
-                best, bestT, bestD = i, t, d2
-              end
-            end
-          end
+  for _, i in ipairs(self.long) do
+    local t, d2 = projectOnSeg(self, i, x, z)
+    if d2 < bestD then
+      best, bestT, bestD = i, t, d2
+    end
+  end
+  local box = self.gridBox
+  local function visit(ix, iz)
+    local list = self.grid[ix * 1000003 + iz]
+    if list then
+      for _, i in ipairs(list) do
+        local t, d2 = projectOnSeg(self, i, x, z)
+        if d2 < bestD then
+          best, bestT, bestD = i, t, d2
         end
       end
     end
-    if best and math.sqrt(bestD) <= r * cell then
-      break
+  end
+  -- Recherche en anneaux croissants (bords seulement, limités à l'emprise de la grille) ; on s'arrête quand
+  -- l'anneau ne peut plus contenir mieux. Point loin de l'emprise : recherche exhaustive plus bas.
+  local lim = M.GRID_COORD_MAX
+  local near = gx >= box[1] - M.GRID_RINGS_MAX
+    and gx <= box[2] + M.GRID_RINGS_MAX
+    and gz >= box[3] - M.GRID_RINGS_MAX
+    and gz <= box[4] + M.GRID_RINGS_MAX
+    and math.abs(gx) <= lim
+    and math.abs(gz) <= lim
+  local found = false
+  if near then
+    for r = 0, M.GRID_RINGS_MAX do
+      local xa, xb = math.max(gx - r, box[1]), math.min(gx + r, box[2])
+      local za, zb = math.max(gz - r, box[3]), math.min(gz + r, box[4])
+      if gz - r >= box[3] then
+        for ix = xa, xb do
+          visit(ix, gz - r)
+        end
+      end
+      if r > 0 and gz + r <= box[4] then
+        for ix = xa, xb do
+          visit(ix, gz + r)
+        end
+      end
+      if gx - r >= box[1] then
+        for iz = math.max(za, gz - r + 1), math.min(zb, gz + r - 1) do
+          visit(gx - r, iz)
+        end
+      end
+      if r > 0 and gx + r <= box[2] then
+        for iz = math.max(za, gz - r + 1), math.min(zb, gz + r - 1) do
+          visit(gx + r, iz)
+        end
+      end
+      if best and math.sqrt(bestD) <= r * cell then
+        found = true
+        break
+      end
+      if gx - r <= box[1] and gx + r >= box[2] and gz - r <= box[3] and gz + r >= box[4] then
+        -- Toute l'emprise est parcourue : le meilleur trouvé est le bon.
+        found = best ~= nil
+        break
+      end
     end
+  end
+  if not found then
+    best, bestT, bestD = nil, 0, math.huge
   end
   if not best then
     -- Hors de portée de la grille : recherche exhaustive.

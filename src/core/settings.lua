@@ -10,6 +10,7 @@ local M = {}
 
 M.FILE = 'settings.ini'
 M.SECTION = 'SETTINGS'
+M.MAX_BYTES = 256 * 1024 -- octets : un settings.ini plus gros est ignoré (valeurs par défaut)
 
 -- type : 'enum' (valeurs), 'int' / 'num' (min, max), 'bool', 'text' (longueur max en octets, motif Lua complet).
 M.SCHEMA = {
@@ -98,7 +99,12 @@ M.coerce = coerce
 ---@return settings.Store
 function M.load(dir)
   local store = { dir = dir and paths.normalize(dir), values = {} }
-  local text = store.dir and platform.readFile(paths.join(store.dir, M.FILE))
+  local path = store.dir and paths.join(store.dir, M.FILE)
+  local size = path and platform.fileSize(path)
+  local text = path and (not size or size <= M.MAX_BYTES) and platform.readFile(path) or nil
+  if text and #text > M.MAX_BYTES then
+    text = nil
+  end
   store.doc = ini.parse(text or '')
   for key, spec in pairs(M.SCHEMA) do
     store.values[key] = coerce(spec, ini.get(store.doc, M.SECTION, key))

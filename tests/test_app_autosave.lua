@@ -97,6 +97,16 @@ return function(test)
       st.ws = ro
       tick(app)
       t.eq(st.autosave.phase, 'off')
+      -- J9 C10 : session illisible : jamais écrasée, pas de sauvegarde pour ce document.
+      fs:put(SESSION, '{"pas une session')
+      local ws2 = newWs()
+      st.ws = ws2
+      tick(app)
+      t.eq(st.autosave.phase, 'off', 'session illisible : sauvegardes coupées')
+      edit(ws2)
+      fs.clock = fs.clock + 31
+      tick(app)
+      t.eq(fs:get(SESSION), '{"pas une session', 'session illisible intacte')
     end)
     mockfs.uninstall()
     fakecsp.uninstall()

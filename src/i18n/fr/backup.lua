@@ -20,4 +20,5 @@ return {
   ['selftest.step.dir'] = 'création et retrait d’un dossier',
   ['selftest.step.extra'] = 'aucun fichier laissé hors du dossier de test',
   ['selftest.step.crash'] = 'erreur inattendue',
+  ['backup.err.E_HINTS'] = 'Le fichier ai_hints.ini de ce tracé n’a pas pu être lu ou dépasse 1 Mo ({code}). L’édition est bloquée pour ne pas le remplacer ; rien n’a été modifié.',
 }

@@ -13,15 +13,33 @@ M.MAX_UI_JSON = 256 * 1024 -- octets lus dans ui_track.json
 M.MAX_NAME = 120 -- octets du nom affiché
 M.PIT_SPEED_DEFAULT_KMH = 80 -- §7 : valeur par défaut si la session ne la donne pas (V-08)
 M.MAX_AI_BYTES = 768 * 1024 * 1024 -- octets : .ai plus gros jamais lu (Isle of Man, le plus gros connu : 151 Mo)
+M.MAX_INI_BYTES = 1024 * 1024 -- octets : ai_hints.ini ou drs_zones.ini plus gros jamais lu (quelques Ko en pratique)
 M.MAX_LINE_KM = 20 -- §17 : au-delà, avertissement « ligne > 20 km »
 
 -- Lit un champ texte de ui_track.json sans décoder tout le JSON : beaucoup de fichiers de mods ne sont pas du JSON
 -- strict (virgules finales, commentaires). Seuls \" \\ \/ et \uXXXX (BMP) sont décodés.
 local function jsonField(text, field)
-  local v = text:match('"' .. field .. '"%s*:%s*"(.-[^\\])"') or text:match('"' .. field .. '"%s*:%s*""') and ''
-  if not v then
+  -- Lecture caractère par caractère jusqu'au guillemet fermant non échappé : un motif « .-[^\\]" » prenait, pour
+  -- une valeur vide, le texte du champ suivant (J9 m8) et manquait une valeur finie par « \\ ».
+  local _, e = text:find('"' .. field .. '"%s*:%s*"')
+  if not e then
     return nil
   end
+  local i, n = e + 1, #text
+  while i <= n do
+    local b = text:byte(i)
+    if b == 92 then
+      i = i + 2
+    elseif b == 34 then
+      break
+    else
+      i = i + 1
+    end
+  end
+  if i > n then
+    return nil
+  end
+  local v = text:sub(e + 1, i - 1)
   v = v:gsub('\\u(%x%x%x%x)', function(h)
     local cp = tonumber(h, 16)
     if cp < 0x80 then
@@ -311,6 +329,8 @@ end
 ---@field ideal table?           -- ideal_line.ai lisible (version 7) ou nil
 ---@field idealError table?
 ---@field hints table            -- hints_io (fichier absent : document vide)
+---@field hintsError string?      -- ai_hints.ini présent mais illisible ou trop gros : édition bloquée (sinon
+---                                  -- un enregistrement remplacerait le fichier par les seules nouvelles consignes)
 ---@field drs drs.Zone[]
 ---@field game table             -- éléments issus du jeu (nœuds, bords, limite stands)
 ---@field warnings string[]
@@ -343,10 +363,30 @@ function M.load(layout, game)
   if layout.files.ideal_line.exists then
     r.ideal, r.idealError = loadSpline(layout.files.ideal_line)
   end
-  local h = layout.files.ai_hints.exists and platform.readFile(layout.files.ai_hints.path) or nil
-  r.hints = hints.read(h)
-  local d = layout.files.drs_zones.exists and platform.readFile(layout.files.drs_zones.path) or nil
-  r.drs = drs.read(d)
+  local function readIni(info)
+    if not info.exists then
+      return nil
+    end
+    local size = platform.fileSize(info.path)
+    if size and size > M.MAX_INI_BYTES then
+      return nil, 'E_TOO_BIG'
+    end
+    local text = platform.readFile(info.path)
+    if not text then
+      return nil, 'E_READ'
+    end
+    if #text > M.MAX_INI_BYTES then
+      return nil, 'E_TOO_BIG'
+    end
+    return text
+  end
+  local h, he = readIni(layout.files.ai_hints)
+  r.hints, r.hintsError = hints.read(h), he
+  if he then
+    r.hints.existed = true
+  end
+  -- drs_zones.ini n'est jamais écrit : illisible ou trop gros, il est simplement ignoré.
+  r.drs = drs.read((readIni(layout.files.drs_zones)))
   r.pitSpeedKmh = (game and game.pitSpeedKmh) or M.PIT_SPEED_DEFAULT_KMH
   r.pitSpeedKnown = (game and game.pitSpeedKmh) ~= nil
   return r

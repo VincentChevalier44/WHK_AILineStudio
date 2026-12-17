@@ -39,11 +39,34 @@ local S = {
   failures = 0, -- échecs d'écriture depuis l'ouverture
   lastError = nil,
   secrets = {}, -- noms d'utilisateur appris (minuscules) -> true
+  prefixes = {}, -- débuts de chemin personnels appris à l'ouverture (« E:\Jean Dupont »)
 }
 
--- Remplace toutes les occurrences de needle (casse ASCII ignorée) par repl.
+-- Minuscules ASCII et latines accentuées (À–Þ, Ā–ž) à longueur d'octets égale : « Élodie » et « élodie »
+-- sont le même nom appris, et les positions trouvées dans le texte replié valent pour le texte d'origine.
+local function fold(s)
+  s = s:lower()
+  s = s:gsub('\195([\128-\158])', function(c)
+    local b = c:byte()
+    return b == 0x97 and nil or ('\195' .. string.char(b + 0x20))
+  end)
+  return (
+    s:gsub('([\196\197])([\128-\191])', function(a, c)
+      local cp = (a:byte() - 0xC0) * 64 + (c:byte() - 0x80)
+      local pairEven = (cp >= 0x100 and cp <= 0x137) or (cp >= 0x14A and cp <= 0x177)
+      local pairOdd = (cp >= 0x139 and cp <= 0x148) or (cp >= 0x179 and cp <= 0x17E)
+      if (pairEven and cp % 2 == 0) or (pairOdd and cp % 2 == 1) then
+        cp = cp + 1
+        return string.char(0xC0 + math.floor(cp / 64), 0x80 + cp % 64)
+      end
+      return nil
+    end)
+  )
+end
+
+-- Remplace toutes les occurrences de needle (casse ignorée, voir fold) par repl.
 local function replaceInsensitive(s, needle, repl)
-  local low, n = s:lower(), needle:lower()
+  local low, n = fold(s), fold(needle)
   local out, pos = {}, 1
   while true do
     local a, b = low:find(n, pos, true)
@@ -61,11 +84,21 @@ local function replaceInsensitive(s, needle, repl)
   return table.concat(out)
 end
 
--- Retient un nom d'utilisateur trouvé dans un chemin (masqué ensuite partout, y compris hors chemin).
-local function learn(name)
-  local low = name:lower():gsub('%s+$', '')
+-- Retient un nom d'utilisateur trouvé dans un chemin (masqué ensuite partout, y compris hors chemin). La
+-- ponctuation finale (« 'C:\\Users\\bob'. ») n'en fait pas partie ; d'un nom à espaces, le premier mot est aussi
+-- retenu (« Jean Dupont » : « jean » seul est masqué aussi). En cas de doute, masquer trop.
+local function learnOne(low)
   if #low >= M.MIN_SECRET_LEN and not GENERIC_PROFILES[low] then
     S.secrets[low] = true
+  end
+end
+local function learn(name)
+  local low = fold(name):gsub("^[%s'%.]+", ''):gsub("[%s'%.]+$", '')
+  learnOne(low)
+  -- Premier mot seul aussi (« bob » de « bob introuvable » quand le message suit le chemin sans séparateur).
+  local first = low:match('^([^%s]+)%s')
+  if first then
+    learnOne((first:gsub("['%.]+$", '')))
   end
 end
 
@@ -90,33 +123,95 @@ local function cut(s, max)
   return s .. ELLIPSIS
 end
 
--- Segments de profil : « X:\Users\<nom> » et « X:\Documents and Settings\<nom> », séparateurs \ / ou \\.
--- Le nom s'arrête au séparateur suivant ou à un caractère interdit dans un nom Windows ; il peut contenir des
--- espaces (« Jean Dupont ») : en cas de doute, le masque déborde plutôt que de laisser passer un nom.
-local NAME = '([^\\/:%*%?"<>|%c]+)'
-local PROFILE_PATTERNS = {
-  '%a:[\\/]+[Uu][Ss][Ee][Rr][Ss][\\/]+' .. NAME,
-  '%a:[\\/]+[Dd][Oo][Cc][Uu][Mm][Ee][Nn][Tt][Ss] [Aa][Nn][Dd] [Ss][Ee][Tt][Tt][Ii][Nn][Gg][Ss][\\/]+' .. NAME,
+-- Segments de profil, avec ou sans lettre de lecteur (UNC, file:///C%3A/…) : « \Users\<nom> »,
+-- « \Documents and Settings\<nom> », « \home\<nom> » (Proton, Wine, Linux), séparateurs \ / ou \\.
+-- Le nom s'arrête au séparateur suivant ou à un caractère interdit dans un nom d'utilisateur Windows
+-- (" / \ [ ] : ; | = , + * ? < >) ; il peut contenir des espaces (« Jean Dupont ») : en cas de doute, le masque
+-- déborde plutôt que de laisser passer un nom.
+local NAME = '([^\\/:;|=,%+%*%?"<>%[%]%c]+)'
+local ROOTS = {
+  '[Uu][Ss][Ee][Rr][Ss]',
+  '[Dd][Oo][Cc][Uu][Mm][Ee][Nn][Tt][Ss] [Aa][Nn][Dd] [Ss][Ee][Tt][Tt][Ii][Nn][Gg][Ss]',
+  '[Hh][Oo][Mm][Ee]',
 }
+-- Avec lettre de lecteur, tout le début du chemin devient <user> ; sans, la racine est gardée telle quelle.
+local PROFILE_PATTERNS = {}
+for _, root in ipairs(ROOTS) do
+  PROFILE_PATTERNS[#PROFILE_PATTERNS + 1] = { '()%a:[\\/]+' .. root .. '[\\/]+' .. NAME, false }
+end
+for _, root in ipairs(ROOTS) do
+  PROFILE_PATTERNS[#PROFILE_PATTERNS + 1] = { '([\\/]' .. root .. '[\\/]+)' .. NAME, true }
+end
+
+M.MAX_INPUT_BYTES = 4 * M.MAX_LINE_BYTES -- octets : texte coupé avant nettoyage (coût borné, voir sanitize)
+
+-- E-mails : recherche ancrée sur « @ » puis extension à gauche et à droite (un motif glouton relancé à chaque
+-- position était quadratique sur un long mot sans « @ », J9 M1).
+local function maskEmails(s)
+  if not s:find('@', 1, true) then
+    return s
+  end
+  local out, pos = {}, 1
+  local at = s:find('@', pos, true)
+  while at do
+    local a = at
+    while a > pos and s:sub(a - 1, a - 1):match('[%w%.%%%+%-_]') do
+      a = a - 1
+    end
+    local b = s:match('^[%w%-]+%.[%w%.%-]+()', at + 1)
+    if a < at and b then
+      out[#out + 1] = s:sub(pos, a - 1)
+      out[#out + 1] = '<email>'
+      pos = b
+      at = s:find('@', pos, true)
+    else
+      at = s:find('@', at + 1, true)
+    end
+  end
+  out[#out + 1] = s:sub(pos)
+  return table.concat(out)
+end
 
 ---Nettoie un texte avant journalisation (chemins personnels, e-mails, identifiants, caractères de contrôle).
 ---@param s any
 ---@return string
 function M.sanitize(s)
   s = tostring(s)
+  -- Coupé d'abord : le coût du nettoyage reste borné quel que soit le texte reçu (clé géante d'un fichier).
+  if #s > M.MAX_INPUT_BYTES then
+    s = cut(s, M.MAX_INPUT_BYTES)
+  end
   for _, pat in ipairs(PROFILE_PATTERNS) do
-    s = s:gsub(pat, function(name)
+    s = s:gsub(pat[1], function(prefix, name)
+      -- « C:\Users\bob vers C:\… » : le nom s'arrête avant « : », la lettre du chemin suivant lui est rendue.
+      local head, drive = name:match('^(.-)(%s+%a)$')
+      if head and head ~= '' then
+        name = head
+      else
+        drive = ''
+      end
       learn(name)
-      return '<user>'
+      return (pat[2] and prefix or '') .. '<user>' .. drive
     end)
   end
+  -- Partage réseau : nom de la machine (« \\PC-DE-BOB\ »), sauf le préfixe « \\?\ ».
+  s = s:gsub('^\\\\[^\\/%?%s]+([\\/])', '\\\\<host>%1')
+  s = s:gsub('([%s"\'=%(%[])\\\\[^\\/%?%s]+([\\/])', '%1\\\\<host>%2')
+  -- Préfixes littéraux appris à l'ouverture (dossier Documents redirigé hors de \Users).
+  for _, pre in ipairs(S.prefixes) do
+    s = replaceInsensitive(s, pre, '<user>')
+  end
   -- E-mails avant les noms appris : « alice@x.fr » doit devenir <email>, pas « <user>@x.fr ».
-  s = s:gsub('[%w%.%%%+%-_]+@[%w%-]+%.[%w%.%-]+', '<email>')
+  s = maskEmails(s)
   for name in pairs(S.secrets) do
     s = replaceInsensitive(s, name, '<user>')
   end
-  -- SteamID64 : 17 chiffres commençant par 7656119, isolés.
+  -- Identifiants : SteamID64 (17 chiffres commençant par 7656119, isolés), SteamID3, compte Steam des dossiers
+  -- userdata, nom d'organisation OneDrive.
   s = s:gsub('%f[%d]7656119%d%d%d%d%d%d%d%d%d%d%f[%D]', '<id>')
+  s = s:gsub('%[U:%d:%d+%]', '<id>')
+  s = s:gsub('([Uu][Ss][Ee][Rr][Dd][Aa][Tt][Aa][\\/]+)%d+', '%1<id>')
+  s = s:gsub('(OneDrive %- )[^\\/]+', '%1<org>')
   s = s:gsub('\r\n', '\n'):gsub('[\r\n]', ' ⏎ '):gsub('%c', ' ')
   return s
 end
@@ -310,8 +405,18 @@ function M.open(settingsDir)
     if not dir then
       return false, err
     end
-    -- Le nom d'utilisateur du dossier de réglages est appris tout de suite (masqué même hors chemin).
+    -- Le nom d'utilisateur du dossier de réglages est appris tout de suite (masqué même hors chemin). Documents
+    -- redirigé hors de \Users (« E:\Jean Dupont\Documents ») : le début du chemin et le dossier parent de
+    -- Documents sont appris tels quels.
     M.sanitize(dir)
+    local pre = dir:match('^(.-)[\\/][Dd][Oo][Cc][Uu][Mm][Ee][Nn][Tt][Ss][\\/]')
+    if pre and #pre > 3 and not fold(pre):find('[\\/]users[\\/]') then
+      S.prefixes[#S.prefixes + 1] = pre
+      local parent = pre:match('([^\\/]+)$')
+      if parent then
+        learn(parent)
+      end
+    end
     if not platform.dirExists(dir) then
       local okDir, eDir = platform.createDir(dir)
       if not okDir then
@@ -436,7 +541,7 @@ end
 ---Remet le journal à zéro (tests) : ferme sans vider, oublie le tampon et les noms appris.
 function M.reset()
   S.dir, S.tail, S.buffer, S.bufferBytes, S.dropped = nil, '', {}, 0, 0
-  S.lastFlush, S.failures, S.lastError, S.secrets = nil, 0, nil, {}
+  S.lastFlush, S.failures, S.lastError, S.secrets, S.prefixes = nil, 0, nil, {}, {}
 end
 
 return M

@@ -18,11 +18,21 @@ function M.read(text)
     return out
   end
   local doc = ini.parse(text)
-  for _, sec in ipairs(ini.sections(doc)) do
+  -- Sections calculées une seule fois (ini.get les recalcule à chaque appel : quadratique sur un fichier de mod
+  -- à milliers de sections, J9 B2). Même règle que ini.get : la première section d'un nom, la dernière clé.
+  local secs = ini.sections(doc)
+  local first = {}
+  for _, sec in ipairs(secs) do
+    local up = sec.name:upper()
+    first[up] = first[up] or sec
+  end
+  for _, sec in ipairs(secs) do
     local idx = sec.name:upper():match('^ZONE_(%d+)$')
     if idx then
+      local own = first[sec.name:upper()]
       local function num(key)
-        local v = tonumber(ini.get(doc, sec.name, key))
+        local i = ini.findKeyLine(doc, own, key)
+        local v = tonumber(i and ini.lineValue(doc.lines[i]) or nil)
         if v and v == v and v >= 0 and v <= 1 then
           return v
         end

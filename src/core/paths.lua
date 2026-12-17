@@ -19,6 +19,11 @@ for i = 0, 9 do
   RESERVED['COM' .. i] = true
   RESERVED['LPT' .. i] = true
 end
+-- Exposants ¹ ² ³ : aussi des périphériques pour Windows (J9 m2).
+for _, sup in ipairs({ '\194\185', '\194\178', '\194\179' }) do
+  RESERVED['COM' .. sup] = true
+  RESERVED['LPT' .. sup] = true
+end
 
 local function fail(msg)
   return nil, msg

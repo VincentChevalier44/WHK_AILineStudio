@@ -227,7 +227,7 @@ end
 ---@field backupError backup.Error?
 ---@field events backup.Event[]
 ---@field readOnly boolean        -- en ligne, écriture non validée (T-01) ou édition bloquée (R8)
----@field readOnlyReason string?  -- 'online' | 'selftest' | 'blocked'
+---@field readOnlyReason string?  -- 'online' | 'selftest' | 'blocked' | 'hints'
 
 ---Import d'un tracé en tâche de fond : sauvegarde de l'origine (§6, sauf en ligne), puis chargement (§7).
 ---@param s session.State
@@ -253,6 +253,9 @@ function M.import(s, layout, game)
     end
     job:report(0.5, 'import.step.load')
     r.loaded = scan.load(layout, game)
+    if r.loaded.hintsError and not r.readOnly then
+      r.readOnly, r.readOnlyReason = true, 'hints'
+    end
     job:report(1, 'import.step.done')
     s.current = r
     return r

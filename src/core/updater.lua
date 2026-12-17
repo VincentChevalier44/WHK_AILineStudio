@@ -52,6 +52,7 @@ M.FILES_MAX = 2000 -- entrées du paquet
 M.SHA_MAX = 1024 -- octets, fichier d'empreinte
 M.NOTES_LINES = 40 -- lignes de notes de version gardées
 M.NOTE_LINE_MAX = 200 -- octets par ligne de notes
+M.NOTES_BODY_MAX = 16 * 1024 -- octets du corps de release examinés (coût borné, J9 M3)
 M.BACKUP_STEP = 16 -- fichiers sauvegardés par appel de M.step (une image)
 
 ---@class updater.Error
@@ -223,7 +224,10 @@ function M.notes(body)
   if type(body) ~= 'string' then
     return out
   end
+  -- Corps et lignes coupés AVANT les substitutions : un long blanc sans fin de ligne rendait « %s+$ » quadratique.
+  body = body:sub(1, M.NOTES_BODY_MAX)
   for raw in (body:gsub('\r', '') .. '\n'):gmatch('([^\n]*)\n') do
+    raw = raw:sub(1, 4 * M.NOTE_LINE_MAX)
     local line = raw:gsub('^%s*#+%s*', ''):gsub('%*%*', ''):gsub('`', ''):gsub('%c', ' '):gsub('%s+$', '')
     if #line > M.NOTE_LINE_MAX then
       line = cut(line, M.NOTE_LINE_MAX - 3) .. '...'
@@ -269,7 +273,11 @@ function M.release(data)
     tag = tag,
     notes = M.notes(data.body),
     published = published and published:match('^%d%d%d%d%-%d%d%-%d%d') or '',
-    page = (html and html:sub(1, #M.PAGE + 1) == M.PAGE .. '/' and html:match('^[%w%._%-/:]+$')) and html or M.PAGE,
+    page = (html and html:sub(1, #M.PAGE + 1) == M.PAGE .. '/' and html:match('^[%w%._%-/:]+$') and not html:find(
+      '..',
+      1,
+      true
+    ) and not html:find('//', #M.PAGE + 1, true)) and html or M.PAGE,
     zip = found.zip,
     sha = found.sha,
   }
@@ -298,6 +306,11 @@ end
 ---@return boolean
 function M.safeRel(rel)
   if type(rel) ~= 'string' or rel == '' or #rel > 240 or rel:find('[\\:]') or rel:sub(1, 1) == '/' then
+    return false
+  end
+  -- Paquet de l'app : noms ASCII simples seulement. Pas d'octet ≥ 0x80 (doublons de casse non ASCII, sosies), pas
+  -- de « ~ » (noms courts 8.3 qui désignent un autre fichier), J9 m2/m5.
+  if not rel:match('^[%w%._%-/ ]+$') then
     return false
   end
   for seg in (rel .. '/'):gmatch('([^/]*)/') do
@@ -428,7 +441,7 @@ local function readIndex(u)
     return nil
   end
   local function list(v)
-    if type(v) ~= 'table' then
+    if type(v) ~= 'table' or v == json.null then
       return nil
     end
     for _, rel in ipairs(v) do
@@ -440,6 +453,21 @@ local function readIndex(u)
   end
   local saved, created = list(data.saved), list(data.created)
   if not saved or not created then
+    return nil
+  end
+  -- Une sauvegarde sans manifest.ini ne remet rien de reconnaissable en place ; un même chemin sauvegardé ET créé
+  -- serait supprimé puis réécrit : index refusé (J9 m4).
+  local hasManifest, inSaved = false, {}
+  for _, rel in ipairs(saved) do
+    hasManifest = hasManifest or rel:lower() == M.MANIFEST
+    inSaved[rel:lower()] = true
+  end
+  for _, rel in ipairs(created) do
+    if inSaved[rel:lower()] then
+      return nil
+    end
+  end
+  if not hasManifest then
     return nil
   end
   return { from = data.from, to = data.to, saved = saved, created = created }
@@ -699,6 +727,13 @@ end
 -- Remet en place la version sauvegardée : fichiers créés par la copie retirés, fichiers sauvegardés réécrits
 -- (manifeste en dernier). Rejouable sans dégât. Renvoie true, ou false et le fichier en cause.
 local function restore(u, index)
+  -- Tous les fichiers sauvegardés d'abord présents : sinon rien n'est supprimé (J9 m3 : une restauration qui
+  -- échoue à mi-chemin après avoir retiré des fichiers laissait l'app cassée à chaque lancement).
+  for _, rel in ipairs(index.saved) do
+    if not platform.exists(workPath(u, M.BACKUP, M.FILES, rel)) then
+      return false, rel
+    end
+  end
   for _, rel in ipairs(index.created) do
     local ok = atomic.remove(u.appDir, appPath(u, rel))
     if not ok then

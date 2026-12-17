@@ -53,6 +53,14 @@ local function checkIndex(st, idx)
   if type(idx.retention) ~= 'number' then
     return false
   end
+  -- Rétention altérée (0, négative, fractionnaire) : valeur par défaut, jamais appliquée telle quelle (R5 : une
+  -- rétention de 0 effacerait les versions au prochain enregistrement, J9 M2). Trop grande : ramenée au maximum.
+  local keep = idx.retention
+  if keep ~= math.floor(keep) or keep < M.RETENTION_MIN then
+    idx.retention = M.RETENTION_DEFAULT
+  elseif keep > M.RETENTION_MAX then
+    idx.retention = M.RETENTION_MAX
+  end
   for _, e in ipairs(idx.entries) do
     if type(e) ~= 'table' or type(e.id) ~= 'string' or type(e.name) ~= 'string' or type(e.date) ~= 'number' then
       return false

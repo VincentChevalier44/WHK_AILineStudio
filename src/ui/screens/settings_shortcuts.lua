@@ -100,6 +100,22 @@ function M.draw(app, x, y, w, h)
     )
     cy = cy + 32
   end
+  if info.modifierBoundMore then
+    draw.textBox(
+      t('shortcuts.controls.more', { n = info.modifierBoundMore }),
+      'body',
+      11,
+      x0,
+      cy,
+      cw,
+      20,
+      'start',
+      'start',
+      false,
+      c.warnText
+    )
+    cy = cy + 24
+  end
   if u.msg then
     draw.textBox(t(u.msg.key, u.msg.params), 'body', 12, x0, cy, cw, 30, 'start', 'start', true, c.errorText)
     cy = cy + 32

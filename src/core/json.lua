@@ -226,6 +226,10 @@ function M.decode(s)
       if not v then
         fail('valeur attendue')
       end
+      -- 1e999 ou 400 chiffres : infini, que encode refuse ; refusé dès la lecture (fichier altéré, J9 m1).
+      if v ~= v or v == math.huge or v == -math.huge then
+        fail('nombre non fini')
+      end
       pos = pos + #num
       return v
     end
