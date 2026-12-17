@@ -23,9 +23,9 @@ io.write('ok')
 return function(test)
   test('read en boucle, GC agressif, processus séparé (5 lancements)', function()
     -- Interpréteur : l'indice le plus bas de arg (« luajit -e … run.lua » met le code de -e en arg[-1]).
-    local exe, i = 'luajit', -1
-    while arg and arg[i] do
-      exe, i = arg[i], i - 1
+    local exe, k = 'luajit', -1
+    while arg and arg[k] do
+      exe, k = arg[k], k - 1
     end
     local path = os.tmpname()
     local f = assert(io.open(path, 'wb'))
