@@ -46,8 +46,8 @@ end
 -- Paramètres {nom} d'un texte, triés.
 local function placeholders(s)
   local out = {}
-  for name in s:gmatch('{([%w_]+)}') do
-    out[#out + 1] = name
+  for name, fmt in s:gmatch('{([%w_]+):?(%a*)}') do
+    out[#out + 1] = fmt ~= '' and (name .. ':' .. fmt) or name
   end
   table.sort(out)
   return table.concat(out, ',')
@@ -128,6 +128,73 @@ function M.language()
   return active
 end
 
+-- Unités d'affichage (réglage « unités ») : 'metric' (km/h, m) ou 'imperial' (mph, pieds).
+local units = 'metric'
+M.FT_PER_M = 3.28084
+M.MPH_PER_MS = 2.23694
+M.KMH_PER_MS = 3.6
+
+---@param u string
+function M.setUnits(u)
+  units = (u == 'imperial') and 'imperial' or 'metric'
+end
+
+---@return string
+function M.units()
+  return units
+end
+
+-- Séparateur décimal de la langue active.
+local function dec(str)
+  if active == 'fr' or active == 'it' or active == 'es' or active == 'de' then
+    return (str:gsub('%.', ','))
+  end
+  return str
+end
+
+---Formate une valeur SI selon un type de paramètre : m (mètres), km (mètres → km), kmh (m/s → vitesse),
+---mps2 (m/s²), pct (fraction → %), deg (rad → degrés), s (secondes), int, n1 (1 décimale). Sans type : texte.
+---@param v any
+---@param fmt string
+---@return string
+function M.format(v, fmt)
+  if type(v) ~= 'number' or fmt == nil or fmt == '' then
+    return tostring(v)
+  end
+  if v ~= v then
+    return '—'
+  end
+  if fmt == 'm' then
+    if units == 'imperial' then
+      return dec(('%.0f ft'):format(v * M.FT_PER_M))
+    end
+    return dec(math.abs(v) < 10 and ('%.1f m'):format(v) or ('%.0f m'):format(v))
+  elseif fmt == 'km' then
+    if units == 'imperial' then
+      return dec(('%.2f mi'):format(v / 1609.344))
+    end
+    return dec(('%.2f km'):format(v / 1000))
+  elseif fmt == 'kmh' then
+    if units == 'imperial' then
+      return dec(('%.0f mph'):format(v * M.MPH_PER_MS))
+    end
+    return dec(('%.0f km/h'):format(v * M.KMH_PER_MS))
+  elseif fmt == 'mps2' then
+    return dec(('%.1f m/s²'):format(v))
+  elseif fmt == 'pct' then
+    return dec(('%.0f %%'):format(v * 100))
+  elseif fmt == 'deg' then
+    return dec(('%.0f°'):format(math.deg(v)))
+  elseif fmt == 's' then
+    return dec(('%.1f s'):format(v))
+  elseif fmt == 'int' then
+    return ('%d'):format(math.floor(v + 0.5))
+  elseif fmt == 'n1' then
+    return dec(('%.1f'):format(v))
+  end
+  return tostring(v)
+end
+
 ---Texte traduit. params : { nom = valeur } remplace {nom}.
 ---@param key string
 ---@param params table?
@@ -135,12 +202,12 @@ end
 function M.t(key, params)
   local s = (tables[active] and tables[active][key]) or M.reference()[key] or key
   if params then
-    s = s:gsub('{([%w_]+)}', function(name)
+    s = s:gsub('{([%w_]+):?(%a*)}', function(name, fmt)
       local v = params[name]
       if v == nil then
-        return '{' .. name .. '}'
+        return '{' .. name .. (fmt ~= '' and (':' .. fmt) or '') .. '}'
       end
-      return tostring(v)
+      return M.format(v, fmt)
     end)
   end
   return s
