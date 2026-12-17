@@ -129,15 +129,17 @@ end
 
 ---Interrupteur 34 × 18. Renvoie la nouvelle valeur.
 ---@return boolean
+---Interrupteur. Renvoie vrai quand il est cliqué (l'appelant inverse la valeur) : les appelants le lisent ainsi.
+---Il renvoyait la nouvelle valeur ; un calque allumé s'éteignait donc seul à la première frame (essai en jeu :
+---carte de l'éditeur vide) et un réglage allumé s'inversait à chaque frame.
+---@return boolean clicked
 function M.toggle(id, value, x, y, disabled)
   local w, h = 34, 18
-  local clicked = draw.hit(id, x, y, w, h)
-  if clicked and not disabled then
-    value = not value
-  end
-  draw.rect(x, y, w, h, value and c.accent or c.line2, 9)
-  draw.circle(value and (x + w - 9) or (x + 9), y + 9, 6.5, value and c.onAccent or c.text2b)
-  return value
+  local clicked = draw.hit(id, x, y, w, h) and not disabled
+  local shown = (value and true or false) ~= (clicked and true or false)
+  draw.rect(x, y, w, h, shown and c.accent or c.line2, 9)
+  draw.circle(shown and (x + w - 9) or (x + 9), y + 9, 6.5, shown and c.onAccent or c.text2b)
+  return clicked and true or false
 end
 
 ---Encadré d'information (barre colorée à gauche).

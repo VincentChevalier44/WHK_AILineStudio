@@ -160,6 +160,15 @@ return function(test)
         t.eq(st.screen, 'editor')
         drawAll(app, st)
         local eu = st.ui.editor
+        -- Calques : allumés tant qu'on ne clique pas (essai en jeu : ils s'éteignaient seuls), un clic les inverse.
+        t.eq(eu.layers.line, true, 'calque ligne resté allumé')
+        t.eq(eu.layers.pit, true, 'calque stands resté allumé')
+        fakecsp.clicks['##layline'] = true
+        drawAll(app, st)
+        t.eq(eu.layers.line, false, 'un clic éteint')
+        fakecsp.clicks['##layline'] = true
+        drawAll(app, st)
+        t.eq(eu.layers.line, true, 'un second clic rallume')
         for i = 1, #eu.cache.turns do
           eu.sel = i
           app.draw(1440, 900)
@@ -264,9 +273,19 @@ return function(test)
         fakecsp.clicks['##gear'] = true
         drawAll(app, st)
         t.eq(st.screen, 'settings')
+        local settingsStore = require('src/core/settings')
+        local before = {}
+        for k, spec in pairs(settingsStore.SCHEMA) do
+          if spec[1] == 'bool' then
+            before[k] = settingsStore.get(st.settings, k)
+          end
+        end
         for _, tab in ipairs({ 'general', 'langs', 'versions', 'shortcuts', 'autotest', 'about' }) do
           st.ui.settings.tab = tab
           drawAll(app, st)
+        end
+        for k, v in pairs(before) do
+          t.eq(settingsStore.get(st.settings, k), v, 'réglage ' .. k .. ' inchangé sans clic')
         end
         -- Raccourcis : « Changer » attend une combinaison ; « Aucun » enregistre l'écart au défaut.
         st.ui.settings.tab = 'shortcuts'
