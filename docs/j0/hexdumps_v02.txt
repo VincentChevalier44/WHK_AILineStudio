@@ -1,0 +1,72 @@
+==============================================================================
+D:/SteamLibrary/steamapps/common/assettocorsa/content/tracks/ks_laguna_seca/ai/fast_lane.ai
+taille 1296096 o ; version 7 ; N 2331 ; lapTime 0 ; sampleCount 0
+-- en-tête + point 0 (x, y, z, length, id) + point 1
+00000000  07 00 00 00 1B 09 00 00 00 00 00 00 00 00 00 00
+00000010  CA 2F 97 C3 9B 89 2B C1 FF 16 6A C3 00 00 00 00
+00000020  00 00 00 00 64 98 97 C3 28 85 2A C1 CF C9 68 C3
+00000030  F1 E9 C4 3F 01 00 00 00
+-- extraCount à 0xB62C puis extra[0] (18 float32)
+0000B62C  1B 09 00 00 70 83 83 41 A0 A3 97 3D 00 00 00 00
+0000B63C  00 00 00 00 48 73 BF 44 6C E1 A9 40 2D 30 9C 40
+0000B64C  24 70 9B BC 00 00 80 3F 35 8F 1C 3C 48 B7 7F 3F
+0000B65C  BF E2 3C BD 98 4A C5 3F DE 3B 08 BF B4 81 26 3D
+0000B66C  84 7D 58 3F 00 00 00 00 F7 A4 26 3D
+-- bloc de fin à 0x345C8 : hasGrid = 1
+000345C8  01 00 00 00 18 DF 36 44 00 00 00 00 F9 45 53 44
+000345D8  56 E4 3C C4 00 00 00 00 33 33 4E C4 0A 00 00 00
+000345E8  00 00 20 41 94 00 00 00 A6 00 00 00 0A 00 00 00
+000345F8  7D 08 00 00 7E 08 00 00 7C 08 00 00 7F 08 00 00
+   max=(731.486, 0.000, 845.093) min=(-755.568, 0.000, -824.800) k=10 pas=10.0 nx=148
+   int32 après nx = 166 (nz de la colonne 0 en grille imbriquée, nz commun en grille plate)
+   première cellule : count=10 indices=(2173, 2174, 2172, 2175, 2171, 2176, 2170, 2177, 2178, 2169)
+-- 32 derniers octets
+0013C6C0  F8 04 00 00 F5 04 00 00 F9 04 00 00 F4 04 00 00
+0013C6D0  FA 04 00 00 F3 04 00 00 FB 04 00 00 F2 04 00 00
+==============================================================================
+D:/SteamLibrary/steamapps/common/assettocorsa/content/tracks/ks_brands_hatch/indy/ai/pit_lane.ai
+taille 74176 o ; version 7 ; N 806 ; lapTime 0 ; sampleCount 0
+-- en-tête + point 0 (x, y, z, length, id) + point 1
+00000000  07 00 00 00 26 03 00 00 00 00 00 00 00 00 00 00
+00000010  F9 6C 77 C3 9F 91 27 C1 7A 67 74 C3 00 00 00 00
+00000020  00 00 00 00 C0 79 78 C3 A4 07 27 C1 1C 44 73 C3
+00000030  B6 3F C6 3F 01 00 00 00
+-- extraCount à 0x3F08 puis extra[0] (18 float32)
+00003F08  26 03 00 00 F5 D6 98 41 C0 70 46 3E 00 00 00 00
+00003F18  00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00003F28  00 00 00 00 00 00 80 3F 00 00 00 00 00 00 00 00
+00003F38  00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00003F48  00 00 00 00 00 00 00 00 00 00 00 00
+-- bloc de fin à 0x121BC : hasGrid = 0
+000121BC  00 00 00 00
+-- 32 derniers octets
+000121A0  00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+000121B0  00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+==============================================================================
+D:/SteamLibrary/steamapps/common/assettocorsa/content/tracks/fn_donington/layout_national/ai/fast_lane.ai
+taille 654364 o ; version 7 ; N 3695 ; lapTime 0 ; sampleCount 0
+-- en-tête + point 0 (x, y, z, length, id) + point 1
+00000000  07 00 00 00 6F 0E 00 00 00 00 00 00 00 00 00 00
+00000010  BA E7 8E C3 97 97 AD 42 1C BB AB 42 00 00 00 00
+00000020  00 00 00 00 67 5B 8F C3 35 8E AD 42 54 71 AB 42
+00000030  41 52 6A 3F 01 00 00 00
+-- extraCount à 0x120BC puis extra[0] (18 float32)
+000120BC  6F 0E 00 00 00 00 E0 41 00 00 80 3F 00 00 00 00
+000120CC  00 00 00 00 00 00 7A 44 26 A3 99 40 D7 5F 31 41
+000120DC  00 00 00 00 00 00 80 3F 00 00 00 00 00 00 80 3F
+000120EC  00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+000120FC  00 00 80 3F 00 00 00 00 00 00 00 00
+-- bloc de fin à 0x52FF8 : hasGrid = 1
+00052FF8  01 00 00 00 73 96 3A 44 00 00 00 00 4D 50 36 44
+00053008  B8 AB 8F C3 00 00 00 00 A7 84 27 C4 0A 00 00 00
+00053018  00 00 20 41 8C 00 00 00 34 00 00 00 04 00 00 00
+00053028  8B 02 00 00 8C 02 00 00 8D 02 00 00 8E 02 00 00
+   max=(746.351, 0.000, 729.255) min=(-287.342, 0.000, -670.073) k=10 pas=10.0 nx=140
+   int32 après nx = 52 (nz de la colonne 0 en grille imbriquée, nz commun en grille plate)
+   première cellule : count=4 indices=(651, 652, 653, 654)
+-- 32 derniers octets
+0009FBFC  EA 09 00 00 E7 09 00 00 EB 09 00 00 E6 09 00 00
+0009FC0C  EC 09 00 00 E5 09 00 00 ED 09 00 00 E4 09 00 00
+==============================================================================
+D:/SteamLibrary/steamapps/common/assettocorsa/content/tracks/drift/ai/fast_lane.ai (fichier complet)
+12 o : 03 00 00 00 00 00 00 00 00 00 00 00

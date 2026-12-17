@@ -1,0 +1,6 @@
+# Copies de fichiers de circuits (Kunos, mods) : jamais publiées
+tests/fixtures/**/*.ai
+tests/fixtures/**/*.ini
+# Sorties temporaires des tests
+tests/tmp/
+*.tmp

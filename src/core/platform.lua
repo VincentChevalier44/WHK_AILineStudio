@@ -1,0 +1,116 @@
+-- Accès au système (fichiers, horloge, empreintes) isolé derrière une interface unique (PDR §4).
+-- Le noyau n'appelle que ces fonctions. Implémentations :
+--   * par défaut : Lua/LuaJIT standard (lecture io.open), pour les tests hors jeu ;
+--   * src/core/platform_csp.lua : API de Custom Shaders Patch, installée au démarrage de l'app ;
+--   * tests/mockfs.lua : système de fichiers en mémoire, avec pannes simulées.
+-- Toute fonction non fournie par l'implémentation active échoue proprement (nil, message), jamais en silence.
+local M = {}
+
+---@class platform.Impl
+---@field readFile fun(path:string):(string?, string?)
+---@field writeFile fun(path:string, data:string):(boolean, string?)
+---@field exists fun(path:string):boolean
+---@field dirExists fun(path:string):boolean
+---@field createDir fun(path:string):(boolean, string?)
+---@field copyFile fun(src:string, dst:string, failIfExists:boolean):(boolean, string?)
+---@field replaceFile fun(dst:string, src:string):(boolean, string?)
+---@field moveFile fun(src:string, dst:string):(boolean, string?)
+---@field deleteFile fun(path:string):(boolean, string?)
+---@field listDir fun(path:string):(string[]?, string?)   -- noms (fichiers et dossiers)
+---@field isLink fun(path:string):boolean
+---@field fileSize fun(path:string):integer?
+---@field now fun():integer                                   -- secondes depuis l'époque
+---@field sha256 fun(data:string):string?                     -- hexadécimal minuscule, ou nil si indisponible
+
+local function unavailable(name)
+  return function()
+    return nil, 'platform.' .. name .. ' : non disponible dans cet environnement'
+  end
+end
+
+---Implémentation par défaut : lecture seule par io.open, rien d'autre.
+---@type platform.Impl
+local default = {
+  readFile = function(path)
+    local f, e = io.open(path, 'rb')
+    if not f then
+      return nil, e
+    end
+    local data = f:read('*a')
+    f:close()
+    return data
+  end,
+  writeFile = unavailable('writeFile'),
+  exists = function(path)
+    local f = io.open(path, 'rb')
+    if f then
+      f:close()
+      return true
+    end
+    return false
+  end,
+  dirExists = function()
+    return false
+  end,
+  createDir = unavailable('createDir'),
+  copyFile = unavailable('copyFile'),
+  replaceFile = unavailable('replaceFile'),
+  moveFile = unavailable('moveFile'),
+  deleteFile = unavailable('deleteFile'),
+  listDir = unavailable('listDir'),
+  isLink = function()
+    return false
+  end,
+  fileSize = function(path)
+    local f = io.open(path, 'rb')
+    if not f then
+      return nil
+    end
+    local n = f:seek('end')
+    f:close()
+    return n
+  end,
+  now = function()
+    return os.time()
+  end,
+  sha256 = function(data)
+    return require('src/core/sha256').hex(data)
+  end,
+}
+
+local impl = default
+
+---Installe une implémentation (les champs absents reprennent ceux par défaut).
+---@param t platform.Impl
+function M.set(t)
+  impl = setmetatable(t, { __index = default })
+end
+
+---Revient à l'implémentation par défaut.
+function M.reset()
+  impl = default
+end
+
+local NAMES = {
+  'readFile',
+  'writeFile',
+  'exists',
+  'dirExists',
+  'createDir',
+  'copyFile',
+  'replaceFile',
+  'moveFile',
+  'deleteFile',
+  'listDir',
+  'isLink',
+  'fileSize',
+  'now',
+  'sha256',
+}
+for _, name in ipairs(NAMES) do
+  M[name] = function(...)
+    return impl[name](...)
+  end
+end
+
+return M
