@@ -176,6 +176,21 @@ return function(test)
         -- Inspecteur en écriture (document de travail seulement : rien n'est écrit sur disque).
         st.ws.readOnly = false
         eu.sel = 1
+        -- Inspecteur › Consignes : liste, ajout sur le virage, valeur, suppression (annulés plus bas).
+        st.ui.editor.panel = 'hints'
+        drawAll(app, st)
+        local n0 = #st.ws.stack.undoList
+        fakecsp.clicks['##hzAdd'] = true
+        drawAll(app, st)
+        t.eq(#st.ws.stack.undoList, n0 + 1, 'zone ajoutée (commande annulable)')
+        st.ui.hintsPanel.sel = 1
+        drawAll(app, st)
+        fakecsp.clicks['##hzT+'] = true
+        drawAll(app, st)
+        fakecsp.clicks['##hzDel'] = true
+        drawAll(app, st)
+        t.eq(#st.ws.stack.undoList, n0 + 3, 'borne puis suppression')
+        st.ui.editor.panel = 'corner'
         fakecsp.clicks['##smoothT'] = true
         app.draw(1440, 900)
         t.eq(st.ui.crash, nil)

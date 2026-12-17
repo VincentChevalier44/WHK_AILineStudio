@@ -14,6 +14,7 @@ local redraw = require('src/core/redraw')
 local selftest = require('src/core/selftest')
 local settings = require('src/core/settings')
 local speedHints = require('src/core/speed_hints')
+local hintsPanel = require('src/ui/hints_panel')
 local spline = require('src/core/spline_io')
 local theme = require('src/ui/theme')
 local view2d = require('src/core/view2d')
@@ -810,7 +811,38 @@ local function inspector(app, ws, d, x, y, w, h)
   draw.rect(x, y, w, h, c.bgPanel)
   draw.rect(x, y, 1, h, c.line)
   local px0, cw = x + 18, w - 36
-  local cy = y + 16
+  local cy = y + 12
+  -- Onglets de l'inspecteur : virage sélectionné, ou zones de consignes (ai_hints.ini).
+  local half = cw / 2
+  for k, tab in ipairs({ 'corner', 'hints' }) do
+    local on = (u.panel or 'corner') == tab
+    local bx = px0 + (k - 1) * half
+    local clicked = draw.hit('##insp' .. tab, bx, cy, half, 26)
+    draw.rect(bx, cy + 24, half, 2, on and c.accent or c.line)
+    draw.textBox(
+      t('editor.panel.' .. tab):upper(),
+      'cond',
+      12,
+      bx,
+      cy,
+      half,
+      24,
+      'center',
+      'center',
+      false,
+      on and c.text or c.text2
+    )
+    if clicked then
+      u.panel = tab
+    end
+  end
+  cy = cy + 36
+  if u.panel == 'hints' then
+    hintsPanel.draw(app, ws, d, x, cy, w, h - (cy - y), function(key, hd, params)
+      commitHints(ws, key, hd, params)
+    end)
+    return
+  end
   local turns = d.turns
   if #turns == 0 then
     draw.textBox(t('editor.noTurns'), 'body', 13, px0, cy, cw, 60, 'start', 'start', true, c.text2)
