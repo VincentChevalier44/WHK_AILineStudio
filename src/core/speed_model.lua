@@ -19,11 +19,18 @@ M.CATS = {
 }
 M.CAT_ORDER = { 'f1', 'gt3', 'touring' }
 
----Paramètres d'une catégorie (erreur si inconnue).
+---Paramètres d'une catégorie (erreur si inconnue). calib : accélérations mesurées au test en piste pour ce tracé
+---(PDR §13, réinjectées ici), par catégorie { aLong, dMax } ; elles remplacent les valeurs initiales.
 ---@param cat string
+---@param calib table<string, {aLong:number?, dMax:number?}>?
 ---@return table
-function M.params(cat)
-  return assert(M.CATS[cat], 'speed_model : catégorie inconnue ' .. tostring(cat))
+function M.params(cat, calib)
+  local p = assert(M.CATS[cat], 'speed_model : catégorie inconnue ' .. tostring(cat))
+  local m = calib and calib[cat]
+  if not m then
+    return p
+  end
+  return { aLatG = p.aLatG, aLong = m.aLong or p.aLong, dMax = m.dMax or p.dMax, drsBonusKmh = p.drsBonusKmh }
 end
 
 -- Courbure absolue lissée sur ±CURV_SMOOTH_M (moyenne pondérée par la longueur).
@@ -61,7 +68,7 @@ end
 ---@return {v:ffi.cdata*, ax:ffi.cdata*, vLat:ffi.cdata*}
 function M.profile(line, cat, opts)
   opts = opts or {}
-  local p = M.params(cat)
+  local p = M.params(cat, opts and opts.calib)
   local n = line.n
   local aLat = p.aLatG * M.G
   local k = smoothCurv(line)

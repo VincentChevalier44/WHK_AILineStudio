@@ -318,7 +318,7 @@ function M.check(bundle, ctx)
   end, M.WINDOW_M)
   local limit, lowest = {}, math.huge
   for _, c in ipairs(cats) do
-    limit[c] = speed.params(c).aLong * M.ACCEL_FACTOR
+    limit[c] = speed.params(c, ctx.calib).aLong * M.ACCEL_FACTOR
     lowest = math.min(lowest, limit[c])
   end
   local runs = M.passages(line, function(i)

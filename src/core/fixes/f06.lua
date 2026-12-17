@@ -112,8 +112,8 @@ function M.apply(bundle, p, ctx, intensity)
   end
   local aLong, dMax = math.huge, math.huge
   for _, c in ipairs(cats) do
-    aLong = math.min(aLong, speed.params(c).aLong)
-    dMax = math.min(dMax, speed.params(c).dMax)
+    aLong = math.min(aLong, speed.params(c, ctx and ctx.calib).aLong)
+    dMax = math.min(dMax, speed.params(c, ctx and ctx.calib).dMax)
   end
   local idx = M.span(line, p.where.sFrom, p.where.sTo, M.EXTEND_M)
   if #idx < 2 then

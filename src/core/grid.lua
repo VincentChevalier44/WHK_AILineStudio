@@ -359,29 +359,43 @@ local function heapSort(first, last)
   end
 end
 
-local function introsort(first, last, ideal)
-  if first >= KLIM then
-    return
-  end
-  while last - first > ISORT_MAX and ideal > 0 do
-    local m0, m1 = partition(first, last)
-    ideal = floor(ideal / 2)
-    ideal = ideal + floor(ideal / 2)
-    if m0 - first < last - m1 then
-      introsort(first, m0, ideal)
-      first = m1
-    else
-      introsort(m1, last, ideal)
-      last = m0
+-- Boucle principale de std::sort (_Sort_unchecked), sans récursion : les deux sous-intervalles d'une partition
+-- sont disjoints et chacun garde son propre compteur de profondeur (ideal), l'ordre de traitement est donc
+-- indifférent. Seuls les intervalles qui commencent avant KLIM sont gardés : disjoints, ils sont au plus KLIM
+-- à la fois sur la pile. Pile : triplets (first, last, ideal).
+local STACK = 64
+local stk = ffi.new('int32_t[?]', 3 * STACK)
+
+local function introsort(n)
+  local sp = 1
+  stk[0], stk[1], stk[2] = 0, n, n
+  while sp > 0 do
+    sp = sp - 1
+    local first, last, ideal = stk[3 * sp], stk[3 * sp + 1], stk[3 * sp + 2]
+    while first < KLIM and last - first > ISORT_MAX and ideal > 0 do
+      local m0, m1 = partition(first, last)
+      ideal = floor(ideal / 2)
+      ideal = ideal + floor(ideal / 2)
+      -- MSVC trie d'abord la plus petite moitié puis boucle sur l'autre ; ici l'une est mise de côté.
+      local f2, l2
+      if m0 - first < last - m1 then
+        f2, l2, first = first, m0, m1
+      else
+        f2, l2, last = m1, last, m0
+      end
+      if f2 < KLIM and l2 - f2 > 1 then
+        assert(sp < STACK, 'grid : pile du tri saturée')
+        stk[3 * sp], stk[3 * sp + 1], stk[3 * sp + 2] = f2, l2, ideal
+        sp = sp + 1
+      end
     end
-    if first >= KLIM then
-      return
+    if first < KLIM then
+      if last - first > ISORT_MAX then
+        heapSort(first, last)
+      elseif last - first > 1 then
+        insertionSort(first, last)
+      end
     end
-  end
-  if last - first > ISORT_MAX then
-    heapSort(first, last)
-  elseif last - first > 1 then
-    insertionSort(first, last)
   end
 end
 
@@ -393,7 +407,7 @@ end
 ---@param k integer       nombre de premiers rangs voulus (n pour un tri complet)
 function M.msvcSortPrefix(idx, d, n, k)
   A, D, KLIM = idx, d, k
-  introsort(0, n, n)
+  introsort(n)
   A, D = nil, nil
 end
 

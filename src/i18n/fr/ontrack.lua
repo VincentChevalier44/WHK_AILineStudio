@@ -58,4 +58,7 @@ return {
   ['ontrack.test.needT02'] = 'Cette ligne n’a pas de grille reconstructible : le test exige d’abord la vérification T-02.',
   ['ontrack.test.loadFailed'] = 'La ligne n’a pas pu être chargée pour la voiture {car:int}.',
   ['ontrack.test.noAI'] = 'Aucune IA dans la session.',
+  ['ontrack.test.calib'] = 'Mesuré (98 %) : accélération {a:mps2}, freinage {d:mps2}. Ajuster le modèle de ce tracé pour :',
+  ['ontrack.test.grid'] = 'Grille de la session : {n:int} IA (réglée dans le jeu ou Content Manager)',
+  ['ontrack.keysHint'] = 'Ctrl+Alt+F7 garder · Ctrl+Alt+F9 jeter',
 }

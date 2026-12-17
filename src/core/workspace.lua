@@ -71,11 +71,13 @@ end
 ---@param ws workspace.State
 ---@return table
 function M.context(ws)
-  local ctx = diagnostics.context(
-    ws.bundle,
-    ws.loaded,
-    { origin = ws.origin, originLines = ws.originLines, cats = ws.cats, game = ws.game }
-  )
+  local ctx = diagnostics.context(ws.bundle, ws.loaded, {
+    origin = ws.origin,
+    originLines = ws.originLines,
+    cats = ws.cats,
+    game = ws.game,
+    calib = ws.prefs and ws.prefs.calib,
+  })
   ws.originLines = ctx.origin
   return ctx
 end

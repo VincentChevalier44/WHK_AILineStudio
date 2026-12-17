@@ -58,4 +58,7 @@ return {
   ['ontrack.test.needT02'] = 'This line has no rebuildable grid: the test first needs check T-02.',
   ['ontrack.test.loadFailed'] = 'The line could not be loaded for car {car:int}.',
   ['ontrack.test.noAI'] = 'No AI car in the session.',
+  ['ontrack.test.calib'] = "Measured (98%): acceleration {a:mps2}, braking {d:mps2}. Tune this track's model for:",
+  ['ontrack.test.grid'] = 'Session grid: {n:int} AI (set in the game or Content Manager)',
+  ['ontrack.keysHint'] = 'Ctrl+Alt+F7 keep · Ctrl+Alt+F9 discard',
 }

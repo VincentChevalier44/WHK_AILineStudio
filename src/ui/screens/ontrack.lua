@@ -12,6 +12,7 @@ local map2d = require('src/ui/map2d')
 local selftest = require('src/core/selftest')
 local settings = require('src/core/settings')
 local theme = require('src/ui/theme')
+local trackPrefs = require('src/core/track_prefs')
 local trackTest = require('src/core/track_test')
 local view2d = require('src/core/view2d')
 local widgets = require('src/ui/widgets')
@@ -24,6 +25,7 @@ local t = i18n.t
 M.LEFT_W = 380 -- px logiques
 M.FOOTER_H = 28
 M.JOIN_M = 15 -- m : raccord lissé de « Garder V… à V… seulement » (fenêtre de F04)
+M.KEY_KEEP, M.KEY_DROP = 118, 120 -- ui.KeyIndex.F7, F9 : Ctrl+Alt+F7 garder, Ctrl+Alt+F9 jeter (§12)
 M.REASONS = { 'off', 'cut', 'invalid', 'stopped', 'jolt', 'short', 'open', 'tooLong' }
 
 local function ui_(app)
@@ -47,6 +49,27 @@ local function currentLine(ws, u)
   return u.line
 end
 
+---Garde le tour enregistré entier (commande annulable du document de travail).
+---@return boolean
+function M.keepLap(app)
+  local st = app.state()
+  local u = st.ui.ontrack
+  local ws = st.ws
+  local rec = u and u.rec
+  if not (rec and rec.result and rec.result.valid and ws and not ws.readOnly) then
+    return false
+  end
+  local line = currentLine(ws, u)
+  if not line then
+    return false
+  end
+  local doc = lapRecord.toDoc(rec.result.samples, line, workspace.context(ws).edges)
+  local b = ws.bundle
+  workspace.commit(ws, { key = 'ontrack.cmd.keep' }, { fast = doc, pit = b.pit, hints = b.hints })
+  u.rec = nil
+  return true
+end
+
 ---Mise à jour à chaque frame (même fenêtre fermée) : enregistrement et test en piste.
 function M.update(app, dt)
   local st = app.state()
@@ -59,6 +82,14 @@ function M.update(app, dt)
     local f = sim.frame(0, dt)
     if f then
       lapRecord.feed(u.rec, f)
+    end
+  end
+  -- Raccourcis globaux Ctrl+Alt+F7 / F9 : seulement si T-16 a montré qu'ils ne déclenchent rien dans AC.
+  if u.rec and u.rec.phase == 'done' and passed(app, 'T-16') then
+    if sim.ctrlAltPressed(M.KEY_KEEP) then
+      M.keepLap(app)
+    elseif sim.ctrlAltPressed(M.KEY_DROP) then
+      u.rec = nil
     end
   end
   if u.run and not u.run.done then
@@ -170,10 +201,7 @@ local function recordPanel(app, ws, u, px0, cy, cw)
   local ro = ws.readOnly
   if rec.result.valid and line then
     if widgets.button('##recKeep', t('ontrack.keep'):upper(), px0, cy, cw, 38, 'gold', ro, 13) then
-      local doc = lapRecord.toDoc(rec.result.samples, line, workspace.context(ws).edges)
-      local b = ws.bundle
-      workspace.commit(ws, { key = 'ontrack.cmd.keep' }, { fast = doc, pit = b.pit, hints = b.hints })
-      u.rec = nil
+      M.keepLap(app)
     end
     cy = cy + 46
     -- Garder V… à V… seulement.
@@ -213,6 +241,10 @@ local function recordPanel(app, ws, u, px0, cy, cw)
     u.rec = nil
   end
   cy = cy + 42
+  if passed(app, 'T-16') then
+    draw.textBox(t('ontrack.keysHint'), 'mono', 11, px0, cy, cw, 18, 'start', 'center', false, c.text3)
+    cy = cy + 22
+  end
   if u.msg then
     draw.textBox(t(u.msg), 'body', 11.5, px0, cy, cw, 36, 'start', 'start', true, c.warnText)
     cy = cy + 40
@@ -244,6 +276,11 @@ function M.testPanel(app, ws, x, y, w, h)
   if not run and not u.testJob then
     draw.textBox(t('ontrack.test.hint'), 'body', 12, x, y, w, 36, 'start', 'start', true, c.text2)
     local my = y + 40
+    if st.sim then
+      local grid = t('ontrack.test.grid', { n = st.sim.aiCount() })
+      draw.textBox(grid, 'bodySemi', 12, x, my, w, 18, 'start', 'center', false, c.text)
+      my = my + 22
+    end
     for _, m in ipairs(missing) do
       draw.textBox(m, 'body', 11, x, my, w, 30, 'start', 'start', true, c.warnText)
       my = my + 30
@@ -326,6 +363,30 @@ function M.testPanel(app, ws, x, y, w, h)
       c.text3
     )
     draw.textBox(r[2], 'monoSemi', 13, rx, ry + 14, colW - 8, 18, 'start', 'center', false, c.text)
+  end
+  -- Mesures réinjectées dans le modèle de vitesse (§9.6) pour ce tracé, pour la catégorie choisie.
+  local cy = y + 28 + 3 * 34 + 4
+  if run.done and not run.timedOut and s.calibAccel and s.calibDecel and ws.prefs then
+    local a = math.max(trackPrefs.CALIB_A_MIN, math.min(trackPrefs.CALIB_A_MAX, s.calibAccel))
+    local d = math.max(trackPrefs.CALIB_D_MIN, math.min(trackPrefs.CALIB_D_MAX, s.calibDecel))
+    local label = t('ontrack.test.calib', { a = a, d = d })
+    draw.textBox(label, 'body', 11.5, x, cy, w, 18, 'start', 'center', false, c.text2)
+    cy = cy + 22
+    local cx = x
+    for _, cat in ipairs({ 'f1', 'gt3', 'touring' }) do
+      local had = ws.prefs.calib and ws.prefs.calib[cat]
+      local clicked, bw = widgets.chip('##calib' .. cat, t('diag.cat.' .. cat), cx, cy, 26, had ~= nil)
+      if clicked then
+        ws.prefs.calib = ws.prefs.calib or {}
+        ws.prefs.calib[cat] = not had and { aLong = a, dMax = d } or nil
+        if next(ws.prefs.calib) == nil then
+          ws.prefs.calib = nil
+        end
+        workspace.applyPrefs(ws, ws.prefs)
+        diagnosticScreen.savePrefs(app, ws)
+      end
+      cx = cx + bw + 6
+    end
   end
   if not run.done then
     if widgets.button('##testStop', t('ontrack.test.stop'):upper(), x, y + h - 36, 200, 34, 'dark', false, 12) then

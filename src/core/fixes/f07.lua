@@ -59,7 +59,7 @@ end
 ---@param cats string[]
 ---@param zones table[]       -- zones DRS du contexte
 ---@return number[]
-function M.target(line, idx, v, cats, zones)
+function M.target(line, idx, v, cats, zones, calib)
   local pos = {}
   for k, i in ipairs(idx) do
     pos[i] = k
@@ -79,13 +79,13 @@ function M.target(line, idx, v, cats, zones)
     local ds = line:dist(i, idx[k + 1])
     local lim = vt[k]
     for _, c in ipairs(cats) do
-      lim = math.min(lim, math.sqrt(vt[k + 1] * vt[k + 1] + 2 * speed.params(c).dMax * ds))
+      lim = math.min(lim, math.sqrt(vt[k + 1] * vt[k + 1] + 2 * speed.params(c, calib).dMax * ds))
     end
     if f1 and bonus > 0 and afterDrs(line, zones, i) then
       local j, dist = d06.window(line, i, d07.WINDOW_M)
       if dist > 1e-6 then
         local vj = pos[j] and pos[j] > k and vt[pos[j]] or v[j]
-        lim = math.min(lim, math.sqrt(vj * vj + 2 * speed.params('f1').dMax * dist) - bonus)
+        lim = math.min(lim, math.sqrt(vj * vj + 2 * speed.params('f1', calib).dMax * dist) - bonus)
       end
     end
     vt[k] = math.max(0, lim)
@@ -163,7 +163,7 @@ function M.apply(bundle, p, ctx, intensity)
   if #idx < 3 then
     return nil, { key = 'fix.F07.nothing' }
   end
-  local vt = M.target(line, idx, v, cats, ctx.drs or {})
+  local vt = M.target(line, idx, v, cats, ctx.drs or {}, ctx.calib)
   local kFirst, kLast, minRatio = nil, nil, 1
   for q = 1, #idx do
     local i = idx[q]

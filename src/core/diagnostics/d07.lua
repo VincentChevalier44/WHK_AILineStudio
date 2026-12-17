@@ -56,7 +56,7 @@ function M.check(bundle, ctx)
   end, M.WINDOW_M)
   local limit = {}
   for _, c in ipairs(cats) do
-    limit[c] = speed.params(c).dMax * M.DECEL_FACTOR
+    limit[c] = speed.params(c, ctx.calib).dMax * M.DECEL_FACTOR
   end
   -- Décélération F1 avec DRS, aux seuls points concernés (table creuse indice → { decel, vFrom }).
   local drsDecel = {}

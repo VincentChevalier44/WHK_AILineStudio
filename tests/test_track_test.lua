@@ -100,8 +100,49 @@ return function(test)
     t.eq(s.overtakes, 1)
     t.eq(s.minLaps, 3)
     t.eq(s.bestMs, 89600)
-    t.near(s.maxAccel, 10, 1e-9)
+    t.eq(s.maxAccel, 0, 'fenêtre avec sortie ou contact écartée')
     mockfs.uninstall()
+  end)
+
+  test('accélérations : fenêtre de 0,2 s, fenêtre avec contact écartée, centile pour le modèle', function()
+    local run = { cars = {}, elapsed = 0 }
+    local c = { maxAccel = 0, maxDecel = 0, offs = 0, contacts = 0, cuts = 0, overtakes = 0, pitStops = 0, laps = 3 }
+    c.bestMs = 0
+    run.cars[1] = c
+    local function st(v, col)
+      return { speed = v, collidedWith = col or -1, outside = 0, inPitlane = false }
+    end
+    tt.measure(run, c, st(10), 0.016)
+    for i = 1, 13 do
+      tt.measure(run, c, st(10 + i * 0.016 * 5), 0.016)
+    end
+    t.near(c.maxAccel, 5, 1e-6)
+    for i = 1, 13 do
+      tt.measure(run, c, st(20 - i * 3, i == 5 and 2 or nil), 0.016)
+    end
+    t.eq(c.maxDecel, 0, 'choc écarté')
+    local s = tt.summary(run)
+    t.near(s.calibAccel, 5, 0.3)
+    t.eq(s.calibDecel, nil)
+  end)
+
+  test('mesures gardées par tracé, validées, et réinjectées dans le modèle de vitesse', function()
+    local prefs = require('src/core/track_prefs')
+    local speed = require('src/core/speed_model')
+    local raw = {
+      schema = prefs.SCHEMA,
+      calib = { gt3 = { aLong = 7, dMax = 14 }, f1 = { aLong = 99, dMax = 10 }, rally = { aLong = 5, dMax = 9 } },
+    }
+    local p = prefs.validate(raw)
+    t.eq(p.calib.gt3.aLong, 7)
+    t.eq(p.calib.f1, nil, 'hors bornes')
+    t.eq(p.calib.rally, nil, 'catégorie inconnue')
+    local g = speed.params('gt3', p.calib)
+    t.eq(g.aLong, 7)
+    t.eq(g.dMax, 14)
+    t.eq(g.aLatG, speed.CATS.gt3.aLatG)
+    t.eq(speed.params('touring', p.calib), speed.CATS.touring)
+    t.eq(speed.CATS.gt3.aLong, 6.5, 'valeurs initiales intactes')
   end)
 
   test('aucune IA : refus', function()

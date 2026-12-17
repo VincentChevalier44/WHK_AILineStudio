@@ -62,7 +62,7 @@ end
 ---Contexte du diagnostic.
 ---@param bundle table                      -- { fast, pit, hints }
 ---@param loaded table?                     -- track_scan.load (erreurs de lecture, DRS, éléments du jeu)
----@param opts {origin:table?, originLines:table?, cats:table?, game:table?, edges:table?, centre:function?}?
+---@param opts table?  -- origin, originLines, cats, game, edges, centre, calib
 ---  origin : { fast = doc, pit = doc } d'origine ; cats : catégories cochées ; edges/centre : fournis en jeu.
 ---@return table
 function M.context(bundle, loaded, opts)
@@ -94,6 +94,7 @@ function M.context(bundle, loaded, opts)
   ctx.origin = { fast = originLine('fast', true), pit = originLine('pit', false) }
   ctx.edges = opts.edges or M.edgesFromSides(ctx.origin.fast)
   ctx.centre = opts.centre
+  ctx.calib = opts.calib
   local game = opts.game or loaded.game or {}
   local layout = loaded.layout
   ctx.game = {

@@ -123,6 +123,33 @@ function M.pitsSpeedLimit()
   return type(v) == 'number' and v > 0 and v or nil
 end
 
+local KEY_CTRL, KEY_ALT = 17, 18 -- ui.KeyIndex.Control, ui.KeyIndex.Menu (Alt)
+
+---Ctrl+Alt+touche appuyée cette frame, fenêtre ouverte ou non (raccourcis du §12, à valider par T-16).
+---@param key integer   -- ui.KeyIndex
+---@return boolean
+function M.ctrlAltPressed(key)
+  if not (ac.isKeyDown and ac.isKeyPressed) then
+    return false
+  end
+  return try(ac.isKeyDown, KEY_CTRL) == true
+    and try(ac.isKeyDown, KEY_ALT) == true
+    and try(ac.isKeyPressed, key) == true
+end
+
+---Nombre d'IA dans la session (grille réglée dans le jeu ou Content Manager, §13).
+---@return integer
+function M.aiCount()
+  local n = 0
+  for i = 0, M.carsCount() - 1 do
+    local s = M.carStats(i)
+    if s and s.ai then
+      n = n + 1
+    end
+  end
+  return n
+end
+
 -- Ruban 3D : un quadrilatère par segment de la ligne, posé un peu au-dessus de la route.
 local LIFT_M = 0.05 -- m au-dessus de la ligne (évite le scintillement avec la route)
 local v1, v2, v3, v4 = nil, nil, nil, nil

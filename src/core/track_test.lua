@@ -16,8 +16,11 @@ local M = {}
 M.DIR = 'test' -- sous <tracé>/ai/WHK_AILineStudio/
 M.LAPS = 3 -- tours mesurés (PDR §13)
 M.TIMEOUT_S = 1800 -- s : au-delà, le test s'arrête (IA bloquées)
-M.ACCEL_MAX_DT = 0.25 -- s : intervalle maximal entre deux mesures pour estimer une accélération
-M.ACCEL_MIN_DT = 0.05 -- s : en dessous, mesure trop bruitée, pas d'estimation
+M.ACCEL_WINDOW_S = 0.2 -- s : fenêtre de mesure d'une accélération (une frame seule est trop bruitée)
+M.ACCEL_MAX_DT = 0.25 -- s : une frame plus longue (pause, chargement) annule la fenêtre en cours
+M.HIST_BIN = 0.25 -- m/s² : pas de l'histogramme des accélérations
+M.HIST_MAX = 80 -- m/s² : au-delà, valeur rangée dans la dernière case (choc)
+M.CALIB_PCT = 0.98 -- centile retenu pour ajuster le modèle (§9.6) : écarte les pointes isolées
 
 ---Dossier et chemins de la copie de test d'un tracé.
 ---@param layoutDir string
@@ -157,11 +160,7 @@ function M.tick(sim, run, dt)
       if st.inPit and not p.inPit then
         c.pitStops = c.pitStops + 1
       end
-      if dt >= M.ACCEL_MIN_DT and dt <= M.ACCEL_MAX_DT then
-        local a = (st.speed - p.speed) / dt
-        c.maxAccel = math.max(c.maxAccel, a)
-        c.maxDecel = math.max(c.maxDecel, -a)
-      end
+      M.measure(run, c, st, dt)
       if st.lap ~= c.lastLap then
         -- Le premier passage de ligne termine un tour commencé avant le test : il n'est pas compté.
         if c.crossed then
@@ -185,6 +184,59 @@ function M.tick(sim, run, dt)
     run.timedOut = not all
     M.stop(sim, run)
   end
+end
+
+local function addHist(h, v)
+  local k = math.min(math.floor(v / M.HIST_BIN), math.floor(M.HIST_MAX / M.HIST_BIN))
+  h[k] = (h[k] or 0) + 1
+  h.n = (h.n or 0) + 1
+end
+
+---Accélération sur une fenêtre glissante de ACCEL_WINDOW_S ; une fenêtre avec contact, sortie, passage au stand
+---ou frame trop longue n'est pas retenue.
+---@param run track_test.Run
+---@param c table
+---@param st table
+---@param dt number
+function M.measure(run, c, st, dt)
+  local w = c.win
+  if not w or dt > M.ACCEL_MAX_DT then
+    c.win = { t = 0, v0 = st.speed, dirty = false }
+    return
+  end
+  w.t = w.t + dt
+  if st.collidedWith > 0 or st.outside >= 4 or st.inPitlane then
+    w.dirty = true
+  end
+  if w.t >= M.ACCEL_WINDOW_S then
+    if not w.dirty then
+      local a = (st.speed - w.v0) / w.t
+      run.hist = run.hist or { acc = {}, dec = {} }
+      if a >= 0 then
+        c.maxAccel = math.max(c.maxAccel, a)
+        addHist(run.hist.acc, a)
+      else
+        c.maxDecel = math.max(c.maxDecel, -a)
+        addHist(run.hist.dec, -a)
+      end
+    end
+    c.win = { t = 0, v0 = st.speed, dirty = false }
+  end
+end
+
+-- Centile d'un histogramme (borne haute de la case), nil si vide.
+local function percentile(h, q)
+  if not h or not h.n or h.n == 0 then
+    return nil
+  end
+  local want, acc = q * h.n, 0
+  for k = 0, math.floor(M.HIST_MAX / M.HIST_BIN) do
+    acc = acc + (h[k] or 0)
+    if acc >= want then
+      return (k + 1) * M.HIST_BIN
+    end
+  end
+  return M.HIST_MAX
 end
 
 ---Remet la ligne du circuit à chaque IA (fin ou abandon du test).
@@ -213,6 +265,8 @@ function M.summary(run)
     s.minLaps = s.minLaps and math.min(s.minLaps, c.laps) or c.laps
   end
   s.elapsed, s.timedOut = run.elapsed, run.timedOut
+  local h = run.hist or {}
+  s.calibAccel, s.calibDecel = percentile(h.acc, M.CALIB_PCT), percentile(h.dec, M.CALIB_PCT)
   return s
 end
 

@@ -1,5 +1,6 @@
 -- Réglages propres à un tracé, gardés dans le dossier de réglages de l'app (jamais dans le dossier du circuit) :
--- lignes blanches des stands tracées par l'utilisateur (V-07), zone du limiteur, problèmes ignorés.
+-- lignes blanches des stands tracées par l'utilisateur (V-07), zone du limiteur, problèmes ignorés, accélérations
+-- mesurées au test en piste.
 -- Fichier : <réglages>/tracks/<circuit>__<tracé>.json, écrit de façon atomique ; relu comme une donnée
 -- (json.decode, jamais exécuté) et validé champ par champ.
 local atomic = require('src/core/atomic')
@@ -21,6 +22,9 @@ M.PIT_TARGET_MAX_KMH = 200
 M.PIT_BRAKE_MIN_M = 40 -- m : freinage avant l'entrée (PDR §11)
 M.PIT_BRAKE_MAX_M = 200
 M.PIT_BRAKE_DEFAULT_M = 110
+M.CALIB_A_MIN, M.CALIB_A_MAX = 1, 20 -- m/s² : accélération mesurée plausible (§9.6, §13)
+M.CALIB_D_MIN, M.CALIB_D_MAX = 3, 60 -- m/s² : décélération mesurée plausible
+M.CALIB_CATS = { f1 = true, gt3 = true, touring = true }
 
 ---@class track_prefs.Prefs
 ---@field whiteLines {entry:{x:number,z:number}[]?, exit:{x:number,z:number}[]?}?
@@ -30,6 +34,7 @@ M.PIT_BRAKE_DEFAULT_M = 110
 ---@field refBox integer?                -- box de référence (index dans game.pits, 1…)
 ---@field pitTarget number?              -- km/h, vitesse IA visée dans la zone limitée
 ---@field pitEntryBrake number           -- m, freinage avant l'entrée de la zone
+---@field calib table<string, {aLong:number, dMax:number}>?  -- mesures du test en piste par catégorie (§13)
 
 -- Nom de fichier sûr pour un tracé : lettres, chiffres, « - », « _ », « . » seulement.
 local function fileName(circuit, layout)
@@ -90,6 +95,21 @@ function M.validate(raw)
   local pb = raw.pitEntryBrake
   if finite(pb) and pb >= M.PIT_BRAKE_MIN_M and pb <= M.PIT_BRAKE_MAX_M then
     prefs.pitEntryBrake = pb
+  end
+  if type(raw.calib) == 'table' then
+    for cat, m in pairs(raw.calib) do
+      local ok = M.CALIB_CATS[cat] and type(m) == 'table' and finite(m.aLong) and finite(m.dMax)
+      if
+        ok
+        and m.aLong >= M.CALIB_A_MIN
+        and m.aLong <= M.CALIB_A_MAX
+        and m.dMax >= M.CALIB_D_MIN
+        and m.dMax <= M.CALIB_D_MAX
+      then
+        prefs.calib = prefs.calib or {}
+        prefs.calib[cat] = { aLong = m.aLong, dMax = m.dMax }
+      end
+    end
   end
   if type(raw.ignored) == 'table' then
     local n = 0
@@ -156,6 +176,7 @@ function M.save(settingsDir, circuit, layout, prefs)
     refBox = prefs.refBox,
     pitTarget = prefs.pitTarget,
     pitEntryBrake = prefs.pitEntryBrake,
+    calib = prefs.calib,
     ignored = ignored,
   }
   return atomic.write(settingsDir, paths.join(dir, fileName(circuit, layout)), json.encode(data))
