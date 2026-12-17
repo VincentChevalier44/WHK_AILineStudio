@@ -7,6 +7,11 @@ M.BASE_H = 900 -- px logiques
 M.MIN = 0.70
 M.MAX = 1.60
 M.COMPACT = 0.85 -- en dessous : libellés secondaires en infobulle
+-- Plancher de lisibilité des polices (px réels). Essais en jeu (17/12/2026) : à k ≈ 0,75 (taille d'ouverture),
+-- les textes de 9,5 à 12 px logiques tombaient à 7-9 px, à peine lisibles. Écart assumé au §15.1 (« × k ») :
+-- une police ne descend jamais sous min(taille logique, FONT_MIN_PX) ; les hauteurs mesurées suivent
+-- (draw.measure), un texte sur une ligne trop long est coupé à un mot avec « … » et infobulle.
+M.FONT_MIN_PX = 10 -- px
 
 M.k = 1
 
@@ -40,11 +45,12 @@ function M.px(v)
   return r
 end
 
----Taille de police logique → pixels (non arrondie au-dessous de 8 px).
+---Taille de police logique → pixels : size × k arrondi, jamais sous min(size, FONT_MIN_PX).
 ---@param size number
 ---@return number
 function M.font(size)
-  return math.max(8, math.floor(size * M.k + 0.5))
+  local floorPx = math.min(math.floor(size + 0.5), M.FONT_MIN_PX)
+  return math.max(8, floorPx, math.floor(size * M.k + 0.5))
 end
 
 ---L'interface est-elle en mode compact ?
