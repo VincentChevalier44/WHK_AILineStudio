@@ -28,6 +28,89 @@ local function sha256(data)
   return require('src/core/sha256').hex(data)
 end
 
+-- Réseau (PDR §15.8, §18) : HTTPS seulement, en-têtes fournis par le noyau (jamais d'identifiant). web.get de CSP
+-- (lua-sdk ac_apps/lib.lua l. 8018) : rappel (err, response{status, headers, body}) ; deux requêtes au plus en même
+-- temps, le noyau les enchaîne. Le rappel de l'appelant est appelé exactement une fois, protégé par pcall.
+local function httpGet(url, headers, cb)
+  local done = false
+  local function finish(err, status, body)
+    if done then
+      return
+    end
+    done = true
+    if type(cb) == 'function' then
+      pcall(cb, err, status, body)
+    end
+  end
+  if type(url) ~= 'string' or url:sub(1, 8) ~= 'https://' then
+    finish('adresse refusée (HTTPS seulement)')
+    return false, 'adresse refusée'
+  end
+  if not has(web, 'get') then
+    finish('web.get : non disponible')
+    return false, 'non disponible'
+  end
+  local ok, e = pcall(web.get, url, headers or {}, function(err, response)
+    if err ~= nil and err ~= '' then
+      finish(tostring(err))
+    elseif type(response) ~= 'table' then
+      finish('réponse vide')
+    else
+      local body = response.body
+      finish(nil, tonumber(response.status), type(body) == 'string' and body or nil)
+    end
+  end)
+  if not ok then
+    finish('web.get : ' .. tostring(e))
+    return false, tostring(e)
+  end
+  return true
+end
+
+-- Zip en mémoire : io.scanZip (l. 4454) et io.loadFromZip (l. 4436) acceptent les données du zip au lieu d'un nom
+-- de fichier (usage de SpotterEngineer, src/remote.lua). io.extractFromZipAsync n'est pas utilisé : chaque entrée
+-- est lue puis écrite par le noyau, qui vérifie chaque chemin (paths.assertInside).
+local function zipList(data)
+  if not has(io, 'scanZip') then
+    return nil, 'io.scanZip : non disponible'
+  end
+  local list, e = call('io.scanZip', io.scanZip, data)
+  if type(list) ~= 'table' then
+    return nil, e or 'zip illisible'
+  end
+  local out = {}
+  for _, name in ipairs(list) do
+    if type(name) == 'string' then
+      out[#out + 1] = name
+    end
+  end
+  return out
+end
+
+local function zipRead(data, entry)
+  if not has(io, 'loadFromZip') then
+    return nil, 'io.loadFromZip : non disponible'
+  end
+  local text, e = call('io.loadFromZip', io.loadFromZip, data, entry)
+  if type(text) ~= 'string' then
+    return nil, e or ('entrée illisible : ' .. tostring(entry))
+  end
+  return text
+end
+
+-- Fonction de CSP protégée : absente -> « non disponible », erreur -> message ; jamais d'exception.
+local function guarded(lib, name, ...)
+  local t = lib == 'ac' and ac or lib == 'os' and os or nil
+  if not has(t, name) then
+    return false, lib .. '.' .. name .. ' : non disponible'
+  end
+  local ok, e = pcall(t[name], ...)
+  if not ok then
+    return false, lib .. '.' .. name .. ' : ' .. tostring(e)
+  end
+  return true
+end
+
 ---Table d'implémentation pour platform.set().
 ---@return table
 function M.impl()
@@ -137,6 +220,39 @@ function M.impl()
       if jobs.inJob() then
         coroutine.yield()
       end
+    end,
+    httpGet = httpGet,
+    zipList = zipList,
+    zipRead = zipRead,
+    -- ac.pauseFilesWatching (l. 15578) : CSP recharge l'app quand ses fichiers changent ; la copie d'une mise à
+    -- jour la suspend (rétablie seule par CSP au bout de quelques secondes, ou par pauseWatching(false)).
+    pauseWatching = function(paused)
+      return guarded('ac', 'pauseFilesWatching', paused == true)
+    end,
+    -- ac.restartApp (l. 16244) : rechargement de l'app à l'image suivante, sur action de l'utilisateur seulement.
+    restartApp = function()
+      return guarded('ac', 'restartApp')
+    end,
+    -- os.openURL (l. 4669) : navigateur du système, HTTPS seulement.
+    openURL = function(url)
+      if type(url) ~= 'string' or url:sub(1, 8) ~= 'https://' then
+        return false, 'adresse refusée (HTTPS seulement)'
+      end
+      return guarded('os', 'openURL', url)
+    end,
+    -- ac.setClipboardText (l. 4027 ; ui.setClipboardText, l. 14611, est déclaré obsolète par le SDK).
+    setClipboard = function(text)
+      if type(text) ~= 'string' then
+        return false, 'texte attendu'
+      end
+      if not has(ac, 'setClipboardText') then
+        return false, 'ac.setClipboardText : non disponible'
+      end
+      local ok, r = pcall(ac.setClipboardText, text)
+      if not ok or r == false then
+        return false, 'copie dans le presse-papiers impossible'
+      end
+      return true
     end,
   }
 end

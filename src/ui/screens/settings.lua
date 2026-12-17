@@ -97,6 +97,10 @@ function M.draw(app, x, y, w, h)
     )
     if clicked then
       u.tab = tab.id
+      st.capturingKeys = nil
+      if st.ui.shortcuts then
+        st.ui.shortcuts.capturing = nil
+      end
     end
     ry = ry + M.ROW_H
   end

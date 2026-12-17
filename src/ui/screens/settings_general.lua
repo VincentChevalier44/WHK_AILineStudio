@@ -3,6 +3,7 @@
 -- piste ; édition. Chaque valeur est bornée par settings.SCHEMA et s'applique tout de suite.
 local draw = require('src/ui/draw')
 local i18n = require('src/i18n/init')
+local langpacks = require('src/core/langpacks')
 local scale = require('src/ui/scale')
 local settings = require('src/core/settings')
 local theme = require('src/ui/theme')
@@ -16,14 +17,17 @@ M.PAD = 28 -- px logiques
 M.GAP = 32 -- px logiques entre les deux colonnes
 M.LABEL_H = 18
 
--- Langues proposées : intégrées et packs installés (src/core/langpacks.lua quand il est présent).
+-- Langues proposées : intégrées et packs installés (src/core/langpacks.lua), rien d'autre.
 local function installedLanguages(st)
   local list = {}
-  for _, l in ipairs(i18n.BUILTIN) do
-    list[#list + 1] = l
-  end
-  for _, l in ipairs(st.installedLanguages or {}) do
-    list[#list + 1] = l
+  if st.langpacks then
+    for _, l in ipairs(langpacks.languages(st.langpacks)) do
+      list[#list + 1] = l.code
+    end
+  else
+    for _, l in ipairs(i18n.BUILTIN) do
+      list[#list + 1] = l
+    end
   end
   return list
 end
@@ -108,7 +112,7 @@ function M.draw(app, x, y, w, h)
   local cy = section('01', t('settings.sec.general'), x1, y + 22, colW)
   cy = label(t('settings.language'), x1, cy, colW)
   cy = chips(store, 'language', installedLanguages(st), function(v)
-    return t('lang.name.' .. v)
+    return st.langpacks and langpacks.name(st.langpacks, v) or t('lang.name.' .. v)
   end, x1, cy)
   draw.textBox(t('settings.languageHint'), 'body', 11, x1, cy - 8, colW, 30, 'start', 'start', true, c.text3)
   cy = cy + 26

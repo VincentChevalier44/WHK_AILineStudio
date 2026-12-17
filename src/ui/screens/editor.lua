@@ -11,7 +11,7 @@ local map2d = require('src/ui/map2d')
 local pits = require('src/ui/screens/pits')
 local profile = require('src/ui/profile')
 local redraw = require('src/core/redraw')
-local selftest = require('src/core/selftest')
+local shortcutsCore = require('src/core/shortcuts')
 local settings = require('src/core/settings')
 local speedHints = require('src/core/speed_hints')
 local hintsPanel = require('src/ui/hints_panel')
@@ -43,6 +43,16 @@ M.TOOLS = {
   { id = 'speed', key = 'T' },
   { id = 'width', key = 'M' },
 }
+-- Raccourcis (src/core/shortcuts.lua) → outil de l'éditeur, ou lettre de l'outil des stands.
+local TOOL_BY_SHORTCUT = {
+  toolSelect = 'select',
+  toolDraw = 'draw',
+  toolSmooth = 'smooth',
+  toolBrake = 'brake',
+  toolSpeed = 'speed',
+  toolWidth = 'width',
+}
+local PIT_TOOL_BY_SHORTCUT = { pitsSelect = 'V', pitsGates = 'E', pitsLimiter = 'L', pitsBoxes = 'X' }
 -- Options de chaque outil (PDR §15.3b) : réglage, format, pas, bornes d'affichage.
 M.OPTIONS = {
   select = { { 'selectRadius', 'm', 5 }, { 'selectFalloff', 'enum' }, { 'selectSnap', 'm', 0.1 } },
@@ -1131,44 +1141,29 @@ local function inspector(app, ws, d, x, y, w, h)
   draw.unclip()
 end
 
--- Raccourcis de la fenêtre active (PDR §15.6). Les lettres d'outil exigent T-15 (capture du clavier) : tant
--- qu'il n'est pas validé, elles sont désactivées pour ne jamais déclencher une commande du jeu.
-local function shortcuts(app, ws)
+-- Raccourcis de la fenêtre active propres à l'éditeur (PDR §15.6) : mode, virage précédent / suivant, vue, outils.
+-- Annuler / rétablir / enregistrer sont traités par app.lua. Les lettres d'outil exigent T-15 (capture du clavier) :
+-- shortcuts.resolve les laisse désactivées tant qu'il n'est pas validé.
+local function shortcuts(app)
   local u = ui_(app)
   if draw.inert or not ui.windowFocused() or ui.anyItemActive() then
     return
   end
-  local ctrl = ui.keyboardButtonDown(ui.KeyIndex.Control)
-  local shift = ui.keyboardButtonDown(ui.KeyIndex.Shift)
-  local K = ui.KeyIndex
-  if ctrl and ui.keyboardButtonPressed(K.Tab, false) then
-    u.mode, u.stroke = (u.mode == 'pits') and 'race' or 'pits', nil
-  elseif ctrl and ui.keyboardButtonPressed(K.Z, false) then
-    if shift then
-      workspace.redo(ws)
-    else
-      workspace.undo(ws)
-    end
-  elseif ctrl and ui.keyboardButtonPressed(K.D0, false) and u.fit then
-    u.fit()
-  elseif ctrl and ui.keyboardButtonPressed(K.Left, true) then
-    u.sel = ((u.sel or 1) - 2) % math.max(1, #(u.cache and u.cache.turns or {})) + 1
-  elseif ctrl and ui.keyboardButtonPressed(K.Right, true) then
-    u.sel = (u.sel or 1) % math.max(1, #(u.cache and u.cache.turns or {})) + 1
-  elseif not ctrl then
-    local st = app.state()
-    if selftest.passed(st.selftest, 'T-15', st.env) and u.mode == 'pits' then
-      for _, tool in ipairs(pits.TOOLS) do
-        if ui.keyboardButtonPressed(K[tool.key], false) then
-          pits.selectTool(u, tool.key)
-        end
-      end
-    elseif selftest.passed(st.selftest, 'T-15', st.env) then
-      for _, tool in ipairs(M.TOOLS) do
-        if ui.keyboardButtonPressed(K[tool.key], false) then
-          u.tool, u.stroke = tool.id, nil
-        end
-      end
+  local scopes = { window = true, editor = u.mode ~= 'pits', pits = u.mode == 'pits' }
+  local nTurns = math.max(1, #(u.cache and u.cache.turns or {}))
+  for _, id in ipairs(shortcutsCore.pressed(app.shortcuts(), app.WINDOW_KEYS, scopes)) do
+    if id == 'switchMode' then
+      u.mode, u.stroke = (u.mode == 'pits') and 'race' or 'pits', nil
+    elseif id == 'fitView' and u.fit then
+      u.fit()
+    elseif id == 'prevTurn' then
+      u.sel = ((u.sel or 1) - 2) % nTurns + 1
+    elseif id == 'nextTurn' then
+      u.sel = (u.sel or 1) % nTurns + 1
+    elseif TOOL_BY_SHORTCUT[id] then
+      u.tool, u.stroke = TOOL_BY_SHORTCUT[id], nil
+    elseif PIT_TOOL_BY_SHORTCUT[id] then
+      pits.selectTool(u, PIT_TOOL_BY_SHORTCUT[id])
     end
   end
 end
@@ -1231,7 +1226,7 @@ function M.draw(app, x, y, w, h)
       u.fitted, u.fittedWs = true, ws
     end
   end
-  shortcuts(app, ws)
+  shortcuts(app)
   local bodyH = h - M.FOOTER_H
   if u.mode == 'pits' then
     pits.draw(app, ws, d, u, x, y, w, bodyH, M.LEFT_W, M.RIGHT_W, M.PROFILE_H)

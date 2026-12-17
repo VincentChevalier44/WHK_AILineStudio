@@ -31,11 +31,32 @@ local M = {}
 ---@field now fun():integer                                   -- secondes depuis l'époque
 ---@field yield fun()                                     -- point de reprise d'une tâche longue (sans effet hors jeu)
 ---@field sha256 fun(data:string):string?                     -- hexadécimal minuscule, ou nil si indisponible
+---@field httpGet fun(url:string, headers:table<string,string>?, cb:platform.HttpCallback):(boolean, string?)
+---@field zipList fun(data:string):(string[]?, string?)          -- noms des entrées d'un zip (données en mémoire)
+---@field zipRead fun(data:string, entry:string):(string?, string?) -- contenu d'une entrée d'un zip en mémoire
+---@field pauseWatching fun(paused:boolean):(boolean, string?)  -- rechargement en direct des fichiers de l'app
+---@field restartApp fun():(boolean, string?)
+---@field openURL fun(url:string):(boolean, string?)
+---@field setClipboard fun(text:string):(boolean, string?)
+
+-- Réponse d'une requête : err (nil si la requête a abouti), statut HTTP, corps. Appelé une seule fois.
+---@alias platform.HttpCallback fun(err:string?, status:integer?, body:string?)
 
 local function unavailable(name)
   return function()
     return nil, 'platform.' .. name .. ' : non disponible dans cet environnement'
   end
+end
+
+-- Requête asynchrone indisponible : le rappel reçoit l'erreur tout de suite (jamais une attente sans fin), et la
+-- fonction renvoie aussi false. Contrat de httpGet : le rappel est appelé exactement une fois, éventuellement avant
+-- le retour de la fonction ; l'appelant met donc son état à jour avant l'appel.
+local function httpUnavailable(_, _, cb)
+  local msg = 'platform.httpGet : non disponible dans cet environnement'
+  if type(cb) == 'function' then
+    pcall(cb, msg, nil, nil)
+  end
+  return false, msg
 end
 
 ---Implémentation par défaut : lecture seule par io.open, rien d'autre.
@@ -98,6 +119,14 @@ local default = {
     return require('src/core/sha256').hex(data)
   end,
   yield = function() end,
+  -- Hors jeu : ni réseau, ni zip, ni redémarrage, ni navigateur, ni presse-papiers.
+  httpGet = httpUnavailable,
+  zipList = unavailable('zipList'),
+  zipRead = unavailable('zipRead'),
+  pauseWatching = unavailable('pauseWatching'),
+  restartApp = unavailable('restartApp'),
+  openURL = unavailable('openURL'),
+  setClipboard = unavailable('setClipboard'),
 }
 
 local impl = default
@@ -131,6 +160,13 @@ local NAMES = {
   'now',
   'sha256',
   'yield',
+  'httpGet',
+  'zipList',
+  'zipRead',
+  'pauseWatching',
+  'restartApp',
+  'openURL',
+  'setClipboard',
 }
 for _, name in ipairs(NAMES) do
   M[name] = function(...)

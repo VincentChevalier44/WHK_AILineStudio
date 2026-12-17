@@ -52,3 +52,7 @@ Copies en lecture seule depuis `assettocorsa/content/tracks/` (installation de r
 | `fn_nurburgring/nordschleife_gp_arena/data/drs_zones.ini` | mod | 55 | `a29fb1d38c6850dace8bd3d9d1dc3c8e4ff198c8f14ccb7a21ce81552b4de368` | fast_lane.ai tronqué (1 507 328 o, bloc extra incomplet) |
 | `fn_nurburgring/nordschleife_gp_arena/data/ideal_line.ai` | mod | 22434772 | `f95f1704dd280a096cf6a7da69ff0108b8ffa0fcd53fe6d0808326e09e9a5422` | fast_lane.ai tronqué (1 507 328 o, bloc extra incomplet) |
 | `pays-de-retz-2026/` | mod | 0 | `-` | aucune ligne IA (ai/ absent) — aucun fichier IA copié |
+
+## Fixtures synthétiques
+
+- `controls/controls.ini` : écrit à la main (J8), aucune donnée copiée. Reproduit seulement la structure constatée du `Documents/Assetto Corsa/cfg/controls.ini` de référence (sections natives avec ou sans `BUTTON_MODIFICATOR`, `__CM_*`, `__EXT_*` avec `KEY_MODIFICATOR`, `ENABLED=0`, `KEY=-1`, `KEY_MODIFICATOR=-1`, `[KEYBOARD]`, `__CM_ALT_BUTTON`) plus des sections `espace/nom` d'`ac.ControlButton` et des valeurs malformées.

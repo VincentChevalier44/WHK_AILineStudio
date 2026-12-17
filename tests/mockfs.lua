@@ -30,8 +30,44 @@ function M.new()
     ops = 0, -- opérations qui modifient le disque, comptées
     crashAt = nil, -- numéro de l'opération pendant laquelle le jeu « se ferme » (erreur 'CRASH')
     log = {},
+    -- Réseau simulé : adresse -> { status, body } ou { err = message } ou fonction(url, headers) -> réponse.
+    web = {},
+    requests = {}, -- { url, headers } de chaque requête, dans l'ordre
+    webQueue = nil, -- table : réponses gardées jusqu'à FS:flushWeb() (asynchrone) ; nil : réponse immédiate
+    restarts = 0,
+    opened = {},
+    clipboard = nil,
+    watchPaused = nil,
   }, FS)
   return fs
+end
+
+-- Zips simulés : les « données » d'un zip sont une chaîne unique (son empreinte SHA-256 est réelle), dont les
+-- entrées sont gardées dans ce registre.
+local zips = {}
+
+---Fabrique un zip simulé. entries : liste { nom, contenu } (contenu nil : entrée de dossier).
+---@param entries {[1]:string, [2]:string?}[]
+---@return string data
+function M.zip(entries)
+  local parts, files, names = { 'MOCKZIP' }, {}, {}
+  for _, e in ipairs(entries) do
+    names[#names + 1] = e[1]
+    files[e[1]] = e[2]
+    parts[#parts + 1] = e[1] .. '=' .. sha256.hex(e[2] or '')
+  end
+  local data = table.concat(parts, '\n')
+  zips[data] = { names = names, files = files }
+  return data
+end
+
+---Rend les réponses HTTP gardées (mode asynchrone), dans l'ordre.
+function FS:flushWeb()
+  local q = self.webQueue or {}
+  self.webQueue = {}
+  for _, f in ipairs(q) do
+    f()
+  end
 end
 
 ---Injecte une panne : l'opération op sur un chemin contenant match échoue.
@@ -302,7 +338,82 @@ function FS:impl()
     sha256 = function(data)
       return sha256.hex(data)
     end,
+    httpGet = function(url, headers, cb)
+      local copy = {}
+      for k, v in pairs(headers or {}) do
+        copy[k] = v
+      end
+      fs.requests[#fs.requests + 1] = { url = url, headers = copy }
+      local r = fs.web[url]
+      if type(r) == 'function' then
+        r = r(url, headers)
+      end
+      local function answer()
+        if not r then
+          cb('hôte injoignable (simulé)', nil, nil)
+        elseif r.err then
+          cb(r.err, nil, nil)
+        else
+          cb(nil, r.status or 200, r.body)
+        end
+      end
+      if fs.webQueue then
+        fs.webQueue[#fs.webQueue + 1] = answer
+      else
+        answer()
+      end
+      return true
+    end,
+    zipList = function(data)
+      local z = zips[data]
+      if not z then
+        return nil, 'zip illisible'
+      end
+      local out = {}
+      for i, n in ipairs(z.names) do
+        out[i] = n
+      end
+      return out
+    end,
+    zipRead = function(data, entry)
+      local z = zips[data]
+      local text = z and z.files[entry]
+      if type(text) ~= 'string' then
+        return nil, 'entrée absente'
+      end
+      return text
+    end,
+    pauseWatching = function(paused)
+      fs.watchPaused = paused
+      return true
+    end,
+    restartApp = function()
+      fs.restarts = fs.restarts + 1
+      return true
+    end,
+    openURL = function(url)
+      fs.opened[#fs.opened + 1] = url
+      return true
+    end,
+    setClipboard = function(text)
+      fs.clipboard = text
+      return true
+    end,
   }
+end
+
+---Opérations qui ont modifié le disque (écriture, copie, renommage, suppression, création de dossier), chemins
+---en minuscules : { op, path }.
+---@return {op:string, path:string}[]
+function FS:mutations()
+  local out = {}
+  for _, line in ipairs(self.log) do
+    local op, path = line:match('^(%a+) (.*)$')
+    if op and (MUTATING[op] or op == 'moveto') then
+      out[#out + 1] = { op = op, path = key(path) }
+    end
+  end
+  return out
 end
 
 ---Installe ce système de fichiers comme plateforme active.

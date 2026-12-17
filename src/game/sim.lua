@@ -123,9 +123,10 @@ function M.pitsSpeedLimit()
   return type(v) == 'number' and v > 0 and v or nil
 end
 
-local KEY_CTRL, KEY_ALT = 17, 18 -- ui.KeyIndex.Control, ui.KeyIndex.Menu (Alt)
+local KEY_SHIFT, KEY_CTRL, KEY_ALT = 16, 17, 18 -- ui.KeyIndex.Shift, Control, Menu (Alt)
 
----Ctrl+Alt+touche appuyée cette frame, fenêtre ouverte ou non (raccourcis du §12, à valider par T-16).
+---Ctrl+Alt+touche (sans Maj) appuyée cette frame, fenêtre ouverte ou non : sert à l'Auto-test T-16 pour montrer
+---que l'app voit la combinaison (les raccourcis eux-mêmes passent par src/core/shortcuts.lua).
 ---@param key integer   -- ui.KeyIndex
 ---@return boolean
 function M.ctrlAltPressed(key)
@@ -134,6 +135,7 @@ function M.ctrlAltPressed(key)
   end
   return try(ac.isKeyDown, KEY_CTRL) == true
     and try(ac.isKeyDown, KEY_ALT) == true
+    and try(ac.isKeyDown, KEY_SHIFT) ~= true
     and try(ac.isKeyPressed, key) == true
 end
 

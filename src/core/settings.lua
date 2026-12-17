@@ -11,7 +11,7 @@ local M = {}
 M.FILE = 'settings.ini'
 M.SECTION = 'SETTINGS'
 
--- type : 'enum' (valeurs), 'int' / 'num' (min, max), 'bool'.
+-- type : 'enum' (valeurs), 'int' / 'num' (min, max), 'bool', 'text' (longueur max en octets, motif Lua complet).
 M.SCHEMA = {
   language = { 'enum', 'en', { 'en', 'fr', 'it', 'es', 'de' } },
   units = { 'enum', 'metric', { 'metric', 'imperial' } },
@@ -47,6 +47,9 @@ M.SCHEMA = {
   marginA = { 'num', 4.8, 0.0, 15.0 }, -- m, côté sideLeft
   marginB = { 'num', 4.8, 0.0, 15.0 }, -- m, côté sideRight
   marginGuard = { 'num', 0.4, 0.0, 2.0 }, -- m
+  -- Raccourcis choisis par l'utilisateur (§15.6) : « id:Ctrl+Alt+F8,id2:none », vérifiés un par un par
+  -- shortcuts.decodeUser. Ni ';' ni '//' (début de commentaire INI) dans le motif.
+  shortcuts = { 'text', '', 1024, '^[%w_:+,]*$' },
 }
 
 ---@class settings.Store
@@ -71,6 +74,11 @@ local function coerce(spec, raw)
       return true
     elseif raw == '0' or raw == 'false' or raw == false then
       return false
+    end
+    return default
+  elseif kind == 'text' then
+    if type(raw) == 'string' and #raw <= spec[3] and raw:match(spec[4]) then
+      return raw
     end
     return default
   end

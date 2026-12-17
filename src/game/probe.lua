@@ -30,6 +30,17 @@ function M.settingsDir()
   return d .. '\\apps\\whk_ailinestudio'
 end
 
+---Fichier des commandes d'Assetto Corsa (Documents/Assetto Corsa/cfg/controls.ini), lu pour les conflits de
+---raccourcis (§15.6).
+---@return string?
+function M.controlsPath()
+  local d = try(ac.getFolder, ac.FolderID.Cfg)
+  if type(d) ~= 'string' or d == '' then
+    return nil
+  end
+  return d .. '\\controls.ini'
+end
+
 ---Dossier apps/lua de l'installation (détection des autres apps WHK Racing, raccourcis déclarés).
 ---@return string?
 function M.appsDir()

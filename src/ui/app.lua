@@ -6,7 +6,10 @@ local jobs = require('src/core/jobs')
 local scale = require('src/ui/scale')
 local selftest = require('src/core/selftest')
 local session = require('src/core/session')
+local langpacks = require('src/core/langpacks')
 local settings = require('src/core/settings')
+local updater = require('src/core/updater')
+local shortcutsCore = require('src/core/shortcuts')
 local theme = require('src/ui/theme')
 local widgets = require('src/ui/widgets')
 
@@ -37,6 +40,9 @@ local state
 ---@return app.State
 function M.init(opts)
   local store = settings.load(opts.settingsDir)
+  -- Packs de langue installés chargés avant d'appliquer la langue réglée (sinon retour silencieux à l'anglais).
+  local packs = langpacks.new(opts.settingsDir)
+  langpacks.scan(packs)
   i18n.setLanguage(settings.get(store, 'language'))
   i18n.setUnits(settings.get(store, 'units'))
   if not opts.tracksDir then
@@ -66,12 +72,65 @@ function M.init(opts)
     sim = opts.sim, -- src/game/sim.lua en jeu ; nil hors jeu
     window = opts.window, -- src/game/window.lua en jeu
     appsDir = opts.appsDir, -- apps/lua (autres apps WHK Racing)
+    controlsPath = opts.controlsPath,
     perf = opts.perf, -- coût par frame mesuré par le point d'entrée (ms)
     actions = { restartSession = opts.sim and opts.sim.restartSession or nil },
   }
+  state.langpacks = packs
+  -- Mise à jour de l'app : seulement si les deux dossiers sont connus (en jeu).
+  if opts.appDir and opts.stateDir then
+    local ok, u = pcall(updater.new, { appDir = opts.appDir, stateDir = opts.stateDir })
+    state.updater = ok and u or nil
+  end
+  if opts.recovered then
+    local r = opts.recovered
+    M.dialog({
+      title = t('update.title'),
+      body = t('update.recover.' .. r.outcome, { from = r.from or '', to = r.to or '' }),
+      color = r.outcome == 'failed' and c.error or c.accent,
+      buttons = { { label = t('common.ok'), style = 'gold' } },
+    })
+  end
+  -- Combinaisons prises (liste interdite du §15.6 et controls.ini), lues une fois au lancement.
+  state.taken, state.controlsInfo = shortcutsCore.collectTaken(opts.controlsPath, 'WHK_AILineStudio')
   M.run(session.scanLibrary(state.session))
   return state
 end
+
+---Raccourcis résolus (choix de l'utilisateur, conflits, vérifications T-15 / T-16), recalculés seulement quand
+---l'un de ces éléments change.
+---@return shortcuts.State
+function M.shortcuts()
+  local st = state
+  local text = settings.get(st.settings, 'shortcuts')
+  local p15 = selftest.passed(st.selftest, 'T-15', st.env)
+  local p16 = selftest.passed(st.selftest, 'T-16', st.env)
+  local key = text .. '|' .. tostring(p15) .. tostring(p16)
+  if st.shortcutsKey ~= key then
+    local user = shortcutsCore.decodeUser(text)
+    st.shortcutsState = shortcutsCore.resolve(nil, user, st.taken, { ['T-15'] = p15, ['T-16'] = p16 })
+    st.shortcutsKey = key
+  end
+  return st.shortcutsState
+end
+
+-- Clavier de la fenêtre (ImGui) et clavier global (CSP), au format attendu par shortcuts.pressed.
+M.WINDOW_KEYS = {
+  down = function(k)
+    return ui.keyboardButtonDown(k)
+  end,
+  pressed = function(k)
+    return ui.keyboardButtonPressed(k, false)
+  end,
+}
+local GLOBAL_KEYS = {
+  down = function(k)
+    return ac.isKeyDown(k)
+  end,
+  pressed = function(k)
+    return ac.isKeyPressed(k)
+  end,
+}
 
 ---@return app.State
 function M.state()
@@ -106,6 +165,22 @@ function M.update(dt)
       end
     end
   end
+  -- Mise à jour : la sauvegarde de la version actuelle avance de quelques fichiers par frame.
+  if state.updater and state.updater.phase == 'backingUp' then
+    updater.step(state.updater)
+  end
+  -- Raccourcis globaux Ctrl+Alt (en jeu seulement, actifs après T-16), même fenêtre fermée.
+  if state.sim and ac and ac.isKeyDown then
+    for _, id in ipairs(shortcutsCore.pressed(M.shortcuts(), GLOBAL_KEYS, { global = true })) do
+      if id == 'toggleApp' then
+        if state.window then
+          state.window.toggle()
+        end
+      elseif state.screens.ontrack then
+        state.screens.ontrack.globalShortcut(M, id)
+      end
+    end
+  end
   -- Écrans qui suivent la simulation (enregistrement, test en piste), même fenêtre fermée.
   for _, s in pairs(state.screens) do
     if s.update then
@@ -136,6 +211,10 @@ function M.go(screen)
   if state.screens[screen] then
     if state.screen ~= screen then
       state.previous = state.screen
+      state.capturingKeys = nil -- une saisie de raccourci ne survit pas au changement d'écran
+      if state.ui.shortcuts then
+        state.ui.shortcuts.capturing = nil
+      end
     end
     state.screen = screen
   end
@@ -315,7 +394,8 @@ local function dialogLayer(w, h)
 end
 
 -- Clavier de la fenêtre active (PDR §15.5, §15.6) : dans un dialogue, Entrée = dernier bouton (action proposée),
--- Échap = premier (annuler) ; ailleurs, Échap quitte les réglages, Ctrl+Entrée ouvre l'étape Enregistrer.
+-- Échap = premier (annuler) ; ailleurs, Échap quitte les réglages, puis annuler / rétablir / enregistrer selon les
+-- raccourcis résolus (src/core/shortcuts.lua).
 local function windowKeys()
   if not (ui.windowFocused and ui.windowFocused()) or ui.anyItemActive() then
     return
@@ -338,11 +418,22 @@ local function windowKeys()
     end
     return
   end
+  if state.capturingKeys then
+    return -- saisie d'un raccourci en cours (Réglages › Raccourcis) : les touches lui reviennent
+  end
   if state.screen == 'settings' and ui.keyboardButtonPressed(K.Escape, false) then
     M.go(state.previous or 'import')
-  elseif ui.keyboardButtonDown(K.Control) and ui.keyboardButtonPressed(K.Return, false) then
-    local ws = state.ws
-    if ws and state.screens.verify and require('src/core/workspace').dirty(ws) and not ws.readOnly then
+    return
+  end
+  -- Annuler, rétablir, enregistrer : sur tous les écrans (les raccourcis de l'éditeur sont dans editor.lua).
+  local ws = state.ws
+  local workspace = require('src/core/workspace')
+  for _, id in ipairs(shortcutsCore.pressed(M.shortcuts(), M.WINDOW_KEYS, { window = true })) do
+    if ws and id == 'undo' then
+      workspace.undo(ws)
+    elseif ws and id == 'redo' then
+      workspace.redo(ws)
+    elseif ws and id == 'save' and state.screens.verify and workspace.dirty(ws) and not ws.readOnly then
       M.go('verify')
     end
   end

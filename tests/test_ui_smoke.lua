@@ -264,9 +264,41 @@ return function(test)
         fakecsp.clicks['##gear'] = true
         drawAll(app, st)
         t.eq(st.screen, 'settings')
-        for _, tab in ipairs({ 'general', 'versions', 'autotest', 'about' }) do
+        for _, tab in ipairs({ 'general', 'langs', 'versions', 'shortcuts', 'autotest', 'about' }) do
           st.ui.settings.tab = tab
           drawAll(app, st)
+        end
+        -- Raccourcis : « Changer » attend une combinaison ; « Aucun » enregistre l'écart au défaut.
+        st.ui.settings.tab = 'shortcuts'
+        fakecsp.clicks['##scChangeundo'] = true
+        drawAll(app, st)
+        t.eq(st.ui.shortcuts.capturing, 'undo', 'saisie en attente')
+        app.go('import')
+        t.eq(st.ui.shortcuts.capturing, nil, 'saisie annulée en quittant')
+        app.go('settings')
+        fakecsp.clicks['##scNoneredo'] = true
+        drawAll(app, st)
+        t.eq(require('src/core/settings').get(st.settings, 'shortcuts'), 'redo:none')
+        t.eq(app.shortcuts().byId.redo.state, 'unbound')
+        fakecsp.clicks['##scDefredo'] = true
+        drawAll(app, st)
+        t.eq(require('src/core/settings').get(st.settings, 'shortcuts'), '')
+        -- À propos › Mise à jour : chaque phase se dessine (aucun réseau : états posés à la main).
+        local okU, up = pcall(
+          require('src/core/updater').new,
+          { appDir = 'C:/AC/apps/lua/WHK_AILineStudio', stateDir = 'C:/AC/state' }
+        )
+        t.ok(okU, tostring(up))
+        if okU then
+          st.updater = up
+          st.ui.settings.tab = 'about'
+          up.release = { version = '1.1.0', tag = 'v1.1.0', notes = { 'Note' }, published = '2026-12-01' }
+          for _, ph in ipairs({ 'idle', 'available', 'downloading', 'ready', 'installed', 'failed' }) do
+            up.phase = ph
+            up.error = ph == 'failed' and { key = 'update.err.hash' } or nil
+            drawAll(app, st)
+          end
+          up.phase = 'idle'
         end
         st.ui.settings.tab = 'general'
         app.update(0.016)

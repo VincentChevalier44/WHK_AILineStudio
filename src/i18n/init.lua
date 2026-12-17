@@ -9,8 +9,22 @@ M.MAX_PACK = 512 * 1024 -- octets par pack
 M.BUILTIN = { 'en', 'fr' }
 
 -- Domaines : un fichier par domaine dans src/i18n/<langue>/<domaine>.lua.
-M.DOMAINS =
-  { 'common', 'import', 'backup', 'diagnostics', 'fixes', 'editor', 'save', 'ontrack', 'settings', 'about', 'track' }
+M.DOMAINS = {
+  'common',
+  'import',
+  'backup',
+  'diagnostics',
+  'fixes',
+  'editor',
+  'save',
+  'ontrack',
+  'settings',
+  'about',
+  'track',
+  'langs',
+  'update',
+  'shortcuts',
+}
 -- Un fichier par contrôle et par correction (diag/d01.lua…, fix/f01.lua…) : écrits indépendamment.
 for i = 1, 14 do
   M.DOMAINS[#M.DOMAINS + 1] = ('diag/d%02d'):format(i)
@@ -47,7 +61,7 @@ end
 -- Paramètres {nom} d'un texte, triés.
 local function placeholders(s)
   local out = {}
-  for name, fmt in s:gmatch('{([%w_]+):?(%a*)}') do
+  for name, fmt in s:gmatch('{([%w_]+):?(%w*)}') do
     out[#out + 1] = fmt ~= '' and (name .. ':' .. fmt) or name
   end
   table.sort(out)
@@ -82,24 +96,123 @@ function M.validate(raw)
   return clean, rejected
 end
 
----Installe une langue à partir d'un texte JSON de pack ({ "lang": "it", "strings": { … } }).
+M.MAX_NAME = 40 -- octets, nom de la langue écrit dans le pack (« Italiano »)
+
+---@class i18n.Pack
+---@field lang string        -- code à deux lettres minuscules
+---@field name string?       -- nom de la langue dans cette langue
+---@field version string?    -- x.y.z
+---@field strings table<string,string>  -- traductions validées
+---@field rejected integer   -- entrées écartées par validate
+
+local function isBuiltin(lang)
+  for _, b in ipairs(M.BUILTIN) do
+    if b == lang then
+      return true
+    end
+  end
+  return false
+end
+M.isBuiltin = isBuiltin
+
+---Lit un pack JSON ({ "lang": "it", "name": "Italiano", "version": "1.0.0", "strings": { … } }) sans rien
+---installer. Le texte n'est jamais exécuté : analyse JSON stricte (src/core/json.lua), puis validate.
+---strict (installation d'un pack téléchargé) : nom et version obligatoires, la moindre entrée rejetée refuse tout
+---le pack. Non strict (pack déjà installé, relu au lancement) : les entrées rejetées sont écartées, ce qui garde
+---un pack utilisable après une mise à jour de l'app qui retire une clé.
+---Erreurs : 'size', 'json', 'lang', 'name', 'version', 'strings', 'keys'.
 ---@param text string
----@return string? lang, string|integer errOrRejected
-function M.loadPack(text)
+---@param strict boolean?
+---@return i18n.Pack? pack, string? err, string? detail
+function M.parsePack(text, strict)
   if type(text) ~= 'string' or #text > M.MAX_PACK then
-    return nil, 'pack trop gros'
+    return nil, 'size'
   end
   local data, e = require('src/core/json').decode(text)
   if type(data) ~= 'table' then
-    return nil, e or 'pack illisible'
+    return nil, 'json', e
   end
   local lang = data.lang
-  if type(lang) ~= 'string' or not lang:match('^%l%l$') or lang == 'en' then
-    return nil, 'code de langue invalide'
+  if type(lang) ~= 'string' or not lang:match('^%l%l$') or isBuiltin(lang) then
+    return nil, 'lang'
+  end
+  local name, version = data.name, data.version
+  if name ~= nil or strict then
+    if type(name) ~= 'string' or name == '' or #name > M.MAX_NAME or name:find('%c') then
+      return nil, 'name'
+    end
+  end
+  if version ~= nil or strict then
+    if type(version) ~= 'string' or not version:match('^%d+%.%d+%.%d+$') or #version > 32 then
+      return nil, 'version'
+    end
+  end
+  if type(data.strings) ~= 'table' then
+    return nil, 'strings'
   end
   local clean, rejected = M.validate(data.strings)
-  tables[lang] = clean
-  return lang, rejected
+  if strict and rejected > 0 then
+    return nil, 'keys', tostring(rejected)
+  end
+  return { lang = lang, name = name, version = version, strings = clean, rejected = rejected }
+end
+
+local meta = {} -- langue de pack chargée -> { name, version }
+
+---Installe en mémoire une langue à partir d'un texte JSON de pack (lecture non stricte, voir parsePack).
+---@param text string
+---@return string? lang, string|integer errOrRejected
+function M.loadPack(text)
+  local pack, e = M.parsePack(text, false)
+  if not pack then
+    return nil, e == 'size' and 'pack trop gros' or e == 'lang' and 'code de langue invalide' or 'pack illisible'
+  end
+  tables[pack.lang] = pack.strings
+  meta[pack.lang] = { name = pack.name, version = pack.version }
+  return pack.lang, pack.rejected
+end
+
+---Retire de la mémoire une langue de pack (désinstallation). Les langues intégrées ne sont jamais retirées ; la
+---langue active retirée laisse place à l'anglais.
+---@param lang string
+---@return boolean
+function M.unloadPack(lang)
+  if type(lang) ~= 'string' or isBuiltin(lang) or not tables[lang] then
+    return false
+  end
+  tables[lang] = nil
+  meta[lang] = nil
+  if active == lang then
+    active = 'en'
+  end
+  return true
+end
+
+---Langues proposables au sélecteur : intégrées puis packs chargés (triés), et seulement celles-là.
+---@return string[]
+function M.available()
+  local out = {}
+  for _, b in ipairs(M.BUILTIN) do
+    out[#out + 1] = b
+  end
+  local packs = {}
+  for lang in pairs(meta) do
+    if tables[lang] then
+      packs[#packs + 1] = lang
+    end
+  end
+  table.sort(packs)
+  for _, lang in ipairs(packs) do
+    out[#out + 1] = lang
+  end
+  return out
+end
+
+---Nom et version d'une langue de pack chargée, ou nil (langue intégrée ou absente).
+---@param lang string
+---@return {name:string?, version:string?}?
+function M.packMeta(lang)
+  return meta[lang]
 end
 
 ---Change la langue active (intégrée ou pack chargé). Renvoie false si elle n'est pas disponible.
@@ -110,12 +223,8 @@ function M.setLanguage(lang)
     active = 'en'
     return true
   end
-  if not tables[lang] then
-    for _, b in ipairs(M.BUILTIN) do
-      if b == lang then
-        tables[lang] = M.validate(loadBuiltin(lang))
-      end
-    end
+  if not tables[lang] and isBuiltin(lang) then
+    tables[lang] = M.validate(loadBuiltin(lang))
   end
   if tables[lang] then
     active = lang
@@ -203,7 +312,7 @@ end
 function M.t(key, params)
   local s = (tables[active] and tables[active][key]) or M.reference()[key] or key
   if params then
-    s = s:gsub('{([%w_]+):?(%a*)}', function(name, fmt)
+    s = s:gsub('{([%w_]+):?(%w*)}', function(name, fmt)
       local v = params[name]
       if v == nil then
         return '{' .. name .. (fmt ~= '' and (':' .. fmt) or '') .. '}'

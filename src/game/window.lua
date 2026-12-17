@@ -34,6 +34,14 @@ function M.setScale(k)
   return false
 end
 
+---Ouvre ou ferme la fenêtre principale (raccourci global, §15.6).
+function M.toggle()
+  if ac and ac.isWindowOpen and ac.setWindowOpen then
+    local ok, open = pcall(ac.isWindowOpen, M.ID)
+    pcall(ac.setWindowOpen, M.ID, not (ok and open))
+  end
+end
+
 ---À appeler à chaque frame : remet les bornes après un changement de taille.
 function M.update()
   if pending then

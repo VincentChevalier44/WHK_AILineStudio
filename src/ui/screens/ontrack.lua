@@ -25,7 +25,6 @@ local t = i18n.t
 M.LEFT_W = 380 -- px logiques
 M.FOOTER_H = 28
 M.JOIN_M = 15 -- m : raccord lissé de « Garder V… à V… seulement » (fenêtre de F04)
-M.KEY_KEEP, M.KEY_DROP = 118, 120 -- ui.KeyIndex.F7, F9 : Ctrl+Alt+F7 garder, Ctrl+Alt+F9 jeter (§12)
 M.REASONS = { 'off', 'cut', 'invalid', 'stopped', 'jolt', 'short', 'open', 'tooLong' }
 
 local function ui_(app)
@@ -70,6 +69,26 @@ function M.keepLap(app)
   return true
 end
 
+---Raccourci global (Ctrl+Alt, résolu par app.shortcuts, actif après T-16) : ligne 3D, enregistrement, garder ou
+---jeter le tour.
+function M.globalShortcut(app, id)
+  local u = ui_(app)
+  local st = app.state()
+  if id == 'toggleLine' then
+    u.show3D = not u.show3D
+  elseif id == 'record' and st.sim then
+    if u.rec and u.rec.phase ~= 'done' then
+      u.rec = nil
+    else
+      u.rec = lapRecord.new(settings.get(st.settings, 'pointStep'))
+    end
+  elseif id == 'keepLap' then
+    M.keepLap(app)
+  elseif id == 'dropLap' and u.rec and u.rec.phase == 'done' then
+    u.rec = nil
+  end
+end
+
 ---Mise à jour à chaque frame (même fenêtre fermée) : enregistrement et test en piste.
 function M.update(app, dt)
   local st = app.state()
@@ -82,14 +101,6 @@ function M.update(app, dt)
     local f = sim.frame(0, dt)
     if f then
       lapRecord.feed(u.rec, f)
-    end
-  end
-  -- Raccourcis globaux Ctrl+Alt+F7 / F9 : seulement si T-16 a montré qu'ils ne déclenchent rien dans AC.
-  if u.rec and u.rec.phase == 'done' and passed(app, 'T-16') then
-    if sim.ctrlAltPressed(M.KEY_KEEP) then
-      M.keepLap(app)
-    elseif sim.ctrlAltPressed(M.KEY_DROP) then
-      u.rec = nil
     end
   end
   if u.run and not u.run.done then
@@ -241,7 +252,8 @@ local function recordPanel(app, ws, u, px0, cy, cw)
     u.rec = nil
   end
   cy = cy + 42
-  if passed(app, 'T-16') then
+  local keep = app.shortcuts().byId.keepLap
+  if keep and keep.state == 'active' then
     draw.textBox(t('ontrack.keysHint'), 'mono', 11, px0, cy, cw, 18, 'start', 'center', false, c.text3)
     cy = cy + 22
   end

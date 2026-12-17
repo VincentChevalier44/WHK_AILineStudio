@@ -6,6 +6,23 @@ local platform_csp = require('src/core/platform_csp')
 
 platform.set(platform_csp.impl())
 
+-- Mise à jour interrompue (jeu fermé, plantage pendant la copie) : reprise avant de charger le reste de l'app, qui
+-- pourrait être à moitié copié (PDR §15.8).
+local updater = require('src/core/updater')
+local function folder(id)
+  local ok, d = pcall(ac.getFolder, id)
+  return ok and type(d) == 'string' and d ~= '' and d or nil
+end
+local appDir, stateDir = folder(ac.FolderID.ScriptOrigin), folder(ac.FolderID.ExtCfgState)
+local recovered
+if appDir and stateDir then
+  local ok, r = pcall(updater.recover, appDir, stateDir)
+  recovered = ok and r or nil
+  if recovered and recovered.restart then
+    platform.restartApp()
+  end
+end
+
 local app = require('src/ui/app')
 local i18n = require('src/i18n/init')
 local probe = require('src/game/probe')
@@ -28,6 +45,10 @@ local started, startError = pcall(function()
     tracksDir = probe.tracksDir(),
     settingsDir = probe.settingsDir(),
     appsDir = probe.appsDir(),
+    controlsPath = probe.controlsPath(),
+    appDir = appDir,
+    stateDir = stateDir,
+    recovered = recovered,
     online = probe.online(),
     inGame = probe.inGame(),
     game = probe.game,
