@@ -494,6 +494,21 @@ function M.registerWrites(st, shas)
   return saveManifest(st)
 end
 
+---Oublie l'empreinte en cache de ces fichiers et relit leur état réel (après un échec d'écriture).
+---@param st backup.State
+---@param keys string[]
+function M.invalidate(st, keys)
+  for _, key in ipairs(keys) do
+    st.manifest.files[key].cache = nil
+    local state = fileState(st.ctx.path[key], nil, false)
+    if state then
+      state.data = nil
+    end
+    st.current[key] = state
+  end
+  saveManifest(st)
+end
+
 ---Met à jour le cache d'empreintes après écriture (non bloquant : au pire, recalcul à la prochaine ouverture).
 ---@param st backup.State
 ---@param shas table<string,string|false>   -- false : fichier supprimé

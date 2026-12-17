@@ -146,4 +146,22 @@ return function(test)
     t.ok(doc.extra[0].v[0] ~= 1)
     t.eq(spline.write(spline.clone(doc)), spline.write(doc))
   end)
+
+  test("grille périmée : écriture refusée après déplacement d'un point", function()
+    local data = t.readFile('tests/fixtures/ks_laguna_seca/ai/fast_lane.ai')
+    local doc = assert(spline.read(data))
+    local c = spline.clone(doc)
+    t.eq(spline.write(c), data, "copie intacte : grille d'origine valide")
+    c.points[100].x = c.points[100].x + 0.5
+    local out, e = spline.write(c)
+    t.eq(out, nil)
+    t.eq(e.code, 'E_GRID_STALE')
+    -- L'original n'est pas touché par la copie.
+    t.eq(spline.write(doc), data)
+    -- Sans grille, ou avec une grille recalculée, l'écriture est permise.
+    c.hasGrid = 0
+    t.ok(spline.write(c))
+    c.hasGrid, c.gridRaw = 1, 'GRILLE'
+    t.eq(spline.write(c):sub(-6), 'GRILLE')
+  end)
 end

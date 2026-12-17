@@ -25,7 +25,7 @@ Document de référence pour les modules du noyau écrits en parallèle. Le PDR 
 | `drs_io` | `read(text) → zones { index, detection, start, finish }` en fraction du tour ; `span`, `contains` |
 | `track_scan` | inventaire et chargement : `load(layout, game) → loaded` |
 
-Côté gauche : `geometry.SIDE_SIGN = −1`, établi sur les fixtures (voir le commentaire de `geometry.lua`). `lateral > 0` signifie à gauche dans le sens de marche.
+Côté : `geometry.SIDE_SIGN = −1`, établi sur les fixtures (voir le commentaire de `geometry.lua`). `lateral > 0` signifie « vers le bord `sideLeft` » ; c'est tout ce dont D05, F05 et F10 ont besoin. Que ce soit la gauche du pilote n'est confirmé qu'en jeu (T-06b) : aucun texte d'interface ne dit « gauche » ou « droite » à partir de ce signe tant que T-06b n'est pas validé.
 
 ## Document de travail (`bundle`)
 
@@ -117,4 +117,4 @@ Toute correction est appliquée par une **commande annulable** (`src/core/comman
 
 ## Grille de fin (`src/core/grid.lua`)
 
-`grid.build(doc) → bytes` : grille spatiale de fin de fichier, **variante imbriquée**, recalculée quand `diff.geometryChanged` (PDR §22-6). Critère : sur chaque fixture à grille imbriquée, `grid.build(doc)` reproduit **exactement** les octets de la grille d'origine. Si la règle exacte ne peut pas être établie, le dire et ne rien livrer qui produise une grille approximative.
+`grid.build(doc) → bytes` : grille spatiale de fin de fichier, **variante imbriquée**, recalculée **uniquement au moment de l'enregistrement** (§14), jamais à chaque modification ; les commandes d'annulation ne gardent jamais d'octets de grille (celle de l'Isle of Man fait environ 147 Mo). `spline_io.write` refuse (`E_GRID_STALE`) une grille d'origine devenue périmée (PDR §22-6). Critère : sur chaque fixture à grille imbriquée, `grid.build(doc)` reproduit **exactement** les octets de la grille d'origine. Si la règle exacte ne peut pas être établie, le dire et ne rien livrer qui produise une grille approximative.

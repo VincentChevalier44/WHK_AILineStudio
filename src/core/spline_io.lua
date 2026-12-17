@@ -20,6 +20,7 @@ M.POINT_SIZE = 20 -- octets
 M.EXTRA_SIZE = 72 -- octets (18 float32)
 M.HEADER_SIZE = 16 -- octets
 
+pcall(ffi.cdef, 'int memcmp(const void *a, const void *b, size_t n);')
 if not pcall(ffi.typeof, 'whk_ai_point') then
   ffi.cdef([[
     typedef struct { float x, y, z, length; int32_t id; } whk_ai_point;
@@ -81,6 +82,8 @@ end
 ---@field gridRaw string?        -- grille recalculée (octets après hasGrid) ; nil : celle du fichier source
 ---@field gridSrc string?        -- chaîne du fichier source (partagée, jamais copiée : évite de doubler la mémoire)
 ---@field gridOffset integer?    -- offset 0-based de la grille dans gridSrc
+--- Règle : la grille n'est recalculée qu'à l'enregistrement (§14), jamais à chaque modification ; les commandes
+--- d'annulation ne gardent jamais d'octets de grille. write() refuse une grille source devenue périmée.
 ---@field grid spline.GridInfo?
 
 -- Parcourt les cellules à partir de l'offset o (0-based) ; renvoie le nouvel offset ou nil.
@@ -251,6 +254,10 @@ end
 ---@return string
 function M.write(doc)
   local n = doc.n
+  if doc.hasGrid == 1 and not doc.gridRaw and not M.gridStillValid(doc) then
+    -- La grille du fichier source indexe des points qui ont bougé ou disparu : jamais écrite telle quelle.
+    return err('E_GRID_STALE', 'grille de fin périmée : à recalculer avant écriture')
+  end
   local w = binio.writer()
   w:i32(doc.version)
   w:i32(n)
@@ -264,6 +271,22 @@ function M.write(doc)
     w:raw(M.gridBytes(doc))
   end
   return w:result()
+end
+
+---La grille du fichier source correspond-elle encore aux points (même nombre, mêmes octets) ?
+---@param doc spline.Doc
+---@return boolean
+function M.gridStillValid(doc)
+  if not doc.gridSrc then
+    return false
+  end
+  local n = doc.n
+  local srcN = binio.reader(doc.gridSrc):i32At(4)
+  if srcN ~= n or #doc.gridSrc < M.HEADER_SIZE + n * M.POINT_SIZE then
+    return false
+  end
+  local src = ffi.cast('const uint8_t*', doc.gridSrc) + M.HEADER_SIZE
+  return ffi.C.memcmp(src, doc.points, n * M.POINT_SIZE) == 0
 end
 
 ---Octets de la grille (après hasGrid) : la grille recalculée si elle existe, sinon celle du fichier source.

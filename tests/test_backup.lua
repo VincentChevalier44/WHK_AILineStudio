@@ -256,6 +256,38 @@ return function(test)
     t.ok(type(res.error) == 'string' and #res.error > 0)
     t.eq(fs:get(AI .. 'fast_lane.ai'), FAST)
     originsIntact(fs)
+    -- Le cache d'empreintes n'annonce pas un contenu jamais écrit.
+    local sha = require('src/core/sha256').hex
+    t.eq(st.current.fast_lane.sha256, sha(FAST))
+    fs.capacity = math.huge
+    local st2 = assert(backup.open(L))
+    t.eq(st2.current.fast_lane.sha256, sha(FAST))
+    t.eq(count(st2.events, 'newOrigin'), 0)
+  end)
+
+  test('R6 : enregistrement de plusieurs fichiers, échec au second : tout ou rien', function()
+    local fs = layout()
+    local st = assert(backup.open(L))
+    fs:fail('moveto', 'pit_lane.ai', 'accès refusé')
+    local res = versions.save(st, { fast_lane = 'NOUVELLE', pit_lane = 'NOUVEAUX STANDS' }, { mode = 'version' })
+    fs:clearFailures()
+    t.ok(not res.ok)
+    t.eq(res.failed, 'pit_lane')
+    t.eq(#res.notRestored, 0)
+    t.eq(fs:get(AI .. 'fast_lane.ai'), FAST, 'fast_lane remis')
+    t.eq(fs:get(AI .. 'pit_lane.ai'), PIT)
+    local sha = require('src/core/sha256').hex
+    local st2 = assert(backup.open(L))
+    t.eq(st2.current.fast_lane.sha256, sha(FAST))
+    t.eq(count(st2.events, 'newOrigin'), 0)
+    -- Même chose quand le premier fichier écrit était absent avant (ai_hints créé puis retiré).
+    fs.files[(DATA .. 'ai_hints.ini'):lower()] = nil
+    st = assert(backup.open(L))
+    fs:fail('moveto', 'pit_lane.ai', 'accès refusé')
+    res = versions.save(st, { pit_lane = 'X', ai_hints = HINTS }, { mode = 'overwrite' })
+    fs:clearFailures()
+    t.ok(not res.ok)
+    t.eq(fs:get(DATA .. 'ai_hints.ini'), nil)
   end)
 
   test("R6 : fichier en jeu en lecture seule, rien n'est perdu", function()
@@ -266,6 +298,7 @@ return function(test)
     fs:clearFailures()
     t.ok(not res.ok)
     t.eq(fs:get(AI .. 'fast_lane.ai'), FAST)
+    t.eq(st.current.fast_lane.sha256, require('src/core/sha256').hex(FAST))
   end)
 
   test("R7 : restauration de l'origine, y compris suppression d'un fichier créé par l'app", function()

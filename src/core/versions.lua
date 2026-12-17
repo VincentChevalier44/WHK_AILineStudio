@@ -333,12 +333,46 @@ end
 ---@field ok boolean
 ---@field written string[]   -- clés écrites
 ---@field failed string?     -- clé en échec
+---@field notRestored string[]? -- après échec : clés déjà écrites qui n'ont pas pu être remises (0 attendu)
 ---@field error string?
 ---@field archived versions.Entry?
 
+-- Remet les fichiers déjà écrits dans l'état archivé `from` (entrée de version), après un échec en cours d'ensemble.
+-- Renvoie la liste des clés qui n'ont pas pu être remises.
+local function rollback(st, keys, from)
+  local failed = {}
+  local shas = {}
+  for _, key in ipairs(keys) do
+    local r = from[key]
+    shas[key] = (r and not r.absent) and r.sha256 or false
+  end
+  -- Empreintes déclarées avant de réécrire (R3) ; un échec ici n'empêche pas le retour arrière.
+  backup.registerWrites(st, shas)
+  for _, key in ipairs(keys) do
+    local r = from[key]
+    local ok
+    if not r or r.absent then
+      ok = atomic.remove(st.ctx.base, st.ctx.path[key])
+    else
+      local p = backup.resolve(st.ctx, r.path)
+      local data = p and platform.readFile(p)
+      if data and platform.sha256(data) == r.sha256 then
+        ok = atomic.write(st.ctx.base, st.ctx.path[key], data, function(back)
+          return platform.sha256(back) == r.sha256, 'empreinte différente'
+        end)
+      end
+    end
+    if not ok then
+      failed[#failed + 1] = key
+    end
+  end
+  return failed
+end
+
 -- Écrit un ensemble de fichiers : enregistrement des empreintes (R3), puis écriture atomique de chacun (R6).
 -- contents : clé -> octets, ou false pour supprimer. validate : clé -> fonction de validation (facultatif).
-local function writeSet(st, contents, validate)
+-- Tout ou rien : si un fichier échoue, ceux déjà écrits sont remis dans l'état archivé `from` (R6).
+local function writeSet(st, contents, validate, from)
   local shas = {}
   for key, data in pairs(contents) do
     assert(backup.SPEC[key], 'versions : fichier inconnu ' .. tostring(key))
@@ -359,8 +393,20 @@ local function writeSet(st, contents, validate)
         wok, we = atomic.write(st.ctx.base, st.ctx.path[f.key], data, validate and validate[f.key])
       end
       if not wok then
-        backup.afterWrites(st, shas)
-        return { ok = false, written = written, failed = f.key, error = we }
+        local notRestored = rollback(st, written, from)
+        -- Les empreintes en cache ne sont plus sûres pour ces fichiers : recalcul à la prochaine lecture.
+        local keys = {}
+        for key in pairs(contents) do
+          keys[#keys + 1] = key
+        end
+        backup.invalidate(st, keys)
+        return {
+          ok = false,
+          written = {},
+          failed = f.key,
+          error = we,
+          notRestored = notRestored,
+        }
       end
       written[#written + 1] = f.key
     end
@@ -380,7 +426,7 @@ function M.save(st, contents, opts)
   if not before then
     return { ok = false, written = {}, error = 'archivage avant enregistrement impossible : ' .. tostring(e) }
   end
-  local res = writeSet(st, contents, opts.validate)
+  local res = writeSet(st, contents, opts.validate, before.files)
   res.archived = before
   if res.ok and opts.mode == 'version' then
     local saved, se = M.archive(st, opts.name or 'Version', 'save')
@@ -467,7 +513,7 @@ function M.restore(st, spec)
       end
     end
   end
-  local res = writeSet(st, contents, validate)
+  local res = writeSet(st, contents, validate, before.files)
   res.archived = before
   return res
 end
