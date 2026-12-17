@@ -9,7 +9,8 @@ M.MAX_PACK = 512 * 1024 -- octets par pack
 M.BUILTIN = { 'en', 'fr' }
 
 -- Domaines : un fichier par domaine dans src/i18n/<langue>/<domaine>.lua.
-M.DOMAINS = { 'common', 'import', 'backup', 'diagnostics', 'fixes', 'editor', 'save', 'settings', 'about', 'track' }
+M.DOMAINS =
+  { 'common', 'import', 'backup', 'diagnostics', 'fixes', 'editor', 'save', 'ontrack', 'settings', 'about', 'track' }
 -- Un fichier par contrôle et par correction (diag/d01.lua…, fix/f01.lua…) : écrits indépendamment.
 for i = 1, 14 do
   M.DOMAINS[#M.DOMAINS + 1] = ('diag/d%02d'):format(i)

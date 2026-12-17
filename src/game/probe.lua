@@ -81,13 +81,17 @@ function M.nodes(pattern)
   return nil
 end
 
----Éléments du jeu pour le tracé chargé (track_scan.load). La limite des stands n'est pas lue tant que V-08
----n'est pas confirmé : la valeur par défaut du §7 s'applique et elle est affichée comme telle.
+---Éléments du jeu pour le tracé chargé (track_scan.load) : nœuds des stands et de la grille (V-05), limite de
+---vitesse des stands (V-08, lue dans la simulation ; sinon la valeur par défaut, affichée comme telle).
 ---@return table
 function M.game()
+  local limit = require('src/game/sim').pitsSpeedLimit()
   return {
     pits = M.nodes('AC_PIT_?'),
     starts = M.nodes('AC_START_?'),
+    -- V-08 : ac.getSim().pitsSpeedLimit (km/h ; 80 par défaut, modifiable par le serveur).
+    pitSpeedKmh = limit,
+    pitSpeedKnown = limit ~= nil,
   }
 end
 

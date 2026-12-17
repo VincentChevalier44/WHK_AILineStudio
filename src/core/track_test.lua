@@ -1,0 +1,219 @@
+-- Test en piste (PDR §13) : la ligne du document de travail est écrite dans une copie de test
+-- (<tracé>/ai/WHK_AILineStudio/test/), chargée pour chaque IA de la session (physics.setAISpline, V-10), puis
+-- mesurée sur 3 tours : sorties, contacts, coupes, dépassements, arrêts au stand, meilleur tour, accélération et
+-- décélération maximales observées. Les fichiers en jeu ne sont pas touchés. L'accès au jeu est injecté (sim) :
+-- le module se teste hors jeu.
+local atomic = require('src/core/atomic')
+local backup = require('src/core/backup')
+local grid = require('src/core/grid')
+local hints = require('src/core/hints_io')
+local paths = require('src/core/paths')
+local platform = require('src/core/platform')
+local spline = require('src/core/spline_io')
+
+local M = {}
+
+M.DIR = 'test' -- sous <tracé>/ai/WHK_AILineStudio/
+M.LAPS = 3 -- tours mesurés (PDR §13)
+M.TIMEOUT_S = 1800 -- s : au-delà, le test s'arrête (IA bloquées)
+M.ACCEL_MAX_DT = 0.25 -- s : intervalle maximal entre deux mesures pour estimer une accélération
+M.ACCEL_MIN_DT = 0.05 -- s : en dessous, mesure trop bruitée, pas d'estimation
+
+---Dossier et chemins de la copie de test d'un tracé.
+---@param layoutDir string
+---@return string dir, string fast, string hintsPath
+function M.paths(layoutDir)
+  local dir = paths.join(paths.join(paths.join(layoutDir, 'ai'), backup.DIR), M.DIR)
+  return dir, paths.join(dir, 'fast_lane.ai'), paths.join(dir, 'ai_hints.ini')
+end
+
+-- Octets de la ligne à tester (grille reconstruite si besoin ; sinon sans grille, ce qui exige T-02).
+local function lineBytes(doc, passed)
+  local data, e = spline.write(doc)
+  if data then
+    return data
+  end
+  if not (e and e.code == 'E_GRID_STALE') then
+    return nil, { key = 'ontrack.test.err', params = { message = tostring(e and e.message) } }
+  end
+  if doc.grid and doc.grid.variant == 'nested' then
+    local raw = grid.build(doc)
+    if raw then
+      local c = spline.clone(doc)
+      spline.setGrid(c, raw)
+      return (assert(spline.write(c)))
+    end
+  end
+  if not passed('T-02') then
+    return nil, { key = 'ontrack.test.needT02' }
+  end
+  local c = spline.clone(doc)
+  c.hasGrid, c.grid, c.gridSrc, c.gridOffset, c.gridRaw = 0, nil, nil, nil, nil
+  return (assert(spline.write(c)))
+end
+
+---Écrit la copie de test (dans une tâche : la grille peut prendre un moment). Écriture atomique, relue.
+---@param layoutDir string
+---@param bundle table
+---@param passed fun(id:string):boolean
+---@return {fast:string, hints:string}? files, table? err
+function M.writeCopy(layoutDir, bundle, passed)
+  local dir, fastPath, hintsPath = M.paths(layoutDir)
+  paths.assertInside(layoutDir, dir)
+  local data, e = lineBytes(bundle.fast, passed)
+  if not data then
+    return nil, e
+  end
+  local hdata = hints.write(bundle.hints)
+  local parent = paths.join(paths.join(layoutDir, 'ai'), backup.DIR)
+  for _, d in ipairs({ parent, dir }) do
+    if not platform.dirExists(d) then
+      local ok, ce = platform.createDir(d)
+      if not ok then
+        return nil, { key = 'ontrack.test.err', params = { message = tostring(ce) } }
+      end
+    end
+  end
+  for _, w in ipairs({ { fastPath, data }, { hintsPath, hdata } }) do
+    local ok, we = atomic.write(layoutDir, w[1], w[2], function(back)
+      return back == w[2], 'contenu relu différent'
+    end)
+    if not ok then
+      return nil, { key = 'ontrack.test.err', params = { message = tostring(we) } }
+    end
+  end
+  return { fast = fastPath, hints = hintsPath }
+end
+
+---@class track_test.Run
+---@field cars table<integer, table>
+---@field elapsed number
+---@field done boolean
+---@field files {fast:string, hints:string}
+
+---Charge la copie pour chaque IA et commence les mesures.
+---@param sim table      -- src/game/sim.lua (ou une imitation en test)
+---@param files {fast:string, hints:string}
+---@return track_test.Run? run, table? err
+function M.start(sim, files)
+  local run = { cars = {}, elapsed = 0, done = false, files = files }
+  local n = sim.carsCount()
+  for i = 0, n - 1 do
+    local st = sim.carStats(i)
+    if st and st.ai then
+      if not sim.setAISpline(i, files.fast, files.hints) then
+        M.stop(sim, run)
+        return nil, { key = 'ontrack.test.loadFailed', params = { car = i } }
+      end
+      run.cars[i] = {
+        lastLap = st.lap,
+        crossed = false,
+        laps = 0,
+        offs = 0,
+        contacts = 0,
+        cuts = 0,
+        overtakes = 0,
+        pitStops = 0,
+        bestMs = 0,
+        maxAccel = 0,
+        maxDecel = 0,
+        prev = st,
+        lapStartMs = nil,
+      }
+    end
+  end
+  if next(run.cars) == nil then
+    return nil, { key = 'ontrack.test.noAI' }
+  end
+  return run
+end
+
+---Une mesure (à chaque frame).
+---@param sim table
+---@param run track_test.Run
+---@param dt number
+function M.tick(sim, run, dt)
+  if run.done then
+    return
+  end
+  run.elapsed = run.elapsed + dt
+  local all = true
+  for i, c in pairs(run.cars) do
+    local st = sim.carStats(i)
+    if st then
+      local p = c.prev
+      if st.outside >= 4 and p.outside < 4 then
+        c.offs = c.offs + 1
+      end
+      if st.collidedWith > 0 and p.collidedWith <= 0 then
+        c.contacts = c.contacts + 1
+      end
+      if st.cuts > p.cuts then
+        c.cuts = c.cuts + (st.cuts - p.cuts)
+      end
+      if st.position > 0 and p.position > 0 and st.position < p.position then
+        c.overtakes = c.overtakes + (p.position - st.position)
+      end
+      if st.inPit and not p.inPit then
+        c.pitStops = c.pitStops + 1
+      end
+      if dt >= M.ACCEL_MIN_DT and dt <= M.ACCEL_MAX_DT then
+        local a = (st.speed - p.speed) / dt
+        c.maxAccel = math.max(c.maxAccel, a)
+        c.maxDecel = math.max(c.maxDecel, -a)
+      end
+      if st.lap ~= c.lastLap then
+        -- Le premier passage de ligne termine un tour commencé avant le test : il n'est pas compté.
+        if c.crossed then
+          c.laps = c.laps + 1
+          local ms = p.lapMs or 0
+          if ms > 0 then
+            c.bestMs = c.bestMs > 0 and math.min(c.bestMs, ms) or ms
+          end
+        end
+        c.crossed = true
+        c.lastLap = st.lap
+      end
+      c.prev = st
+      if c.laps < M.LAPS then
+        all = false
+      end
+    end
+  end
+  if all or run.elapsed >= M.TIMEOUT_S then
+    run.done = true
+    run.timedOut = not all
+    M.stop(sim, run)
+  end
+end
+
+---Remet la ligne du circuit à chaque IA (fin ou abandon du test).
+---@param sim table
+---@param run track_test.Run
+function M.stop(sim, run)
+  for i in pairs(run.cars) do
+    sim.setAISpline(i, nil, nil)
+  end
+  run.stopped = true
+end
+
+---Synthèse sur toutes les IA.
+---@param run track_test.Run
+---@return table
+function M.summary(run)
+  local s = { cars = 0, offs = 0, contacts = 0, cuts = 0, overtakes = 0, pitStops = 0, maxAccel = 0, maxDecel = 0 }
+  for _, c in pairs(run.cars) do
+    s.cars = s.cars + 1
+    s.offs, s.contacts, s.cuts = s.offs + c.offs, s.contacts + c.contacts, s.cuts + c.cuts
+    s.overtakes, s.pitStops = s.overtakes + c.overtakes, s.pitStops + c.pitStops
+    s.maxAccel, s.maxDecel = math.max(s.maxAccel, c.maxAccel), math.max(s.maxDecel, c.maxDecel)
+    if c.bestMs > 0 then
+      s.bestMs = s.bestMs and math.min(s.bestMs, c.bestMs) or c.bestMs
+    end
+    s.minLaps = s.minLaps and math.min(s.minLaps, c.laps) or c.laps
+  end
+  s.elapsed, s.timedOut = run.elapsed, run.timedOut
+  return s
+end
+
+return M

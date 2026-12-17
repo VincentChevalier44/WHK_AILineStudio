@@ -222,6 +222,17 @@ return function(test)
         t.eq(st.ui.crash, nil)
         while workspace.undo(st.ws) do
         end
+        -- Écran En piste hors jeu : chaque mode, sans simulation.
+        app.go('ontrack')
+        t.eq(st.screen, 'ontrack')
+        drawAll(app, st)
+        st.ui.ontrack.mode = 'record'
+        drawAll(app, st)
+        app.update(0.016)
+        -- Panneau du test en piste avec des mesures (dessiné dans l'écran Enregistrer plus bas).
+        local car = { offs = 1, contacts = 0, cuts = 2, overtakes = 3, pitStops = 0, maxAccel = 6, maxDecel = 12 }
+        car.laps, car.bestMs = 2, 91234
+        st.ui.ontrack.run = { cars = { [1] = car }, elapsed = 120, done = false }
         st.ws.readOnly = true
         app.go('diagnostic')
       end

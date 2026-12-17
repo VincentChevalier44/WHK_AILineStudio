@@ -417,6 +417,11 @@ local function startSave(app, ws, u)
     local res = j.ok and j.result or { ok = false, error = tostring(j.error) }
     if res.ok then
       u.saved = { files = res.written, warn = res.error }
+      -- Relance de session demandée (T-11 validé, hors ligne).
+      local restart = st.actions and st.actions.restartSession
+      if u.opts.reload and restart and selftest.passed(st.selftest, 'T-11', st.env) and not st.session.online then
+        restart()
+      end
       -- Relecture des fichiers écrits : le document de travail repart de l'état enregistré.
       local import = st.screens.import
       if import and import.startImport then

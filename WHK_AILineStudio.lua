@@ -9,6 +9,7 @@ platform.set(platform_csp.impl())
 local app = require('src/ui/app')
 local i18n = require('src/i18n/init')
 local probe = require('src/game/probe')
+local sim = require('src/game/sim')
 
 local started, startError = pcall(function()
   app.init({
@@ -17,11 +18,23 @@ local started, startError = pcall(function()
     online = probe.online(),
     inGame = probe.inGame(),
     game = probe.game,
+    sim = sim,
     env = probe.env(),
   })
 end)
 
 local lastError
+
+-- Rendu 3D de la ligne (manifest : [RENDER_CALLBACKS] TRANSPARENT = draw3D).
+function script.draw3D()
+  if not started then
+    return
+  end
+  local ok, e = pcall(app.draw3D)
+  if not ok then
+    lastError = tostring(e)
+  end
+end
 
 function script.update(dt)
   if not started then

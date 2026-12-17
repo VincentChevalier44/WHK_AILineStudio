@@ -32,7 +32,7 @@ M.FOOTER_H = 28
 local state
 
 ---Initialise l'app (une fois).
----@param opts {tracksDir:string?, settingsDir:string?, online:boolean, inGame:table?, game:function?, env:string}
+---@param opts table -- tracksDir, settingsDir, online, inGame, game (fonction), sim (src/game/sim.lua), env
 ---@return app.State
 function M.init(opts)
   local store = settings.load(opts.settingsDir)
@@ -55,10 +55,13 @@ function M.init(opts)
       diagnostic = require('src/ui/screens/diagnostic'),
       editor = require('src/ui/screens/editor'),
       verify = require('src/ui/screens/verify'),
+      ontrack = require('src/ui/screens/ontrack'),
     },
     jobs = {},
     ui = {},
     game = opts.game,
+    sim = opts.sim, -- src/game/sim.lua en jeu ; nil hors jeu
+    actions = { restartSession = opts.sim and opts.sim.restartSession or nil },
   }
   M.run(session.scanLibrary(state.session))
   return state
@@ -76,12 +79,30 @@ function M.run(job)
 end
 
 ---Fait avancer les tâches (appelé depuis script.update).
-function M.update()
+function M.update(dt)
   if not state then
     return
   end
   -- Un seul budget de temps pour toutes les tâches de la frame.
   state.jobs = jobs.stepAll(state.jobs)
+  -- Écrans qui suivent la simulation (enregistrement, test en piste), même fenêtre fermée.
+  for _, s in pairs(state.screens) do
+    if s.update then
+      s.update(M, dt or 0)
+    end
+  end
+end
+
+---Rendu 3D (callback de rendu transparent de CSP).
+function M.draw3D()
+  if not state then
+    return
+  end
+  for _, s in pairs(state.screens) do
+    if s.draw3D then
+      s.draw3D(M)
+    end
+  end
 end
 
 ---Ouvre un dialogue modal : { title, body, buttons = { {label, style, action} } }.
