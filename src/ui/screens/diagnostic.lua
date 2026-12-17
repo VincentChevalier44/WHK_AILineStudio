@@ -9,6 +9,7 @@ local jobs = require('src/core/jobs')
 local map2d = require('src/ui/map2d')
 local settings = require('src/core/settings')
 local theme = require('src/ui/theme')
+local trackPrefs = require('src/core/track_prefs')
 local view2d = require('src/core/view2d')
 local widgets = require('src/ui/widgets')
 local workspace = require('src/core/workspace')
@@ -65,6 +66,20 @@ end
 
 ---Document de travail du tracé importé (créé au premier affichage après un import).
 ---@return workspace.State?
+---Enregistre les réglages du tracé courant (dossier de réglages de l'app uniquement). Un échec est journalisé
+---et affiché dans le pied de page : il ne touche jamais aux fichiers du circuit.
+---@return boolean ok
+function M.savePrefs(app, ws)
+  local st = app.state()
+  local lay = ws.layout or {}
+  if not ws.prefs or not st.settings.dir then
+    return false
+  end
+  local ok, err = trackPrefs.save(st.settings.dir, lay.circuit or '', lay.layout or '', ws.prefs)
+  ws.prefsError = not ok and tostring(err) or nil
+  return ok
+end
+
 function M.workspace(app)
   local st = app.state()
   local cur = st.session.current
@@ -73,6 +88,8 @@ function M.workspace(app)
   end
   if not st.ws or st.ws.layout ~= cur.layout or st.ws.loaded ~= cur.loaded then
     st.ws = workspace.new(cur, settings.cats(st.settings))
+    local lay = cur.layout or {}
+    workspace.applyPrefs(st.ws, trackPrefs.load(st.settings.dir, lay.circuit or '', lay.layout or ''))
     local u = ui_(app)
     u.fitted, u.sel, u.preview = false, nil, nil
   end
@@ -802,6 +819,7 @@ local function right(app, ws, e, pv, x, y, w, h)
     local ilabel = ign and t('diag.ui.unignore') or t('diag.ui.ignore')
     if widgets.button('##ign', ilabel:upper(), px0 + hw + 6, ry, hw, 34, 'amber', e.status == 'fixed', 12) then
       workspace.ignore(ws, p.uid, not ign)
+      M.savePrefs(app, ws)
       u.sel = p.uid
     end
   end
@@ -941,5 +959,7 @@ function M.draw(app, x, y, w, h)
   right(app, ws, cur, pv, x + M.LEFT_W + midW, y, M.RIGHT_W, bodyH)
   footer(ws, x, y + bodyH, w, M.FOOTER_H)
 end
+
+M.ensureAnalysis = ensureAnalysis
 
 return M

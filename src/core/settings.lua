@@ -30,6 +30,23 @@ M.SCHEMA = {
   selectRadius = { 'int', 40, 5, 200 }, -- m, rayon d'influence de l'outil Sélectionner
   brushSize = { 'int', 30, 5, 200 }, -- m, pinceau Lisser
   windowScale = { 'num', 1.0, 0.70, 1.60 },
+  -- Options des outils de l'éditeur (PDR §15.3b), mémorisées.
+  selectFalloff = { 'enum', 'soft', { 'soft', 'linear' } }, -- atténuation aux bords du rayon
+  selectSnap = { 'num', 0.0, 0.0, 2.0 }, -- m : aimanter au bord de piste (0 = non)
+  drawSmooth = { 'num', 0.5, 0.0, 1.0 }, -- lissage du tracé redessiné
+  drawJoin = { 'int', 15, 5, 60 }, -- m : raccord aux extrémités
+  drawStayOnTrack = { 'bool', true },
+  brushStrength = { 'num', 0.4, 0.05, 1.0 },
+  brushKeepApex = { 'bool', true }, -- le pinceau ne déplace pas les cordes
+  brakeStep = { 'int', 5, 1, 20 }, -- m
+  brakeLinkedHint = { 'bool', true }, -- le repère B écrit aussi la consigne de la zone
+  brakeCat = { 'enum', 'gt3', { 'f1', 'gt3', 'touring' } },
+  paintValue = { 'num', 0.96, 0.80, 1.10 }, -- consigne peinte (coefficient)
+  paintMinLen = { 'int', 40, 10, 400 }, -- m
+  paintTransition = { 'int', 20, 0, 100 }, -- m
+  marginA = { 'num', 4.8, 0.0, 15.0 }, -- m, côté sideLeft
+  marginB = { 'num', 4.8, 0.0, 15.0 }, -- m, côté sideRight
+  marginGuard = { 'num', 0.4, 0.0, 2.0 }, -- m
 }
 
 ---@class settings.Store

@@ -165,7 +165,8 @@ end
 function M.window(line, sFrom, sTo, margin)
   margin = margin or 0
   if line.closed then
-    local span = line:forward(sFrom, sTo) + 2 * margin
+    -- Un passage donné de 0 à la longueur du tour (ou plus) est le tour entier : le calcul modulo le réduirait à 0.
+    local span = (sTo - sFrom >= line.total - 1e-6) and line.total or (line:forward(sFrom, sTo) + 2 * margin)
     if span >= line.total then
       local all = {}
       for i = 0, line.n - 1 do

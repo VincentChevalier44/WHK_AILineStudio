@@ -258,6 +258,13 @@ function M.write(doc)
     -- La grille du fichier source indexe des points qui ont bougé ou disparu : jamais écrite telle quelle.
     return err('E_GRID_STALE', 'grille de fin périmée : à recalculer avant écriture')
   end
+  if doc.hasGrid == 1 and doc.gridRaw then
+    -- Une grille recalculée ne vaut que pour les points sur lesquels elle a été calculée (M.setGrid).
+    local snap = doc.gridRawPoints
+    if type(snap) ~= 'string' or #snap ~= n * M.POINT_SIZE or ffi.C.memcmp(snap, doc.points, #snap) ~= 0 then
+      return err('E_GRID_STALE', 'grille recalculée périmée : les points ont changé depuis son calcul')
+    end
+  end
   local w = binio.writer()
   w:i32(doc.version)
   w:i32(n)
@@ -300,6 +307,15 @@ function M.gridBytes(doc)
     return doc.gridRaw
   end
   return doc.gridSrc:sub(doc.gridOffset + 1)
+end
+
+---Pose une grille recalculée (octets après hasGrid) et retient les points sur lesquels elle vaut : write refuse
+---de l'écrire si les points changent ensuite.
+---@param doc spline.Doc
+---@param raw string
+function M.setGrid(doc, raw)
+  doc.hasGrid, doc.gridRaw = 1, raw
+  doc.gridRawPoints = ffi.string(doc.points, doc.n * M.POINT_SIZE)
 end
 
 ---Copie profonde d'un document (tableaux ffi dupliqués ; la grille brute, immuable, est partagée).

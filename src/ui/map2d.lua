@@ -86,6 +86,11 @@ end
 ---@field drs table[]?              -- zones DRS (fractions du tour)
 ---@field highlight {sFrom:number, sTo:number, line:string}?
 ---@field markers {x:number, z:number, num:integer|string, color:rgbm, selected:boolean, id:any}[]?
+---@field ranges {sFrom:number, sTo:number, line:string?, color:rgbm, width:number?}[]?  -- passages surlignés
+---@field polylines {pts:{x:number, z:number}[], color:rgbm, width:number?}[]?           -- tracés monde
+---@field dots {x:number, z:number, color:rgbm, r:number?}[]?                           -- points (logique)
+---@field rings {x:number, z:number, radius:number, color:rgbm}[]?                     -- cercles (rayon en m)
+---@field ghostColor rgbm?
 
 ---Dessine la carte dans le cadre de la vue.
 ---@param view view2d.View
@@ -117,7 +122,7 @@ function M.draw(view, L)
   end
   if L.ghost and L.ghost.n > 1 then
     local gx, gy = view2d.decimate(view, L.ghost)
-    stroke(gx, gy, alpha(c.brake, 0.9), 2)
+    stroke(gx, gy, L.ghostColor or alpha(c.brake, 0.9), 2)
   end
   if fx then
     local colors
@@ -135,6 +140,28 @@ function M.draw(view, L)
     local ax, ay = view:toScreen(p0.x + nx * 8, p0.z + nz * 8)
     local bx, by = view:toScreen(p0.x - nx * 8, p0.z - nz * 8)
     ui.drawLine(draw.vf(ax, ay), draw.vf(bx, by), c.text, math.max(1, 2 * scale.k))
+  end
+  for _, r in ipairs(L.ranges or {}) do
+    local line = r.line == 'pit' and L.pit or fast
+    if line and line.n > 1 then
+      local xs, ys = polyOf(view, line, rangeIdx(line, r.sFrom, r.sTo))
+      stroke(xs, ys, r.color, r.width or 6)
+    end
+  end
+  for _, pl in ipairs(L.polylines or {}) do
+    local xs, ys = {}, {}
+    for j, q in ipairs(pl.pts) do
+      xs[j], ys[j] = view:toScreen(q.x, q.z)
+    end
+    stroke(xs, ys, pl.color, pl.width or 2)
+  end
+  for _, rg in ipairs(L.rings or {}) do
+    local sx, sy = view:toScreen(rg.x, rg.z)
+    ui.drawCircle(draw.vf(sx, sy), math.max(2, rg.radius * view.k * scale.k), rg.color, 48, math.max(1, 1.5 * scale.k))
+  end
+  for _, d in ipairs(L.dots or {}) do
+    local sx, sy = view:toScreen(d.x, d.z)
+    draw.circle(sx, sy, d.r or 3.5, d.color)
   end
   local h = L.highlight
   if h then
@@ -231,6 +258,62 @@ function M.interact(id, view, fit)
     ui.setTooltip(M.hoveredMarker.tip)
   end
   return nil
+end
+
+---État de la souris sur la carte pour les outils de l'éditeur. Bouton droit ou milieu : déplacer la vue ;
+---double-clic : tout voir ; molette : zoom (sauf si wheelZoom est faux et Ctrl n'est pas enfoncé : la molette est
+---alors rendue à l'outil). Le bouton gauche est rendu à l'outil (sauf leftPans : il déplace la vue).
+---@param id string
+---@param view view2d.View
+---@param fit function
+---@param opts {leftPans:boolean?, wheelZoom:boolean?}?
+---@return table ptr
+function M.pointer(id, view, fit, opts)
+  opts = opts or {}
+  local ptr = { hovered = false, wheel = 0 }
+  if draw.inert then
+    return ptr
+  end
+  ui.setCursor(draw.v(view.x, view.y))
+  ui.invisibleButton(id, draw.v(view.w, view.h) - draw.v(0, 0))
+  ptr.hovered, ptr.active = ui.itemHovered(), ui.itemActive()
+  local mx, my = draw.mouse()
+  if not mx then
+    return ptr
+  end
+  ptr.x, ptr.y = mx, my
+  ptr.wx, ptr.wz = view:toWorld(mx, my)
+  ptr.ctrl = ui.keyboardButtonDown(ui.KeyIndex.Control)
+  ptr.shift = ui.keyboardButtonDown(ui.KeyIndex.Shift)
+  local k = scale.k
+  if ptr.hovered then
+    local wheel = ui.mouseWheel()
+    if wheel ~= 0 then
+      if opts.wheelZoom ~= false or ptr.ctrl then
+        view:zoomAt(mx, my, M.WHEEL_STEP ^ wheel)
+      else
+        ptr.wheel = wheel
+      end
+    end
+    if ui.mouseDoubleClicked(ui.MouseButton.Left) then
+      fit()
+      ptr.doubleClicked = true
+      return ptr
+    end
+    if ui.mouseDown(ui.MouseButton.Right) or ui.mouseDown(ui.MouseButton.Middle) then
+      local d = ui.mouseDelta()
+      view:pan(-d.x / k, -d.y / k)
+    end
+    ptr.pressed = ui.mouseClicked(ui.MouseButton.Left)
+  end
+  ptr.down = ptr.active and ui.mouseDown(ui.MouseButton.Left)
+  ptr.released = ui.mouseReleased(ui.MouseButton.Left)
+  ptr.dragging = ptr.active and ui.isMouseDragging(ui.MouseButton.Left, 3)
+  if opts.leftPans and ptr.dragging then
+    local d = ui.mouseDelta()
+    view:pan(-d.x / k, -d.y / k)
+  end
+  return ptr
 end
 
 ---Légende des couleurs de vitesse (petite frise).

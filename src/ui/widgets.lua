@@ -155,4 +155,40 @@ function M.status(x, y, w, h, color, text)
   draw.textBox(text, 'body', 12, tx - 2, y, tw + 4, h, 'start', 'center', false, color)
 end
 
+---Curseur horizontal (piste dorée, bouton rond). Renvoie la valeur (bornée, arrondie au pas), un booléen
+---« en cours de glissement » et un booléen « relâché » (valider la modification une seule fois).
+---@return number value, boolean dragging, boolean released
+function M.slider(id, value, minV, maxV, step, x, y, w, h, disabled)
+  h = h or 24
+  local frac = (maxV > minV) and (value - minV) / (maxV - minV) or 0
+  frac = math.max(0, math.min(1, frac))
+  local released = false
+  local dragging = false
+  if not draw.inert and not disabled then
+    draw.hit(id, x, y, w, h)
+    local active = ui.itemActive()
+    if active then
+      local mx = draw.mouse()
+      if mx then
+        frac = math.max(0, math.min(1, (mx - x) / w))
+        local v = minV + frac * (maxV - minV)
+        if step and step > 0 then
+          v = math.floor(v / step + 0.5) * step
+        end
+        value = math.max(minV, math.min(maxV, v))
+        frac = (value - minV) / (maxV - minV)
+        dragging = true
+      end
+    end
+    released = ui.itemDeactivated and ui.itemDeactivated() or false
+  end
+  local cy = y + h / 2
+  draw.rect(x, cy - 2, w, 4, c.line2, 2)
+  if not disabled then
+    draw.rect(x, cy - 2, w * frac, 4, c.accent, 2)
+  end
+  draw.circle(x + w * frac, cy, 7, disabled and c.text3 or c.accentTop)
+  return value, dragging, released == true
+end
+
 return M

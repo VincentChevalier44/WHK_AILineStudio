@@ -47,6 +47,26 @@ function M.new(current, cats)
   }
 end
 
+---Applique les réglages propres au tracé (track_prefs) : problèmes ignorés, lignes blanches, zone du limiteur.
+---Le contexte de jeu reçoit une copie : les données lues en jeu (l.game) ne sont jamais modifiées.
+---@param ws workspace.State
+---@param prefs track_prefs.Prefs
+function M.applyPrefs(ws, prefs)
+  ws.prefs = prefs
+  local game = {}
+  for k, v in pairs(ws.loaded.game or {}) do
+    game[k] = v
+  end
+  game.whiteLines = prefs.respectWhite ~= false and prefs.whiteLines or nil
+  game.pitLimiter = prefs.pitLimiter
+  ws.game = game
+  ws.ignored = {}
+  for uid in pairs(prefs.ignored or {}) do
+    ws.ignored[uid] = true
+  end
+  ws.resultVersion = -1
+end
+
 ---Contexte du diagnostic pour le bundle courant.
 ---@param ws workspace.State
 ---@return table
@@ -201,6 +221,9 @@ end
 ---@param on boolean
 function M.ignore(ws, uid, on)
   ws.ignored[uid] = on or nil
+  if ws.prefs then
+    ws.prefs.ignored[uid] = on or nil
+  end
   ws.resultVersion = -1
 end
 

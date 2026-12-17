@@ -53,6 +53,8 @@ function M.init(opts)
     screens = {
       import = require('src/ui/screens/import'),
       diagnostic = require('src/ui/screens/diagnostic'),
+      editor = require('src/ui/screens/editor'),
+      verify = require('src/ui/screens/verify'),
     },
     jobs = {},
     ui = {},

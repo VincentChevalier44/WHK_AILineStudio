@@ -1,0 +1,588 @@
+-- Mode Stands de l'écran Éditer (PDR §11, maquette « Stands ») : outils Sélectionner, Entrée / sortie,
+-- Limiteur, Boxes, Redessiner ; vitesse IA dans la voie, freinage avant l'entrée, lignes blanches.
+-- pit_lane.ai est modifié par commandes annulables ; les réglages du tracé (zone du limiteur, lignes blanches,
+-- box de référence) vont dans le dossier de réglages de l'app.
+local corner = require('src/core/corner_ops')
+local diagnosticScreen = require('src/ui/screens/diagnostic')
+local draw = require('src/ui/draw')
+local geometry = require('src/core/geometry')
+local i18n = require('src/i18n/init')
+local map2d = require('src/ui/map2d')
+local pitOps = require('src/core/pit_ops')
+local profile = require('src/ui/profile')
+local redraw = require('src/core/redraw')
+local spline = require('src/core/spline_io')
+local theme = require('src/ui/theme')
+local trackPrefs = require('src/core/track_prefs')
+local view2d = require('src/core/view2d')
+local widgets = require('src/ui/widgets')
+local workspace = require('src/core/workspace')
+
+local M = {}
+local c = theme.c
+local t = i18n.t
+local KMH = 3.6
+
+M.PICK_R = 10 -- unités logiques
+M.WHITE_MIN_M = 0.5 -- m entre deux sommets d'une ligne blanche tracée
+M.SELECT_RADIUS_M = 15 -- m : atténuation de l'outil Sélectionner dans la voie (voie étroite)
+M.DRAW_SMOOTH = 0.5
+
+M.TOOLS = {
+  { id = 'select', key = 'V' },
+  { id = 'gates', key = 'E' },
+  { id = 'limiter', key = 'L' },
+  { id = 'boxes', key = 'X' },
+  { id = 'draw', key = 'D' },
+}
+
+local function alpha(col, a)
+  return rgbm(col.r, col.g, col.b, a)
+end
+
+local function state(u)
+  u.pits = u.pits or { tool = 'select', view = view2d.new() }
+  return u.pits
+end
+
+local function commitPit(ws, key, doc, params)
+  local b = ws.bundle
+  return workspace.commit(ws, { key = key, params = params }, { fast = b.fast, pit = doc, hints = b.hints })
+end
+
+-- Données dérivées de la voie, recalculées à chaque version du document.
+local function data(ws, d, p)
+  local cache = p.cache
+  if cache and cache.version == ws.version and cache.ws == ws and cache.prefs == ws.prefs and cache.game == ws.game then
+    return cache
+  end
+  cache = { version = ws.version, ws = ws, prefs = ws.prefs, game = ws.game }
+  local pit = d.pit
+  cache.pit = pit
+  if pit and pit.n >= 2 then
+    cache.prof = corner.profile(pit)
+    local o = d.ctx.origin and d.ctx.origin.pit
+    cache.origProf = o and o ~= pit and corner.profile(o) or nil
+    cache.zone = pitOps.zone(pit, d.line, ws.game.pitLimiter)
+    cache.boxes, cache.gap = pitOps.boxes(pit, ws.game.pits)
+    cache.lost = d.line and pitOps.timeLost(pit, d.line) or nil
+  end
+  p.cache = cache
+  return cache
+end
+
+-- Point de la voie le plus proche de l'écran (x, y), à moins de PICK_R.
+local function pickPit(view, pit, x, y)
+  local wx, wz = view:toWorld(x, y)
+  local pr = pit:project(wx, wz)
+  if not pr or pr.dist * view.k > M.PICK_R * 2 then
+    return nil
+  end
+  local i = pr.t < 0.5 and pr.i or math.min(pit.n - 1, pr.i + 1)
+  return i, pr.s
+end
+
+local function near(view, x, y, wx, wz, r)
+  local sx, sy = view:toScreen(wx, wz)
+  return (sx - x) ^ 2 + (sy - y) ^ 2 <= r * r
+end
+
+local function savePrefs(app, ws)
+  workspace.applyPrefs(ws, ws.prefs)
+  diagnosticScreen.savePrefs(app, ws)
+end
+
+-- Outils sur la carte.
+local function tools(app, ws, pd, p, ptr)
+  local pit = pd.pit
+  local v = p.view
+  local st = p.stroke
+  -- Tracé d'une ligne blanche (armé depuis le panneau de droite) : prioritaire sur l'outil.
+  if p.white then
+    if ptr.pressed and ptr.wx then
+      p.stroke = { kind = 'white', which = p.white, pts = { { x = ptr.wx, z = ptr.wz } } }
+    elseif st and st.kind == 'white' and ptr.down and ptr.wx then
+      local last = st.pts[#st.pts]
+      if (ptr.wx - last.x) ^ 2 + (ptr.wz - last.z) ^ 2 >= M.WHITE_MIN_M ^ 2 and #st.pts < trackPrefs.MAX_POLY then
+        st.pts[#st.pts + 1] = { x = ptr.wx, z = ptr.wz }
+      end
+    elseif st and st.kind == 'white' and ptr.released then
+      p.stroke, p.white = nil, nil
+      if #st.pts >= 2 then
+        ws.prefs.whiteLines = ws.prefs.whiteLines or {}
+        ws.prefs.whiteLines[st.which] = st.pts
+        savePrefs(app, ws)
+      end
+    end
+    return
+  end
+  local tool = p.tool
+  if tool == 'boxes' then
+    if ptr.pressed then
+      for _, b in ipairs(pd.boxes or {}) do
+        if near(v, ptr.x, ptr.y, b.x, b.z, M.PICK_R) then
+          ws.prefs.refBox = b.index
+          savePrefs(app, ws)
+        end
+      end
+    end
+    return
+  end
+  if ws.readOnly and tool ~= 'limiter' then
+    if ptr.pressed then
+      p.msg = 'editor.readOnly'
+    end
+    return
+  end
+  if tool == 'select' or tool == 'gates' then
+    if ptr.pressed then
+      local i
+      if tool == 'gates' then
+        for _, k in ipairs({ 0, pit.n - 1 }) do
+          local x, _, z = pit:pos(k)
+          if near(v, ptr.x, ptr.y, x, z, M.PICK_R * 1.5) then
+            i = k
+          end
+        end
+      else
+        i = pickPit(v, pit, ptr.x, ptr.y)
+      end
+      if i then
+        p.stroke = { kind = 'move', i = i, wx = ptr.wx, wz = ptr.wz }
+      end
+    elseif st and st.kind == 'move' and ptr.dragging and ptr.wx then
+      local doc = spline.clone(pit.doc)
+      local r = tool == 'gates' and pitOps.GATE_RADIUS_M or M.SELECT_RADIUS_M
+      redraw.move(doc, pit, { st.i }, ptr.wx - st.wx, ptr.wz - st.wz, r, 'soft', nil)
+      st.doc = doc
+    elseif st and ptr.released then
+      if st.doc then
+        commitPit(ws, tool == 'gates' and 'pits.cmd.gate' or 'pits.cmd.move', st.doc)
+      end
+      p.stroke = nil
+    end
+  elseif tool == 'limiter' then
+    local z = pd.zone
+    if ptr.pressed and z then
+      for _, edge in ipairs({ 'sFrom', 'sTo' }) do
+        local x, _, zz = pit:pointAt(z[edge])
+        if near(v, ptr.x, ptr.y, x, zz, M.PICK_R * 1.5) then
+          p.stroke = { kind = 'limiter', edge = edge, sFrom = z.sFrom, sTo = z.sTo }
+        end
+      end
+    elseif st and st.kind == 'limiter' and ptr.down and ptr.x then
+      local _, s = pickPit(v, pit, ptr.x, ptr.y)
+      if s then
+        st[st.edge] = s
+      end
+    elseif st and st.kind == 'limiter' and ptr.released then
+      p.stroke = nil
+      local a, b = math.min(st.sFrom, st.sTo), math.max(st.sFrom, st.sTo)
+      if b - a > 1 then
+        ws.prefs.pitLimiter = { sFrom = a, sTo = b }
+        savePrefs(app, ws)
+      end
+    end
+  elseif tool == 'draw' then
+    if ptr.pressed then
+      local i = pickPit(v, pit, ptr.x, ptr.y)
+      if i then
+        p.stroke = { kind = 'draw', iA = i, path = {} }
+        p.msg = nil
+      else
+        p.msg = 'editor.draw.startOnLine'
+      end
+    elseif st and st.kind == 'draw' and ptr.down and ptr.wx then
+      local last = st.path[#st.path]
+      if not last or (ptr.wx - last.x) ^ 2 + (ptr.wz - last.z) ^ 2 >= 1 then
+        st.path[#st.path + 1] = { x = ptr.wx, z = ptr.wz }
+      end
+    elseif st and st.kind == 'draw' and ptr.released then
+      p.stroke = nil
+      local iB = ptr.x and pickPit(v, pit, ptr.x, ptr.y)
+      if not iB then
+        p.msg = 'editor.draw.endOnLine'
+        return
+      end
+      local iA, path = st.iA, st.path
+      if iB < iA then
+        iA, iB = iB, iA
+        local rev = {}
+        for k = #path, 1, -1 do
+          rev[#rev + 1] = path[k]
+        end
+        path = rev
+      end
+      local nd, why = redraw.replaceSpan(pit, iA, iB, path, { smooth = M.DRAW_SMOOTH })
+      if nd then
+        commitPit(ws, 'pits.cmd.draw', nd)
+      else
+        p.msg = why
+      end
+    end
+  end
+end
+
+local function leftRail(app, ws, p, x, y, w, h)
+  draw.rect(x, y, w, h, c.bgPanel)
+  draw.rect(x + w - 1, y, 1, h, c.line)
+  local px0, cw = x + 14, w - 28
+  local cy = y + 14
+  local editor = require('src/ui/screens/editor')
+  cy = editor.modeSwitch(app, px0, cy, cw) + 12
+  widgets.caption(t('editor.tools'), px0, cy, c.text3, 10)
+  cy = cy + 18
+  for _, tool in ipairs(M.TOOLS) do
+    local on = p.tool == tool.id and not p.white
+    local clicked, hovered = draw.hit('##ptool' .. tool.id, x, cy, w - 1, 34)
+    draw.rect(x, cy, w - 1, 34, on and c.bgSelected or (hovered and c.bgHover or c.bgPanel))
+    if on then
+      draw.rect(x, cy, 3, 34, c.pit)
+    end
+    local label = t('pits.tool.' .. tool.id)
+    draw.textBox(
+      label:upper(),
+      'cond',
+      14,
+      px0 + 6,
+      cy,
+      cw - 30,
+      34,
+      'start',
+      'center',
+      false,
+      on and c.pit or c.textButton
+    )
+    draw.frame(px0 + cw - 20, cy + 9, 20, 16, c.line2, 1, 2)
+    draw.textBox(tool.key, 'mono', 10, px0 + cw - 20, cy + 9, 20, 16, 'center', 'center', false, c.text2b)
+    if clicked then
+      p.tool, p.stroke, p.msg, p.white = tool.id, nil, nil, nil
+    end
+    cy = cy + 35
+  end
+  cy = cy + 6
+  local hint = p.msg and t(p.msg) or (p.white and t('pits.hint.white') or t('pits.hint.' .. p.tool))
+  draw.textBox(hint, 'body', 11.5, px0, cy, cw, 60, 'start', 'start', true, p.msg and c.warnText or c.text2)
+  cy = cy + 68
+  widgets.caption(t('pits.marks'), px0, cy, c.text3, 10)
+  cy = cy + 18
+  for _, m in ipairs({ { 'line', c.pit }, { 'zone', c.warn }, { 'white', c.text }, { 'box', c.accent } }) do
+    draw.rect(px0, cy + 9, 12, 4, m[2])
+    draw.textBox(t('pits.mark.' .. m[1]), 'body', 12, px0 + 18, cy, cw - 18, 22, 'start', 'center', false, c.text2)
+    cy = cy + 22
+  end
+  local _ = ws
+end
+
+local function center(app, ws, d, pd, p, x, y, w, h, profileH)
+  local mapH = h - profileH
+  local v = p.view
+  v:frame(x + 10, y + 10, w - 20, mapH - 20)
+  local pit = pd.pit
+  local function fit()
+    local b = view2d.bounds(pit)
+    if b then
+      v:fit(b, 40)
+    end
+  end
+  if not p.fitted or p.fittedWs ~= ws then
+    fit()
+    p.fitted, p.fittedWs = true, ws
+  end
+  local st = p.stroke
+  local showPit = st and st.doc and geometry.line(st.doc, false) or pit
+  local L = { fast = d.line, pit = showPit, ranges = {}, polylines = {}, dots = {}, markers = {} }
+  local z = pd.zone
+  if st and st.kind == 'limiter' then
+    z = { sFrom = math.min(st.sFrom, st.sTo), sTo = math.max(st.sFrom, st.sTo) }
+  end
+  if z then
+    L.ranges[#L.ranges + 1] = { sFrom = z.sFrom, sTo = z.sTo, line = 'pit', color = alpha(c.warn, 0.55), width = 8 }
+    for _, s in ipairs({ z.sFrom, z.sTo }) do
+      local bx, _, bz = showPit:pointAt(s)
+      L.dots[#L.dots + 1] = { x = bx, z = bz, color = c.warn, r = 5 }
+    end
+  end
+  local wl = ws.prefs and ws.prefs.whiteLines or {}
+  for _, k in ipairs({ 'entry', 'exit' }) do
+    if wl[k] then
+      L.polylines[#L.polylines + 1] = { pts = wl[k], color = c.text, width = 2 }
+    end
+  end
+  if st and st.kind == 'white' and #st.pts > 1 then
+    L.polylines[#L.polylines + 1] = { pts = st.pts, color = c.accentTop, width = 2.5 }
+  end
+  if st and st.kind == 'draw' and #st.path > 1 then
+    L.polylines[#L.polylines + 1] = { pts = st.path, color = c.accentTop, width = 2.5 }
+  end
+  for _, b in ipairs(pd.boxes or {}) do
+    local mine = ws.prefs and ws.prefs.refBox == b.index
+    L.dots[#L.dots + 1] = { x = b.x, z = b.z, color = mine and c.accent or c.marker, r = mine and 6 or 4 }
+  end
+  -- Entrée et sortie : grands points.
+  for k, idx in ipairs({ 0, showPit.n - 1 }) do
+    local gx, _, gz = showPit:pos(idx)
+    L.markers[#L.markers + 1] =
+      { x = gx, z = gz, num = t(k == 1 and 'pits.gate.entry' or 'pits.gate.exit'), color = c.pit, id = k }
+  end
+  map2d.draw(v, L)
+  local ptr = map2d.pointer('##pitmap', v, fit, {})
+  tools(app, ws, pd, p, ptr)
+  -- Résumé.
+  local summary = t('pits.summary', {
+    len = pit.total,
+    zone = z and (z.sTo - z.sFrom) or 0,
+  })
+  if pd.lost then
+    summary = summary .. ' · ' .. t('pits.lost', { s = pd.lost })
+  end
+  if z and z.estimated then
+    summary = summary .. ' · ' .. t('pits.zoneEstimated')
+  end
+  draw.rect(v.x + 10, v.y + v.h - 34, v.w - 20, 24, alpha(c.bgWindow, 0.85))
+  draw.textBox(summary, 'mono', 11, v.x + 18, v.y + v.h - 34, v.w - 36, 24, 'start', 'center', false, c.text2)
+  -- Profil de vitesse de la voie.
+  local py = y + mapH
+  draw.rect(x, py, w, profileH, c.bgPanel)
+  draw.rect(x, py, w, 1, c.line)
+  draw.textBox(t('pits.profile'):upper(), 'label', 11, x + 14, py + 8, 300, 24, 'start', 'center', false, c.text)
+  if pd.prof then
+    local lim = pitOps.limit(ws.game)
+    local band = z and pit.total > 0 and { z.sFrom / pit.total, z.sTo / pit.total } or nil
+    profile.draw('##pitprof', x + 14, py + 38, w - 28, profileH - 48, 'speed', pd.prof, pd.origProf, {}, nil, {
+      limit = lim / KMH,
+      band = band,
+    })
+  end
+end
+
+local function rightPanel(app, ws, d, pd, p, x, y, w, h)
+  draw.rect(x, y, w, h, c.bgPanel)
+  draw.rect(x, y, 1, h, c.line)
+  local px0, cw = x + 18, w - 36
+  local cy = y + 16
+  local pit = pd.pit
+  draw.textBox(t('pits.title'):upper(), 'title', 18, px0, cy, cw, 26, 'start', 'center', false, c.text)
+  cy = cy + 26
+  draw.textBox(t('pits.file', { n = pit.n }), 'mono', 11, px0, cy, cw, 18, 'start', 'center', false, c.text3)
+  cy = cy + 30
+  local ro = ws.readOnly
+  local prefs = ws.prefs
+  -- Vitesse visée.
+  local lim, known = pitOps.limit(ws.game)
+  local def, lo, hi = pitOps.targetRange(lim)
+  local target = math.max(lo, math.min(hi, prefs.pitTarget or def))
+  draw.textBox(t('pits.target'), 'body', 13, px0, cy, cw, 18, 'start', 'center', false, c.textButton)
+  cy = cy + 22
+  if widgets.button('##tminus', '−', px0, cy, 44, 40, 'dark', target <= lo, 18) then
+    prefs.pitTarget = math.max(lo, target - 1)
+    diagnosticScreen.savePrefs(app, ws)
+  end
+  if widgets.button('##tplus', '+', px0 + cw - 44, cy, 44, 40, 'dark', target >= hi, 18) then
+    prefs.pitTarget = math.min(hi, target + 1)
+    diagnosticScreen.savePrefs(app, ws)
+  end
+  draw.rect(px0 + 48, cy, cw - 96, 40, c.bgWindow)
+  draw.textBox(
+    i18n.format(target / KMH, 'kmh'),
+    'display',
+    20,
+    px0 + 48,
+    cy,
+    cw - 96,
+    40,
+    'center',
+    'center',
+    false,
+    c.text
+  )
+  cy = cy + 46
+  local limTxt = known and t('pits.limitKnown', { v = lim / KMH }) or t('pits.limitDefault', { v = lim / KMH })
+  draw.textBox(limTxt, 'body', 11, px0, cy, cw, 32, 'start', 'start', true, known and c.text2 or c.warnText)
+  cy = cy + 38
+  -- Freinage avant l'entrée.
+  draw.textBox(t('pits.entryBrake'), 'body', 13, px0, cy, cw * 0.6, 18, 'start', 'center', false, c.textButton)
+  draw.textBox(
+    i18n.format(prefs.pitEntryBrake, 'm'),
+    'monoSemi',
+    12,
+    px0 + cw * 0.6,
+    cy,
+    cw * 0.4,
+    18,
+    'end',
+    'center',
+    false,
+    c.text
+  )
+  cy = cy + 20
+  local nb, _, rel = widgets.slider(
+    '##pbrake',
+    prefs.pitEntryBrake,
+    trackPrefs.PIT_BRAKE_MIN_M,
+    trackPrefs.PIT_BRAKE_MAX_M,
+    5,
+    px0,
+    cy,
+    cw,
+    22
+  )
+  if nb ~= prefs.pitEntryBrake then
+    prefs.pitEntryBrake = nb
+  end
+  if rel then
+    diagnosticScreen.savePrefs(app, ws)
+  end
+  cy = cy + 30
+  -- Approche du box : aucune donnée de fichier confirmée ne la porte (comportement du jeu).
+  draw.textBox(t('pits.approach'), 'body', 13, px0, cy, cw, 18, 'start', 'center', false, c.text3)
+  cy = cy + 18
+  draw.textBox(t('pits.notInFiles'), 'body', 10.5, px0, cy, cw, 28, 'start', 'start', true, c.text3)
+  cy = cy + 34
+  -- Règles.
+  local rules = {
+    { 'white', prefs.respectWhite ~= false, false },
+    { 'fastFree', false, true },
+  }
+  for _, r in ipairs(rules) do
+    draw.textBox(
+      t('pits.rule.' .. r[1]),
+      'body',
+      12.5,
+      px0,
+      cy,
+      cw - 44,
+      18,
+      'start',
+      'center',
+      false,
+      r[3] and c.text3 or c.text
+    )
+    draw.textBox(
+      t('pits.rule.' .. r[1] .. '.hint'),
+      'body',
+      10.5,
+      px0,
+      cy + 18,
+      cw - 44,
+      16,
+      'start',
+      'center',
+      false,
+      c.text3
+    )
+    if widgets.toggle('##rule' .. r[1], r[2], px0 + cw - 34, cy + 6, r[3]) and r[1] == 'white' then
+      prefs.respectWhite = not r[2]
+      savePrefs(app, ws)
+    end
+    cy = cy + 40
+  end
+  -- Lignes blanches.
+  local hw = (cw - 6) / 2
+  for k, which in ipairs({ 'entry', 'exit' }) do
+    local has = prefs.whiteLines and prefs.whiteLines[which]
+    local label = t(has and ('pits.white.redraw.' .. which) or ('pits.white.draw.' .. which))
+    if
+      widgets.button(
+        '##white' .. which,
+        label:upper(),
+        px0 + (k - 1) * (hw + 6),
+        cy,
+        hw,
+        30,
+        p.white == which and 'gold' or 'dark',
+        false,
+        11
+      )
+    then
+      p.white = p.white ~= which and which or nil
+      p.stroke = nil
+    end
+  end
+  cy = cy + 36
+  if
+    prefs.whiteLines
+    and widgets.button('##whiteClear', t('pits.white.clear'):upper(), px0, cy, cw, 26, 'dark', false, 11)
+  then
+    prefs.whiteLines = nil
+    savePrefs(app, ws)
+  end
+  cy = cy + 34
+  -- Boxes.
+  widgets.caption(t('pits.boxes'), px0, cy, c.text, 10.5)
+  cy = cy + 18
+  local nBoxes = #(pd.boxes or {})
+  local declared = ws.game.pitboxesDeclared
+  local rows = {
+    { t('pits.boxes.count'), nBoxes > 0 and tostring(nBoxes) or (declared and tostring(declared) or '—') },
+    { t('pits.boxes.gap'), pd.gap and i18n.format(pd.gap, 'm') or '—' },
+    { t('pits.boxes.mine'), prefs.refBox and tostring(prefs.refBox) or '—' },
+  }
+  for _, r in ipairs(rows) do
+    draw.textBox(r[1], 'body', 12, px0, cy, cw * 0.6, 20, 'start', 'center', false, c.text2)
+    draw.textBox(r[2], 'monoSemi', 12, px0 + cw * 0.6, cy, cw * 0.4, 20, 'end', 'center', false, c.text)
+    cy = cy + 22
+  end
+  -- Actions.
+  local by = y + h - 18 - 38
+  local origin = ws.origin.pit
+  local changed = origin and ws.bundle.pit ~= origin
+  if widgets.button('##pitReset', t('pits.reset'):upper(), px0, by, hw, 38, 'dark', ro or not changed, 12) then
+    commitPit(ws, 'pits.cmd.reset', origin)
+  end
+  if widgets.button('##pitApply', t('pits.apply'):upper(), px0 + hw + 6, by, hw, 38, 'gold', ro or not pd.zone, 12) then
+    local doc = spline.clone(pit.doc)
+    local n = pitOps.applySpeed(doc, pit, pd.zone, target, prefs.pitEntryBrake)
+    if n > 0 then
+      commitPit(ws, 'pits.cmd.speed', doc, { v = target / KMH })
+    end
+  end
+  if not pd.zone then
+    draw.textBox(t('pits.noZone'), 'body', 10.5, px0, by - 34, cw, 30, 'start', 'end', true, c.warnText)
+  end
+  local _ = d
+end
+
+---Dessine le mode Stands. d : données de l'éditeur (lignes, contexte).
+function M.draw(app, ws, d, u, x, y, w, h, leftW, rightW, profileH)
+  local p = state(u)
+  if not d.pit or d.pit.n < 2 then
+    local editor = require('src/ui/screens/editor')
+    draw.rect(x, y, leftW, h, c.bgPanel)
+    editor.modeSwitch(app, x + 14, y + 14, leftW - 28)
+    draw.textBox(
+      t('pits.noPit'),
+      'body',
+      14,
+      x + leftW + 24,
+      y + 24,
+      w - leftW - 48,
+      60,
+      'start',
+      'start',
+      true,
+      c.text2
+    )
+    return
+  end
+  if not ws.prefs then
+    workspace.applyPrefs(ws, trackPrefs.validate(nil))
+  end
+  local pd = data(ws, d, p)
+  leftRail(app, ws, p, x, y, leftW, h)
+  local midW = w - leftW - rightW
+  center(app, ws, d, pd, p, x + leftW, y, midW, h, profileH)
+  rightPanel(app, ws, d, pd, p, x + leftW + midW, y, rightW, h)
+end
+
+---Raccourcis propres au mode (lettres d'outil, sous T-15).
+function M.selectTool(u, key)
+  local p = state(u)
+  for _, tool in ipairs(M.TOOLS) do
+    if tool.key == key then
+      p.tool, p.stroke, p.white = tool.id, nil, nil
+    end
+  end
+end
+
+return M

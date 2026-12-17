@@ -43,12 +43,16 @@ local function missingKeys()
 end
 
 local function drawAll(app, st)
+  local c0 = os.clock()
   for _, sz in ipairs(SIZES) do
     fakecsp.texts = {}
     app.draw(sz[1], sz[2])
     t.eq(st.ui.crash, nil, ('écran %s à %dx%d'):format(st.screen, sz[1], sz[2]))
     local miss = missingKeys()
     t.eq(#miss, 0, 'clés manquantes : ' .. table.concat(miss, ', '))
+  end
+  if os.getenv('WHK_SMOKE_VERBOSE') then
+    print(('  drawAll %s %.3f s'):format(st.screen, os.clock() - c0))
   end
 end
 
@@ -144,6 +148,82 @@ return function(test)
         app.draw(1440, 900)
         t.ok(st.ws.cats.f1, 'F1 cochée')
         t.eq(st.ui.crash, nil)
+        -- Écran Éditer : chaque virage, chaque courbe, chaque outil.
+        app.go('editor')
+        t.eq(st.screen, 'editor')
+        drawAll(app, st)
+        local eu = st.ui.editor
+        for i = 1, #eu.cache.turns do
+          eu.sel = i
+          app.draw(1440, 900)
+          t.eq(st.ui.crash, nil, 'virage ' .. i)
+        end
+        for _, mode in ipairs({ 'pedals', 'delta', 'speed' }) do
+          eu.chart = mode
+          drawAll(app, st)
+        end
+        for _, tool in ipairs({ 'draw', 'smooth', 'brake', 'speed', 'width', 'select' }) do
+          eu.tool = tool
+          drawAll(app, st)
+        end
+        -- Inspecteur en écriture (document de travail seulement : rien n'est écrit sur disque).
+        st.ws.readOnly = false
+        eu.sel = 1
+        fakecsp.clicks['##smoothT'] = true
+        app.draw(1440, 900)
+        t.eq(st.ui.crash, nil)
+        drawAll(app, st)
+        while workspace.undo(st.ws) do
+        end
+        t.eq(workspace.dirty(st.ws), false, 'éditeur : tout annulé')
+        -- Mode Stands : chaque outil, réglages, validation (document de travail seulement).
+        eu.mode = 'pits'
+        drawAll(app, st)
+        for _, tool in ipairs({ 'gates', 'limiter', 'boxes', 'draw', 'select' }) do
+          eu.pits.tool = tool
+          drawAll(app, st)
+        end
+        eu.pits.white = 'entry'
+        drawAll(app, st)
+        eu.pits.white = nil
+        fakecsp.clicks['##pitApply'] = true
+        app.draw(1440, 900)
+        t.eq(st.ui.crash, nil)
+        drawAll(app, st)
+        while workspace.undo(st.ws) do
+        end
+        t.eq(workspace.dirty(st.ws), false, 'stands : tout annulé')
+        eu.mode = 'race'
+        -- Écran Enregistrer : en lecture seule, puis avec une modification (plan préparé, rien n'est écrit :
+        -- la session en ligne n'a pas d'état de sauvegarde).
+        app.go('verify')
+        t.eq(st.screen, 'verify')
+        drawAll(app, st)
+        drain(app, st)
+        drawAll(app, st)
+        st.ws.readOnly = false
+        eu.sel = 1
+        local d0 = spline.clone(st.ws.bundle.fast)
+        d0.points[10].x = d0.points[10].x + 0.5
+        workspace.commit(
+          st.ws,
+          { key = 'editor.cmd.move', params = { n = 1 } },
+          { fast = d0, pit = st.ws.bundle.pit, hints = st.ws.bundle.hints }
+        )
+        app.draw(1440, 900)
+        drain(app, st)
+        drawAll(app, st)
+        drain(app, st)
+        drawAll(app, st)
+        t.ok(st.ui.verify.plan, 'plan préparé')
+        fakecsp.clicks['##vsave'] = true
+        app.draw(1440, 900)
+        drain(app, st)
+        t.eq(st.ui.crash, nil)
+        while workspace.undo(st.ws) do
+        end
+        st.ws.readOnly = true
+        app.go('diagnostic')
       end
     end)
     fakecsp.uninstall()

@@ -161,7 +161,15 @@ return function(test)
     -- Sans grille, ou avec une grille recalculée, l'écriture est permise.
     c.hasGrid = 0
     t.ok(spline.write(c))
-    c.hasGrid, c.gridRaw = 1, 'GRILLE'
+    spline.setGrid(c, 'GRILLE')
     t.eq(spline.write(c):sub(-6), 'GRILLE')
+    -- Grille recalculée puis points déplacés : refusée.
+    c.points[3].z = c.points[3].z + 0.1
+    local out2, e2 = spline.write(c)
+    t.eq(out2, nil)
+    t.eq(e2.code, 'E_GRID_STALE')
+    local d2 = spline.clone(c)
+    d2.gridRawPoints = nil
+    t.eq(select(2, spline.write(d2)).code, 'E_GRID_STALE', 'grille posée sans setGrid : refusée')
   end)
 end
