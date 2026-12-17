@@ -12,8 +12,61 @@ local px = scale.px
 local ox, oy = 0, 0
 
 ---À appeler au début de chaque frame, dans la fenêtre.
+-- Navigation au clavier (PDR §15.5) : Tab / Maj+Tab parcourent les zones cliquables dans l'ordre du dessin, Entrée ou
+-- Espace actionnent celle qui a le focus, ← / → règlent un curseur, Échap ou un clic de souris retirent le focus.
+-- Codes ui.KeyIndex.
+local KEY_TAB, KEY_RETURN, KEY_SPACE, KEY_ESC = 9, 13, 32, 27
+local KEY_LEFT, KEY_RIGHT, KEY_SHIFT, KEY_CTRL, KEY_ALT = 37, 39, 16, 17, 18
+M.nav = { index = nil, count = 0, prevCount = 0, activate = false, delta = 0, consumed = false }
+M.navLocked = false -- saisie d'un raccourci en cours : les touches ne servent pas à naviguer
+
+local function key(k, rep)
+  local ok, v = pcall(ui.keyboardButtonPressed, k, rep)
+  return ok and v == true
+end
+local function down(k)
+  local ok, v = pcall(ui.keyboardButtonDown, k)
+  return ok and v == true
+end
+
+local function beginNav()
+  local n = M.nav
+  n.prevCount, n.count, n.activate, n.delta, n.consumed = n.count, 0, false, 0, false
+  local focused = ui.windowFocused and ui.windowFocused()
+  if M.navLocked or not focused or ui.anyItemActive() then
+    return
+  end
+  if n.index and ui.mouseClicked and ui.mouseClicked(0) then
+    n.index = nil
+  end
+  if down(KEY_CTRL) or down(KEY_ALT) then
+    return -- Ctrl+Tab, Ctrl+← … : raccourcis, pas navigation
+  end
+  if key(KEY_TAB, true) then
+    local total = math.max(1, n.prevCount)
+    local back = down(KEY_SHIFT)
+    if not n.index then
+      n.index = back and total or 1
+    else
+      n.index = (n.index - 1 + (back and -1 or 1)) % total + 1
+    end
+    n.consumed = true
+  elseif n.index then
+    if key(KEY_RETURN, false) or key(KEY_SPACE, false) then
+      n.activate, n.consumed = true, true
+    elseif key(KEY_ESC, false) then
+      n.index, n.consumed = nil, true
+    elseif key(KEY_LEFT, true) then
+      n.delta = -1
+    elseif key(KEY_RIGHT, true) then
+      n.delta = 1
+    end
+  end
+end
+
 function M.beginFrame()
   M.truncated = {}
+  beginNav()
   local ok, wp = pcall(ui.windowPos)
   if ok and wp then
     ox, oy = math.floor(wp.x + 0.5) - wp.x, math.floor(wp.y + 0.5) - wp.y
@@ -194,6 +247,7 @@ M.inert = false
 ---Zone cliquable : renvoie cliqué, survolé.
 ---@return boolean clicked, boolean hovered
 function M.hit(id, x, y, w, h)
+  M.lastFocused = false
   if M.inert then
     return false, false
   end
@@ -202,6 +256,16 @@ function M.hit(id, x, y, w, h)
   local hovered = ui.itemHovered()
   if hovered then
     ui.setMouseCursor(ui.MouseCursor.Hand)
+  end
+  -- Focus clavier : cadre visible autour de la zone, Entrée / Espace valent un clic.
+  local n = M.nav
+  n.count = n.count + 1
+  M.lastFocused = n.index == n.count
+  if M.lastFocused then
+    ui.drawRect(v(x - 2, y - 2), v(x + w + 2, y + h + 2), theme.c.accentTop, 2, nil, 1.5)
+    if n.activate then
+      clicked, n.activate = true, false
+    end
   end
   return clicked == true, hovered
 end

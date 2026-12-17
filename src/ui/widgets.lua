@@ -167,7 +167,14 @@ function M.slider(id, value, minV, maxV, step, x, y, w, h, disabled)
   if not draw.inert and not disabled then
     draw.hit(id, x, y, w, h)
     local active = ui.itemActive()
-    if active then
+    -- Curseur au focus clavier : ← / → d'un pas (ou d'un centième de la plage), validé aussitôt.
+    if draw.lastFocused and draw.nav.delta ~= 0 then
+      local st = (step and step > 0) and step or (maxV - minV) / 100
+      value = math.max(minV, math.min(maxV, value + draw.nav.delta * st))
+      frac = (maxV > minV) and (value - minV) / (maxV - minV) or 0
+      draw.nav.delta = 0
+      released = true
+    elseif active then
       local mx = draw.mouse()
       if mx then
         frac = math.max(0, math.min(1, (mx - x) / w))
@@ -180,7 +187,7 @@ function M.slider(id, value, minV, maxV, step, x, y, w, h, disabled)
         dragging = true
       end
     end
-    released = ui.itemDeactivated and ui.itemDeactivated() or false
+    released = released or (ui.itemDeactivated and ui.itemDeactivated()) or false
   end
   local cy = y + h / 2
   draw.rect(x, cy - 2, w, 4, c.line2, 2)

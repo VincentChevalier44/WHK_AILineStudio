@@ -397,8 +397,8 @@ end
 -- Échap = premier (annuler) ; ailleurs, Échap quitte les réglages, puis annuler / rétablir / enregistrer selon les
 -- raccourcis résolus (src/core/shortcuts.lua).
 local function windowKeys()
-  if not (ui.windowFocused and ui.windowFocused()) or ui.anyItemActive() then
-    return
+  if not (ui.windowFocused and ui.windowFocused()) or ui.anyItemActive() or draw.nav.consumed then
+    return -- touche déjà prise par la navigation au clavier (Tab, Entrée sur le focus, Échap)
   end
   local K = ui.KeyIndex
   local d = state.dialog
@@ -446,6 +446,7 @@ end
 ---Dessine la fenêtre principale. w, h : taille en pixels.
 function M.draw(wpx, hpx)
   scale.set(wpx, hpx)
+  draw.navLocked = state.capturingKeys == true
   draw.beginFrame()
   local w, h = wpx / scale.k, hpx / scale.k
   draw.rect(0, 0, w, h, c.bgWindow)
