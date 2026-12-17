@@ -31,11 +31,11 @@ local function luaFiles(dir)
   return out
 end
 
-local function track(fs, circuit, layout, name, withLine)
+local function track(fs, circuit, layout, name, withLine, length)
   local base = TRACKS .. '\\' .. circuit
   local dir = layout ~= '' and (base .. '\\' .. layout) or base
   local uiPath = layout ~= '' and (base .. '\\ui\\' .. layout .. '\\ui_track.json') or (base .. '\\ui\\ui_track.json')
-  fs:put(uiPath, '{ "name": "' .. name .. '", "length": "5000", "pitboxes": "20" }')
+  fs:put(uiPath, '{ "name": "' .. name .. '", "length": "' .. (length or 5000) .. '", "pitboxes": "20" }')
   if withLine then
     fs:put(dir .. '\\ai\\fast_lane.ai', synth.ai({ n = 50 }))
   else
@@ -268,7 +268,7 @@ return function(test)
     local fs = mockfs.new():install()
     track(fs, 'alpha', '', 'Alpha Ring', true)
     track(fs, 'beta', 'gp', 'Beta Park - GP', true)
-    track(fs, 'beta', 'club', 'Beta Park - Club', false)
+    track(fs, 'beta', 'club', 'Beta Park - Club', false, 3200)
     local s = session.new({ tracksDir = TRACKS, settingsDir = CFG, inGame = { circuit = 'BETA', layout = 'gp' } })
     local ok, n = session.scanLibrary(s):finish()
     t.ok(ok, n)
@@ -277,7 +277,8 @@ return function(test)
     t.eq(s.library[1].name, 'Alpha Ring')
     local beta = s.library[2]
     t.eq(beta.name, 'Beta Park')
-    t.eq(beta.lengthM, 5000)
+    t.eq(beta.lengthM, 3200, 'plus court tracé')
+    t.eq(beta.lengthMaxM, 5000, 'plus long tracé')
     t.eq(#beta.layouts, 2)
     local gp, club
     for _, l in ipairs(beta.layouts) do

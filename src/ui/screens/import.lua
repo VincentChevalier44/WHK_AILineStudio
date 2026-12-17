@@ -24,6 +24,7 @@ M.ROW_H = 54
 M.ROW_GAP = 3
 M.WHEEL_STEP = 57 -- px logiques par cran de molette
 M.BADGE_W = 64 -- px logiques : badge « en jeu »
+M.LENGTH_SAME_M = 50 -- m : tracés d'un circuit tenus pour de même longueur
 
 local FILTERS = { 'all', 'warn', 'ok', 'none' }
 
@@ -73,15 +74,18 @@ local function filterKind(kind)
   return 'warn'
 end
 
-local function lengthText(app, meters)
+-- maxMeters : longueur du plus long tracé du circuit ; affichée en écart si elle diffère de plus de LENGTH_SAME_M.
+local function lengthText(app, meters, maxMeters)
   if not meters then
     return t('common.dash')
   end
   local imperial = require('src/core/settings').get(app.state().settings, 'units') == 'imperial'
-  if imperial then
-    return t('common.mi', { value = ('%.2f'):format(meters / 1609.344) })
+  local unit = imperial and 1609.344 or 1000
+  local value = ('%.2f'):format(meters / unit)
+  if maxMeters and maxMeters - meters > M.LENGTH_SAME_M then
+    value = value .. '–' .. ('%.2f'):format(maxMeters / unit)
   end
-  return t('common.km', { value = ('%.2f'):format(meters / 1000) })
+  return t(imperial and 'common.mi' or 'common.km', { value = value })
 end
 
 -- Aperçu du tracé choisi : lecture en tâche de fond (aucune écriture), longueur calculée.
@@ -277,7 +281,7 @@ local function middle(app, x, y, w, h)
     local meta = g.circuit .. ' · ' .. (n == 1 and t('import.layouts1') or t('import.layouts', { n = n }))
     draw.textBox(meta, 'mono', 10.5, px0 + 14, ry + 32, nameW, 14, 'start', 'center', false, c.text2b)
     draw.textBox(
-      lengthText(app, g.lengthM),
+      lengthText(app, g.lengthM, g.lengthMaxM),
       'cond',
       15,
       px0 + cw - 150 - 12 - 84,

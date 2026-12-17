@@ -18,7 +18,8 @@ M.MIN_UI_LENGTH_M = 200 -- m : en dessous, la longueur de ui_track.json n'est pa
 ---@field circuit string
 ---@field name string
 ---@field layouts scan.Layout[]
----@field lengthM number?
+---@field lengthM number?     -- plus court tracé déclaré
+---@field lengthMaxM number?  -- plus long tracé déclaré
 ---@field hasLine boolean
 
 ---@class session.State
@@ -93,8 +94,12 @@ function M.group(layouts)
     g.layouts[#g.layouts + 1] = l
     g.hasLine = g.hasLine or l.hasLine
     -- ui_track.json donne parfois des km ou du texte : seule une valeur plausible en mètres est retenue.
-    if not g.lengthM and l.ui and l.ui.length and l.ui.length >= M.MIN_UI_LENGTH_M then
-      g.lengthM = l.ui.length
+    -- Plusieurs tracés : écart du plus court au plus long (essai en jeu : 3,22 km affichés pour Snetterton,
+    -- longueur du tracé 200, alors que le 300 fait 4,74 km).
+    local len = l.ui and tonumber(l.ui.length)
+    if len and len >= M.MIN_UI_LENGTH_M then
+      g.lengthM = math.min(g.lengthM or len, len)
+      g.lengthMaxM = math.max(g.lengthMaxM or len, len)
     end
   end
   for _, g in ipairs(order) do
