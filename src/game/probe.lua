@@ -2,8 +2,10 @@
 -- jamais une valeur inventée. Les éléments dépendant de V-05/V-08 ne servent qu'une fois validés par l'Auto-test.
 local M = {}
 
+-- Appel protégé, sans contrôle de type : CSP expose certaines API en tables appelables (__call), comme
+-- ac.getCar (voir src/game/sim.lua) ; pcall couvre un objet non appelable.
 local function try(f, ...)
-  if type(f) ~= 'function' then
+  if f == nil then
     return nil
   end
   local ok, a = pcall(f, ...)

@@ -8,8 +8,11 @@ local M = {}
 local F = spline.F
 local KMH = 3.6
 
+-- Appel protégé. Pas de contrôle de type : dans CSP, ac.getCar est une table appelable (__call, avec
+-- ac.getCar.ordered…) ; l'ancien contrôle type(f) == 'function' la refusait et l'app voyait 0 voiture, 0 IA
+-- (essai en jeu du 18/12/2026). pcall couvre aussi un objet non appelable.
 local function try(f, ...)
-  if type(f) ~= 'function' then
+  if f == nil then
     return nil
   end
   local ok, a = pcall(f, ...)
