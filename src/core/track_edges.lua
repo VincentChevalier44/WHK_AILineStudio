@@ -434,8 +434,10 @@ function M.compute(opts, origin, excluded, job)
     end
   end
   local lineFloor, lineCeil
+  local lineKeys = {}
   for k, c in pairs(onLine) do
     if k ~= 'WALL' and c >= M.LINE_KEY_MIN_SHARE * sampled then
+      lineKeys[k] = true
       local f = keys[k].friction
       lineFloor = lineFloor and math.min(lineFloor, f) or f
       lineCeil = lineCeil and math.max(lineCeil, f) or f
@@ -486,11 +488,22 @@ function M.compute(opts, origin, excluded, job)
       if r.l.n > 0 and c.set[r.l[1]] then
         own = own + 1
       end
-      -- Bord mesuré ; pour les ensembles à adhérence réduite seulement, route qui continue au-delà de la portée
-      -- comptée aussi (nappes de route des tracés « freeroam » AE). Étendu aux tracés ordinaires, ce compte faisait
-      -- choisir des ensembles trop larges (hors-piste goudronné : Mexico, Barcelona city ; étalonnage du 18/12/2026).
+      -- Bord mesuré, ou route qui continue au-delà de la portée sur les seules surfaces qui portent la ligne (nappes de
+      -- route des tracés « freeroam » AE). Compter aussi les rayons traversant d'autres surfaces faisait choisir des
+      -- ensembles trop larges (hors-piste goudronné de Mexico, trottoirs de Barcelona city ; étalonnage 18/12/2026).
       local function covered(ray)
-        return edgeFor(ray, c.set) or (c.lowGrip and ray.n > 0 and ray.full)
+        if edgeFor(ray, c.set) then
+          return true
+        end
+        if ray.n == 0 or not ray.full then
+          return false
+        end
+        for j = 1, ray.n do
+          if not lineKeys[ray[j * 2 - 1]] then
+            return false
+          end
+        end
+        return true
       end
       if covered(r.l) and covered(r.r) then
         cover = cover + 1
