@@ -201,6 +201,96 @@ return function(test)
     end
   )
 
+  test('vue réelle : exposition mesurée, zones sans piste remplies, pose avec courbe', function()
+    local rec = { canvases = {}, quads = {}, refs = {}, shots = {}, shotObjs = {}, shaded = {} }
+    install(rec)
+    local uiT = rawget(_G, 'ui')
+    local make = uiT.ExtraCanvas
+    rawset(uiT, 'ExtraCanvas', function(size)
+      local cv = make(size)
+      function cv.updateWithShader(self, prm)
+        rec.shaded[#rec.shaded + 1] = { cv = self, prm = prm }
+      end
+      return cv
+    end)
+    -- Lecture de pixels : moitié opaque à 0,1 (herbe), un point clair à 0,5 ; réponse à l'image suivante.
+    local pending = {}
+    local acT = rawget(_G, 'ac')
+    local shotMake = acT.GeometryShot
+    acT.GeometryShot = function(ref, size)
+      local sh = shotMake(ref, size)
+      function sh.setAmbientColor(self, c)
+        self.ambient = c.r
+      end
+      function sh.accessData(_, cb)
+        pending[#pending + 1] = function()
+          cb(nil, {
+            size = function()
+              return { x = 64, y = 64 }
+            end,
+            colorTo = function(_, col, x, y)
+              local v = (x == 2 and y == 2) and 0.5 or 0.1
+              col.r, col.g, col.b, col.mult = v, v, v, x < 32 and 1 or 0
+              return col
+            end,
+            dispose = function() end,
+          })
+        end
+      end
+      return sh
+    end
+    package.loaded['src/ui/real_view'] = nil
+    local rv = require('src/ui/real_view')
+    local ok, err = pcall(function()
+      local map = buildMap()
+      local view = view2d.new()
+      view:frame(0, 0, 800, 500)
+      view:fit({ -10, -10, 210, 70 }, 10)
+      for _ = 1, 400 do
+        rv.draw(view, map, false)
+        for _, f in ipairs(pending) do
+          f()
+        end
+        pending = {}
+        if rv.state(map) == 'ready' then
+          break
+        end
+      end
+      t.eq(rv.state(map), 'ready')
+      t.eq(rec.shotObjs[1].ambient, rv.AMBIENT, 'éclairage faible')
+      -- Gain : médiane 0,1 amenée à TONE_MID après la courbe.
+      local y = rv.TONE_MID ^ rv.TONE_GAMMA
+      local gain = rec.shaded[1].prm.values.gGain
+      t.near(gain, (y / (1 - y)) / 0.1, 1e-6)
+      -- Toutes les tuiles posées avec la courbe, sur la texture, rectangle et uv dans la prise.
+      t.ok(#rec.shaded > 0, 'pose avec courbe')
+      t.eq(#rec.quads, 0, 'aucune pose sans courbe')
+      local surf, fill = 0, 0
+      for _, q in ipairs(rec.shaded) do
+        local prm = q.prm
+        t.eq(prm.textures.txShot ~= nil, true)
+        t.ok(prm.p2.x > prm.p1.x and prm.p2.y > prm.p1.y, 'rectangle')
+        t.ok(prm.uv1.x >= 0 and prm.uv2.x <= 1 + 1e-9, 'uv')
+        t.eq(prm.shader, rv.SHADER)
+      end
+      for _, tl in ipairs(rv.tiles(map, map.x0 - 20, map.z0 - 20, 300, 140, 1, 64)) do
+        if tl.surf then
+          surf = surf + 1
+        else
+          fill = fill + 1
+        end
+      end
+      t.ok(surf > 0 and fill > 0, 'zones sans piste remplies')
+      -- Gain bridé par les hautes lumières et sans mesure.
+      t.near(rv.exposure({ 0.01, 0.01, 0.01, 0.9 }), math.min(rv.GAIN_MAX, rv.TONE_WHITE / 0.9), 1e-6)
+      t.eq(rv.exposure({}), rv.GAIN_DEFAULT)
+    end)
+    rv.reset()
+    package.loaded['src/ui/real_view'] = nil
+    uninstall()
+    assert(ok, err)
+  end)
+
   test('vue réelle : une erreur de CSP arrête le calque sans bloquer la carte', function()
     local rec = { canvases = {}, quads = {}, refs = {}, shots = {}, shotObjs = {} }
     install(rec)

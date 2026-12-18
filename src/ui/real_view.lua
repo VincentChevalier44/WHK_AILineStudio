@@ -25,9 +25,9 @@ M.OVERVIEW_MAX_PX = 4096 -- px, grand côté de la vue d'ensemble
 M.OVERVIEW_MAX_AREA = 12e6 -- px², surface de la vue d'ensemble au plus
 M.OVERVIEW_MIN_MPP = 0.1 -- m/px
 M.OVERVIEW_MIPS = 5
-M.DETAIL_MAX_PX = 2048 -- px, grand côté de la texture de détail
+M.DETAIL_MAX_PX = 4096 -- px, grand côté de la texture de détail (écran 4K couvert à sa résolution)
 M.DETAIL_GAIN = 1.5 -- détail dès que l'écran est 1,5 fois plus fin que la vue d'ensemble
-M.DETAIL_MARGIN = 0.25 -- part de la zone visible ajoutée de chaque côté
+M.DETAIL_MARGIN = 0.1 -- part de la zone visible ajoutée de chaque côté
 M.COVER_TOL = 1.25
 M.SETTLE_S = 0.3 -- s sans mouvement avant de reprendre le détail
 M.TILE_MAX_M = 64 -- m, côté d'une tuile au plus (coupe au-dessus de la piste assez locale)
@@ -43,6 +43,29 @@ M.TREE_FILTERS = { 'shader:ksTree', 'shader:ksGrass', 'tree?', 'TREE?', 'Tree?' 
 M.NEAR_M = 0.5 -- m entre la caméra et le plan de coupe
 M.BELOW_M = 40 -- m gardés sous le bas des surfaces de la tuile
 M.LOG_DETAILS = 5
+-- Zones sans surface de piste (infield, parkings) : photographiées aussi, à la hauteur de la tuile de piste la plus
+-- proche ; toutes si la texture compte peu de tuiles, sinon jusqu'à FILL_RING tuiles de la piste.
+M.FILL_ALL_TILES = 2500
+M.FILL_RING = 3
+-- Exposition automatique : prise sous éclairage neutre faible (rien ne sature), puis luminosité mesurée sur
+-- CALIB_TILES tuiles de piste et courbe douce à la pose (gain, compression des hautes lumières, gamma).
+M.AMBIENT = 1 -- éclairage neutre de la prise (CSP : 3 par défaut, sable et peinture saturés)
+M.CALIB_TILES = 8
+M.CALIB_GRID = 32 -- points lus par côté de prise
+M.CALIB_TIMEOUT_S = 2 -- s d'attente d'une lecture de pixels
+M.TONE_MID = 0.32 -- luminosité visée de la médiane (herbe, asphalte), 0 à 1
+M.TONE_GAMMA = 1.6
+M.TONE_WHITE = 2.5 -- valeur après gain rendue blanche (au-delà, saturée)
+M.GAIN_MIN = 0.5
+M.GAIN_MAX = 12
+M.GAIN_DEFAULT = 3 -- sans mesure : équivalent de l'éclairage par défaut de CSP
+-- Courbe de pose : x = couleur × gain ; Reinhard étendu (blanc à gWhite) puis gamma.
+M.SHADER = [[float4 main(PS_IN pin) {
+  float4 c = txShot.SampleLevel(samLinear, pin.Tex, 0);
+  float3 x = c.rgb * gGain;
+  float3 t = x * (1 + x / gWhite2) / (1 + x);
+  return float4(pow(saturate(t), gInvGamma.xxx), c.a);
+}]]
 
 local clock = (os.preciseClock and function()
   return os.preciseClock()
@@ -67,7 +90,7 @@ end
 
 ---Libère les textures et la prise de vue (changement de tracé, fermeture de l'app).
 function M.reset()
-  for _, k in ipairs({ 'ov', 'det', 'pending' }) do
+  for _, k in ipairs({ 'ov', 'det', 'pending', 'old' }) do
     disposePainter(S[k])
   end
   S = {}
@@ -125,6 +148,11 @@ local function newShot(px)
       function()
         sh:setMaxLayer(5)
       end,
+      function()
+        if S.shade then
+          sh:setAmbientColor(rgbm(M.AMBIENT, M.AMBIENT, M.AMBIENT, 1))
+        end
+      end,
     }) do
       pcall(f)
     end
@@ -145,6 +173,9 @@ local function painter(map, x0, z0, x1, z1, mpp, mips)
   pcall(function()
     cv:clear(rgbm(0, 0, 0, 0))
   end)
+  if S.shade == nil then
+    S.shade = cv.updateWithShader ~= nil
+  end
   local tpx = math.max(8, math.min(M.TILE_MAX_PX, math.floor(M.TILE_MAX_M / mpp)))
   local spx = math.min(M.SHOT_MAX_PX, (tpx + 2 * M.PAD_PX) * M.SUPERSAMPLE)
   local shot = newShot(spx)
@@ -152,17 +183,14 @@ local function painter(map, x0, z0, x1, z1, mpp, mips)
     dispose(cv)
     return nil
   end
-  local tiles = {}
-  for ty = 0, h - 1, tpx do
-    for tx = 0, w - 1, tpx do
-      local tw, th = math.min(tpx, w - tx), math.min(tpx, h - ty)
-      local wx0, wz0 = x0 + tx * mpp, z0 + ty * mpp
-      local top, bot = ts.heightRange(map, wx0, wz0, wx0 + tw * mpp, wz0 + th * mpp)
-      if top then
-        tiles[#tiles + 1] = { tx = tx, ty = ty, tw = tw, th = th, top = top, bot = bot }
-      end
+  local tiles = M.tiles(map, x0, z0, w, h, mpp, tpx)
+  -- Tuiles de piste d'abord (vue utile au plus tôt), zones remplies ensuite.
+  table.sort(tiles, function(a, b)
+    if a.surf ~= b.surf then
+      return a.surf
     end
-  end
+    return a.i < b.i
+  end)
   return {
     cv = cv,
     shot = shot,
@@ -179,6 +207,80 @@ local function painter(map, x0, z0, x1, z1, mpp, mips)
     pos = 0,
     t0 = clock(),
   }
+end
+
+---Tuiles d'une texture de w × h px à mpp m/px : celles où le modèle physique a des surfaces (surf = true), puis
+---les autres, à la hauteur de la tuile de piste la plus proche (parcours en largeur sur la grille des tuiles).
+---@param map track_surfaces.Map
+---@param x0 number
+---@param z0 number
+---@param w integer
+---@param h integer
+---@param mpp number
+---@param tpx integer  -- côté d'une tuile, px
+---@return table[]     -- {tx, ty, tw, th, top, bot, surf, i}
+function M.tiles(map, x0, z0, w, h, mpp, tpx)
+  local nx, ny = math.ceil(w / tpx), math.ceil(h / tpx)
+  local grid, queue = {}, {}
+  for j = 0, ny - 1 do
+    for i = 0, nx - 1 do
+      local tx, ty = i * tpx, j * tpx
+      local tw, th = math.min(tpx, w - tx), math.min(tpx, h - ty)
+      local wx0, wz0 = x0 + tx * mpp, z0 + ty * mpp
+      local top, bot = ts.heightRange(map, wx0, wz0, wx0 + tw * mpp, wz0 + th * mpp)
+      local t = { tx = tx, ty = ty, tw = tw, th = th, top = top, bot = bot, surf = top ~= nil, i = j * nx + i, d = 0 }
+      grid[t.i] = t
+      if top then
+        queue[#queue + 1] = t
+      end
+    end
+  end
+  local ring = nx * ny <= M.FILL_ALL_TILES and math.huge or M.FILL_RING
+  local head = 1
+  while head <= #queue do
+    local t = queue[head]
+    head = head + 1
+    if t.d < ring then
+      local i, j = t.i % nx, math.floor(t.i / nx)
+      for _, o in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
+        local a, b = i + o[1], j + o[2]
+        local n = a >= 0 and a < nx and b >= 0 and b < ny and grid[b * nx + a] or nil
+        if n and not n.top then
+          n.top, n.bot, n.d = t.top, t.bot, t.d + 1
+          queue[#queue + 1] = n
+        end
+      end
+    end
+  end
+  local out = {}
+  for k = 0, nx * ny - 1 do
+    if grid[k].top then
+      out[#out + 1] = grid[k]
+    end
+  end
+  return out
+end
+
+---Gain d'exposition d'après les luminosités mesurées (0 à 1, prises sous éclairage faible) : médiane amenée à
+---TONE_MID après la courbe, hautes lumières (98e centile) jamais au-delà du blanc. Trie lums sur place.
+---@param lums number[]
+---@return number
+function M.exposure(lums)
+  if #lums == 0 then
+    return M.GAIN_DEFAULT
+  end
+  table.sort(lums)
+  local function q(f)
+    return lums[math.max(1, math.min(#lums, math.floor(f * #lums + 0.5)))]
+  end
+  local p50, p98 = q(0.5), q(0.98)
+  -- Valeur linéaire visée : inverse du gamma puis de Reinhard (terme de blanc négligé).
+  local y = M.TONE_MID ^ M.TONE_GAMMA
+  local g = p50 > 1e-4 and (y / (1 - y)) / p50 or M.GAIN_MAX
+  if p98 > 1e-4 then
+    g = math.min(g, M.TONE_WHITE / p98)
+  end
+  return math.max(M.GAIN_MIN, math.min(M.GAIN_MAX, g))
 end
 
 -- Coordonnées de texture de la prise pour un point du monde : affine en (x, z) pour une caméra orthogonale,
@@ -210,8 +312,8 @@ local function uvMap(shot, cx, y, cz)
   return m
 end
 
--- Photographie une tuile et la pose dans la texture.
-local function shootTile(p, t)
+-- Photographie une tuile (sans la poser) ; renvoie le succès, puis le côté pris et le centre.
+local function aim(p, t)
   local mpp, pad = p.mpp, M.PAD_PX * p.mpp
   local wx0, wz0 = p.x0 + t.tx * mpp, p.z0 + t.ty * mpp
   local tw, th = t.tw * mpp, t.th * mpp
@@ -226,6 +328,15 @@ local function shootTile(p, t)
     p.shot:setOrthogonalParams(vec2(side, side), depth)
     p.shot:update(vec3(cx, camY, cz), vec3(0, -1, 0), vec3(0, 0, -1), 0)
   end)
+  return ok, side, cx, cz
+end
+
+-- Photographie une tuile et la pose dans la texture.
+local function shootTile(p, t)
+  local mpp = p.mpp
+  local wx0, wz0 = p.x0 + t.tx * mpp, p.z0 + t.ty * mpp
+  local tw, th = t.tw * mpp, t.th * mpp
+  local ok, side, cx, cz = aim(p, t)
   if not ok then
     return false
   end
@@ -264,6 +375,28 @@ local function shootTile(p, t)
   end
   local px0, py0, px1, py1 = t.tx, t.ty, t.tx + t.tw, t.ty + t.th
   local ex, ez = wx0 + tw, wz0 + th
+  -- Pose avec la courbe d'exposition : rectangle de la prise aligné sur les axes (cas d'une caméra verticale).
+  local axis = math.abs(m[4]) <= 1e-3 * math.abs(m[3]) and math.abs(m[5]) <= 1e-3 * math.abs(m[6])
+  if S.shade and axis then
+    p.cv:updateWithShader({
+      p1 = vec2(px0, py0),
+      p2 = vec2(px1, py1),
+      uv1 = uv(wx0, wz0),
+      uv2 = uv(ex, ez),
+      textures = { txShot = p.shot },
+      values = {
+        gGain = S.gain or M.GAIN_DEFAULT,
+        gWhite2 = M.TONE_WHITE * M.TONE_WHITE,
+        gInvGamma = 1 / M.TONE_GAMMA,
+      },
+      shader = M.SHADER,
+    })
+    return true
+  end
+  if S.shade and not S.loggedRotated then
+    S.loggedRotated = true
+    log.warn('realView.rotated', { dvdx = m[4] * side, dudz = m[5] * side })
+  end
   p.cv:update(function()
     ui.drawImageQuad(
       p.shot,
@@ -281,10 +414,82 @@ local function shootTile(p, t)
   return true
 end
 
+-- Luminosités (0 à 1) d'une grille de points opaques de la prise.
+local function sample(data, lums)
+  local size = data:size()
+  local col = rgbm(0, 0, 0, 0)
+  local n = M.CALIB_GRID
+  for j = 0, n - 1 do
+    for i = 0, n - 1 do
+      data:colorTo(col, math.floor((i + 0.5) * size.x / n), math.floor((j + 0.5) * size.y / n))
+      if col.mult >= 0.5 then
+        lums[#lums + 1] = 0.2126 * col.r + 0.7152 * col.g + 0.0722 * col.b
+      end
+    end
+  end
+end
+
+-- Étalonnage de l'exposition sur des tuiles de piste réparties sur le circuit, une lecture de pixels à la fois ;
+-- vrai quand le gain est fixé.
+local function calibrate(p)
+  local c = S.calib
+  if not c then
+    c = { lums = {}, picks = {}, idx = 0 }
+    local surf = {}
+    for _, t in ipairs(p.tiles) do
+      if t.surf then
+        surf[#surf + 1] = t
+      end
+    end
+    local n = math.min(M.CALIB_TILES, #surf)
+    for i = 1, n do
+      c.picks[i] = surf[math.floor((i - 0.5) * #surf / n) + 1]
+    end
+    S.calib = c
+  end
+  if c.waiting then
+    if clock() - c.since > M.CALIB_TIMEOUT_S then
+      c.waiting, c.idx = false, #c.picks
+    end
+    return false
+  end
+  if c.idx < #c.picks and p.shot.accessData then
+    c.idx = c.idx + 1
+    if aim(p, c.picks[c.idx]) then
+      c.waiting, c.since = true, clock()
+      local ok = pcall(function()
+        p.shot:accessData(function(err, data)
+          c.waiting = false
+          if not err and data then
+            pcall(sample, data, c.lums)
+            dispose(data)
+          end
+        end)
+      end)
+      if not ok then
+        c.waiting, c.idx = false, #c.picks
+      end
+    end
+    return false
+  end
+  local n = #c.lums
+  S.gain = M.exposure(c.lums)
+  log.info('realView.exposure', {
+    gain = S.gain,
+    samples = n,
+    p50 = n > 0 and c.lums[math.max(1, math.floor(n * 0.5 + 0.5))] or -1,
+    p98 = n > 0 and c.lums[math.max(1, math.floor(n * 0.98 + 0.5))] or -1,
+  })
+  return true
+end
+
 -- Prend les tuiles suivantes ; vrai quand la texture est complète.
 local function step(p)
   if p.done then
     return true
+  end
+  if S.shade and not S.gain and not calibrate(p) then
+    return false
   end
   local last = math.min(#p.tiles, p.pos + M.TILES_PER_FRAME)
   local t0 = clock()
@@ -346,7 +551,7 @@ function M.fail(err)
   if not S.failed then
     log.warn('realView.error', { detail = tostring(err) })
   end
-  for _, k in ipairs({ 'ov', 'det', 'pending' }) do
+  for _, k in ipairs({ 'ov', 'det', 'pending', 'old' }) do
     disposePainter(S[k])
     S[k] = nil
   end
@@ -372,9 +577,19 @@ end
 ---@param trees boolean?           -- arbres affichés (par défaut masqués)
 function M.draw(view, map, trees)
   trees = trees == true
-  if S.map ~= map or S.trees ~= trees then
+  if S.map ~= map then
     M.reset()
     S.map, S.trees = map, trees
+  elseif S.trees ~= trees then
+    -- Arbres affichés ou masqués : nouvelle prise ; l'ancienne vue d'ensemble reste affichée jusque-là.
+    local old = (S.ov and S.ov.done) and S.ov or S.old
+    for _, k in ipairs({ 'ov', 'det', 'pending', 'old' }) do
+      if S[k] ~= old then
+        disposePainter(S[k])
+      end
+      S[k] = nil
+    end
+    S.old, S.trees, S.loggedTrees, S.viewKey = old, trees, nil, nil
   end
   if not M.available() or not map or map.n == 0 or S.failed then
     return
@@ -394,6 +609,9 @@ function M.draw(view, map, trees)
     log.info('realView.overview', { mpp = mpp, tiles = #S.ov.tiles, tilePx = S.ov.tpx, shotPx = S.ov.spx })
   end
   if not S.ov.done then
+    if S.old then
+      blit(view, S.old)
+    end
     step(S.ov)
     if S.ov.failed then
       S.failed = true
@@ -401,6 +619,8 @@ function M.draw(view, map, trees)
       return
     end
     if S.ov.done then
+      disposePainter(S.old)
+      S.old = nil
       log.info('realView.overviewDone', {
         s = clock() - S.ov.t0,
         tiles = #S.ov.tiles,
