@@ -64,12 +64,24 @@ function M.claim(id, frame)
   return true
 end
 
----Ferme les deux fenêtres (bouton de fermeture de l'app).
-function M.closeAll()
+M.SETUP_ID = 'main' -- fenêtre de l'écran Setup : aucun moyen de la rouvrir depuis cet écran, jamais fermée
+
+---Ferme la fenêtre en jeu (bouton de fermeture de l'app ; elle se rouvre par la barre d'apps). La fenêtre de
+---l'écran Setup n'est jamais fermée : essai en jeu du 18/12/2026, fermée une fois, elle avait disparu de l'écran
+---Setup sans moyen de la rouvrir.
+---@param id string   -- fenêtre où le bouton a été cliqué
+---@return boolean closed
+function M.close(id)
+  if id == M.SETUP_ID or not (ac and ac.setWindowOpen) then
+    return false
+  end
+  return (pcall(ac.setWindowOpen, id, false))
+end
+
+---Rouvre la fenêtre de l'écran Setup (au démarrage) : rattrape une fenêtre fermée par une version précédente.
+function M.ensureSetupOpen()
   if ac and ac.setWindowOpen then
-    for _, id in ipairs(M.IDS) do
-      pcall(ac.setWindowOpen, id, false)
-    end
+    pcall(ac.setWindowOpen, M.SETUP_ID, true)
   end
 end
 

@@ -35,6 +35,7 @@ local function measure(key, t0)
 end
 
 window.limits()
+window.ensureSetupOpen()
 
 local started, startError = pcall(function()
   app.init({
@@ -129,6 +130,11 @@ local function drawWindow(id)
     return
   end
   local t0 = clock()
+  -- Fenêtre en cours de dessin : l'écran Setup n'a pas de bouton de fermeture (il ne pourrait pas la rouvrir).
+  local cur = app.state()
+  if cur then
+    cur.windowId = id
+  end
   local ok, e = pcall(app.draw, size.x, size.y)
   measure('draw', t0)
   if not ok then
@@ -141,7 +147,7 @@ local function drawWindow(id)
   local st = app.state()
   if st and st.closeRequested then
     st.closeRequested = false
-    window.closeAll()
+    window.close(id)
   end
 end
 

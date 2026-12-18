@@ -452,12 +452,14 @@ local function header(w)
       M.go('settings')
     end
   end
-  -- Fermer.
-  local hit = draw.hit('##close', w - 40, 8, 28, 28)
-  draw.line(w - 32, 16, w - 20, 28, c.text2, 1.5)
-  draw.line(w - 20, 16, w - 32, 28, c.text2, 1.5)
-  if hit then
-    state.closeRequested = true
+  -- Fermer : en jeu seulement (la fenêtre de l'écran Setup ne pourrait pas être rouverte).
+  if state.windowId ~= 'main' then
+    local hit = draw.hit('##close', w - 40, 8, 28, 28)
+    draw.line(w - 32, 16, w - 20, 28, c.text2, 1.5)
+    draw.line(w - 20, 16, w - 32, 28, c.text2, 1.5)
+    if hit then
+      state.closeRequested = true
+    end
   end
 end
 
