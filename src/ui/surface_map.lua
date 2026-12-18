@@ -42,6 +42,7 @@ M.VECTOR_MIN = 2000 -- seuil le plus bas après réglage automatique
 M.VECTOR_BUDGET_S = 0.004 -- s de tracé direct par image au plus
 M.VECTOR_SLOW_FRAMES = 5 -- images lentes de suite avant de baisser le seuil
 M.VECTOR_SEAM_PX = 0.6 -- px d'élargissement en tracé direct
+M.JOB_SLICE_S = 0.003 -- s de construction par appel de M.map (jusqu'à trois appels par image)
 M.LOG_DETAILS = 5 -- textures de détail notées dans le journal par circuit (essais en jeu)
 M.SOFT_MAX_PX = 2048 -- px, grand côté de la couche douce
 M.SOFT_MAX_AREA = 4e6 -- px², surface de la couche douce au plus
@@ -415,7 +416,8 @@ function M.map(re)
     end
   end
   if S.job then
-    jobs.stepAll({ S.job })
+    -- Plusieurs appelants par image (libellé, calques, dessin) : tranche courte à chaque appel.
+    jobs.stepAll({ S.job }, nil, M.JOB_SLICE_S)
   end
   return S.map
 end

@@ -110,7 +110,11 @@ function M.draw(view, L)
     surfaceMap.draw(view, L.surfaces, L.photo ~= nil and realView.state(L.photo) == 'ready')
   end
   if L.photo then
-    realView.draw(view, L.photo, L.trees)
+    -- Une erreur de prise de vue ne doit pas bloquer la carte : vue réelle arrêtée, fond généré seul.
+    local ok, err = pcall(realView.draw, view, L.photo, L.trees)
+    if not ok then
+      realView.fail(err)
+    end
   end
   local fast = L.fast
   local fx, fy, fidx

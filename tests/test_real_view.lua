@@ -201,6 +201,44 @@ return function(test)
     end
   )
 
+  test('vue réelle : une erreur de CSP arrête le calque sans bloquer la carte', function()
+    local rec = { canvases = {}, quads = {}, refs = {}, shots = {}, shotObjs = {} }
+    install(rec)
+    -- Texture dont la mise à jour échoue (comportement inattendu de CSP).
+    local uiT = rawget(_G, 'ui')
+    local make = uiT.ExtraCanvas
+    rawset(uiT, 'ExtraCanvas', function(size)
+      local cv = make(size)
+      function cv.update()
+        error('échec simulé')
+      end
+      return cv
+    end)
+    package.loaded['src/ui/real_view'] = nil
+    local rv = require('src/ui/real_view')
+    local ok, err = pcall(function()
+      local map = buildMap()
+      local view = view2d.new()
+      view:frame(0, 0, 800, 500)
+      view:fit({ -10, -10, 210, 70 }, 10)
+      -- Même appel protégé que map2d.draw.
+      local okd, e = pcall(rv.draw, view, map, false)
+      t.eq(okd, false, 'erreur remontée')
+      rv.fail(e)
+      t.eq(rv.state(map), 'none', 'calque arrêté')
+      for _, cv in ipairs(rec.canvases) do
+        t.eq(cv.disposed, true, 'texture libérée')
+      end
+      local n = #rec.shots
+      t.eq(pcall(rv.draw, view, map, false), true, 'plus d’erreur ensuite')
+      t.eq(#rec.shots, n, 'plus de prise')
+    end)
+    rv.reset()
+    package.loaded['src/ui/real_view'] = nil
+    uninstall()
+    assert(ok, err)
+  end)
+
   test('vue réelle sans ac.GeometryShot : rien dessiné, indisponible', function()
     fakecsp.install()
     package.loaded['src/ui/real_view'] = nil

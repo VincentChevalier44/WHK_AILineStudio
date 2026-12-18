@@ -35,7 +35,8 @@ M.TILE_MAX_PX = 256 -- px, côté d'une tuile dans la texture au plus
 M.SUPERSAMPLE = 2 -- prise de vue à 2 fois la résolution de la texture (bords plus lisses), 512 px au plus
 M.SHOT_MAX_PX = 512
 M.PAD_PX = 2 -- px de marge prise autour de chaque tuile (pas de bord échantillonné)
-M.TILES_PER_FRAME = 4
+M.TILES_PER_FRAME = 8 -- tuiles par image au plus
+M.TILES_S = 0.003 -- s de prises par image au plus (temps processeur ; le rendu GPU n'y est pas compté)
 M.CLEAR_M = 3 -- m gardés au-dessus du haut des surfaces de piste de la tuile (arbres masqués)
 M.CLEAR_TREES_M = 60 -- m gardés quand les arbres sont affichés
 M.TREE_FILTERS = { 'shader:ksTree', 'shader:ksGrass', 'tree?', 'TREE?', 'Tree?' }
@@ -286,10 +287,15 @@ local function step(p)
     return true
   end
   local last = math.min(#p.tiles, p.pos + M.TILES_PER_FRAME)
+  local t0 = clock()
   for i = p.pos + 1, last do
     if not shootTile(p, p.tiles[i]) then
       p.failed = true
       return true
+    end
+    if clock() - t0 > M.TILES_S then
+      last = i
+      break
     end
   end
   p.pos = last
@@ -332,6 +338,19 @@ local function visible(view)
     x0, z0, x1, z1 = math.min(x0, wx), math.min(z0, wz), math.max(x1, wx), math.max(z1, wz)
   end
   return x0, z0, x1, z1
+end
+
+---Arrête la vue réelle après une erreur (le fond généré reprend sa place) ; notée une fois dans le journal.
+---@param err any
+function M.fail(err)
+  if not S.failed then
+    log.warn('realView.error', { detail = tostring(err) })
+  end
+  for _, k in ipairs({ 'ov', 'det', 'pending' }) do
+    disposePainter(S[k])
+    S[k] = nil
+  end
+  S.failed = true
 end
 
 ---État de la vue réelle : 'loading', 'ready' ou 'none'.
@@ -382,7 +401,11 @@ function M.draw(view, map, trees)
       return
     end
     if S.ov.done then
-      log.info('realView.overviewDone', { s = clock() - S.ov.t0 })
+      log.info('realView.overviewDone', {
+        s = clock() - S.ov.t0,
+        tiles = #S.ov.tiles,
+        msPerTile = #S.ov.tiles > 0 and (clock() - S.ov.t0) * 1000 / #S.ov.tiles or 0,
+      })
     end
     return
   end
