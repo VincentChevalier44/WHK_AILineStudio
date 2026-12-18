@@ -19,6 +19,7 @@ local json = require('src/core/json')
 local backup = require('src/core/backup')
 local versions = require('src/core/versions')
 local lc = require('src/core/layout_copy')
+local pitBoxes = require('src/core/pit_boxes')
 local app = require('src/core/app_info')
 
 local M = {}
@@ -279,6 +280,14 @@ end
 ---@field error {key:string, params:table?}?
 ---@field warn string?
 ---@field reset versions.WriteResult?
+---@field pits table?          -- boxes ajoutés (pit_boxes.addToCopy), ou { err }
+
+---@class circuit_copy.Opts
+---@field name string?
+---@field validate table<string,function>?
+---@field resetSource backup.State?
+---@field progress function?
+---@field addPits boolean?
 
 ---Enregistrement en nouveau circuit : cible, copie intégrale si besoin, puis écriture des fichiers du tracé
 ---courant dans le tracé correspondant de la copie (versions de la copie : R1, R5, R6).
@@ -286,7 +295,7 @@ end
 ---@param tracksDir string
 ---@param name string
 ---@param contents table<string, string|false>
----@param opts {name:string?, validate:table<string,function>?, resetSource:backup.State?, progress:function?}
+---@param opts circuit_copy.Opts
 ---@return circuit_copy.Result
 function M.save(layout, tracksDir, name, contents, opts)
   local target, te = M.target(layout, tracksDir, name)
@@ -338,11 +347,39 @@ function M.save(layout, tracksDir, name, contents, opts)
       }
     end
   end
+  -- Boxes manquants (PDR §14.3) : seulement dans la copie, fichiers créés par l'app. Un échec n'annule pas
+  -- l'enregistrement : il est signalé.
+  local pits
+  if opts.addPits then
+    local ui = layout.layout ~= '' and paths.join(target.dir, 'ui', layout.layout, 'ui_track.json')
+      or paths.join(target.dir, 'ui', 'ui_track.json')
+    local pr, pe = pitBoxes.addToCopy({
+      copyDir = target.dir,
+      circuit = target.id,
+      layout = layout.layout,
+      layoutDir = target.layoutDir,
+      acRoot = paths.dirname(target.tracksDir) and paths.dirname(paths.dirname(target.tracksDir)),
+      uiFile = ui,
+      allowed = function(p)
+        local lp, r = p:lower(), target.dir:lower()
+        return paths.checkInside(target.tracksDir, p) and lp:sub(1, #r + 1) == r .. '\\'
+      end,
+    })
+    pits = pr or { err = pe }
+  end
   local reset
   if opts.resetSource then
     reset = versions.restore(opts.resetSource, { origin = 'latest' })
   end
-  return { ok = true, created = created, target = target, written = res.written, warn = res.error, reset = reset }
+  return {
+    ok = true,
+    created = created,
+    target = target,
+    written = res.written,
+    warn = res.error,
+    reset = reset,
+    pits = pits,
+  }
 end
 
 return M

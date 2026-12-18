@@ -222,9 +222,11 @@ function M.buildIndex(meshes)
   return { P = P, kid = kid, names = names, start = start, count = count, list = list, n = t }
 end
 
----Surface sous le point (x, z), à la hauteur la plus proche de y (nil : aucune surface à MAX_DY_M).
+---Surface sous le point (x, z), à la hauteur la plus proche de y (nil : aucune surface à MAX_DY_M), et la
+---hauteur de cette surface au point.
 ---@param index table
----@return string?
+---@return string? key
+---@return number? height
 function M.surfaceAt(index, x, y, z)
   local ck = cellKey(math.floor(x / M.CELL_M), math.floor(z / M.CELL_M))
   local first = index.start[ck]
@@ -232,7 +234,7 @@ function M.surfaceAt(index, x, y, z)
     return nil
   end
   local P, L = index.P, index.list
-  local best, bd = nil, M.MAX_DY_M
+  local best, bd, bh = nil, M.MAX_DY_M, nil
   for k = first, first + index.count[ck] - 1 do
     local t = L[k]
     local o = t * 9
@@ -245,14 +247,18 @@ function M.surfaceAt(index, x, y, z)
       local l2 = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d
       local l3 = 1 - l1 - l2
       if l1 >= -1e-6 and l2 >= -1e-6 and l3 >= -1e-6 then
-        local dy = math.abs(l1 * ay + l2 * by + l3 * cy - y)
+        local h = l1 * ay + l2 * by + l3 * cy
+        local dy = math.abs(h - y)
         if dy < bd then
-          best, bd = t, dy
+          best, bd, bh = t, dy, h
         end
       end
     end
   end
-  return best and index.names[index.kid[best]] or nil
+  if not best then
+    return nil
+  end
+  return index.names[index.kid[best]], bh
 end
 
 ---Ensembles candidats de surfaces « route » (murs exclus).
@@ -477,10 +483,26 @@ function M.compute(opts, origin, excluded, job)
   end
   local left = ffi.new('double[?]', n)
   local right = ffi.new('double[?]', n)
+  -- Bords du fichier plus étroits que la piste réelle (D17) : écart signé vrai bord − bord du fichier.
+  local narrow, narrowCount, compared = {}, 0, 0
   for i = 0, n - 1 do
     local r = rays[i]
     left[i] = edgeFor(r.l, best.cand.set) or 0 / 0
     right[i] = edgeFor(r.r, best.cand.set) or 0 / 0
+    if i % M.SAMPLE_EVERY == 0 and not (excluded and excluded(i)) then
+      local fl, fr = e[i].v[F.sideLeft], e[i].v[F.sideRight]
+      for _, pair in ipairs({ { left[i], fl }, { right[i], fr } }) do
+        local real, file = pair[1], pair[2]
+        if real == real and file == file and file < math.huge then
+          local dd = real - file
+          narrow[#narrow + 1] = dd
+          compared = compared + 1
+          if dd > M.AGREE_M then
+            narrowCount = narrowCount + 1
+          end
+        end
+      end
+    end
     if i % 4096 == 0 then
       platform.yield()
     end
@@ -501,6 +523,8 @@ function M.compute(opts, origin, excluded, job)
     own = best.own,
     cover = best.cover,
     basis = basis,
+    narrowMedian = median(narrow),
+    narrowShare = compared > 0 and narrowCount / compared or 0,
     usable = basis == 'track' or (best.median ~= nil and best.median <= M.QUALITY_MEDIAN_MAX_M),
     skippedModels = skipped,
     origin = origin,

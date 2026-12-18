@@ -149,7 +149,9 @@ return function(test)
     end
     t.eq(fs.dirs[(TRACKS .. '\\don_whk_donington_whk'):lower()], nil)
     fs.failures = {}
-    t.ok(cc.save(GP, TRACKS, 'Donington WHK', { fast_lane = MODIFIED }, {}).ok, 'nouvel essai')
+    local again = cc.save(GP, TRACKS, 'Donington WHK', { fast_lane = MODIFIED }, { addPits = true })
+    t.ok(again.ok, 'nouvel essai')
+    t.eq(again.pits.err.key, 'pits.err.noPits', 'boxes : refus signalé, enregistrement fait')
     mockfs.uninstall()
   end)
 end

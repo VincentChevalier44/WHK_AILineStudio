@@ -32,7 +32,12 @@ M.NAME_MAX = 40 -- caractères du nom de version (versions.NAME_MAX octets dans 
 local function ui_(app)
   local st = app.state()
   st.ui.verify = st.ui.verify
-    or { mode = 'version', name = '', opts = { ideal = false, reload = false, resetSource = true }, stamp = 0 }
+    or {
+      mode = 'version',
+      name = '',
+      opts = { ideal = false, reload = false, resetSource = true, addPits = true },
+      stamp = 0,
+    }
   return st.ui.verify
 end
 
@@ -475,6 +480,7 @@ function M.startCopy(app, cur, u, plan)
     j:report(0.05, 'verify.saving')
     local o = { name = name, validate = plan.validate, resetSource = resetSource }
     if isCircuit then
+      o.addPits = u.opts.addPits == true
       o.progress = function(done, total)
         j:report(0.05 + 0.85 * (total > 0 and done / total or 1), 'verify.newCircuit.copying')
       end
@@ -518,6 +524,15 @@ function M.startCopy(app, cur, u, plan)
             .. '\n'
             .. t('verify.newLayout.resetFailed', { layout = layoutName, message = msg })
         end
+      end
+      local pr = res.pits
+      if pr and pr.err then
+        body = body .. '\n' .. t('verify.pits.failed', { message = t(pr.err.key, pr.err.params) })
+      elseif pr and pr.added > 0 then
+        log.info('save.pits', { before = pr.before, after = pr.after, starts = pr.starts })
+        body = body .. '\n' .. t('verify.pits.added', pr)
+      elseif pr and pr.after < pr.starts then
+        body = body .. '\n' .. t('verify.pits.none', pr)
       end
       app.dialog({
         title = t(pfx .. (res.created and 'saved' or 'updated')),
@@ -741,6 +756,14 @@ local function rightColumn(app, ws, u, x, y, w, h)
       local mh = draw.wrapHeight(msg, 'body', 11, cw, 4)
       draw.textBox(msg, 'body', 11, px0, cy - 4, cw, mh, 'start', 'start', true, col)
       cy = cy + mh + 6
+      -- Nouveau circuit : boxes manquants ajoutés dans la copie (PDR §14.3).
+      if u.mode == 'newCircuit' then
+        draw.textBox(t('verify.opt.addPits'), 'body', 12, px0, cy, cw - 48, 34, 'start', 'center', true, c.text)
+        if widgets.toggle('##vaddpits', u.opts.addPits, px0 + cw - 34, cy + 8, false) then
+          u.opts.addPits = not u.opts.addPits
+        end
+        cy = cy + 38
+      end
       -- Remise à l'origine du tracé source, proposée seulement s'il n'y est pas déjà.
       local sd = srcState(cur, u)
       if sd and sd.kind ~= 'origin' then

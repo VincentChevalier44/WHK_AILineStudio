@@ -257,7 +257,7 @@ Interface commune : `check(doc, ctx) → { id, severity, title, where = {sFrom, 
 | D14 | Fichier absent ou illisible | §5.1 | Bloquant | création en roulant |
 | D15 | (v1.2) Bords aberrants | `sideLeft + sideRight` > 80 m sur ≥ 100 m d'affilée ; passage étendu de part et d'autre tant que la largeur dépasse la médiane du tour + 10 m | Grave | F15 |
 | D16 | (v1.2) Données de pilotage non calculées | vitesse, gaz, frein et rayon : ≤ 2 valeurs différentes chacun sur tout le tour | Conseil | — |
-| D17 | (v1.2) Bords faux sur tout le tour | aucun ensemble de surfaces ne reproduit les bords du fichier (vrais bords en base « piste », §7.1) et écart médian fichier / vrais bords ≥ 1,0 m | Grave | F17 |
+| D17 | (v1.2) Bords faux sur tout le tour | aucun ensemble de surfaces ne reproduit les bords du fichier (vrais bords en base « piste », §7.1), fichier plus étroit que la piste (écart signé médian ≥ 1,0 m sur ≥ 60 % des bords), et bords constants (même paire sur ≥ 25 % des points) ou largeur ≤ 40 % de la largeur réelle. Calibrage : 0 sur les 184 lignes installées mesurables | Grave | F17 |
 
 - Note qualité : `100 − Σ poids` (Grave 12, À revoir 6, Conseil 3), bornée 0–100.
 - Filtre **voitures de référence** (F1·DRS / GT3 / Tourisme, multi-sélection) : D06, D07 et D10 sont évalués par catégorie ; un problème n'apparaît que pour les catégories cochées.
@@ -369,6 +369,13 @@ Quatrième mode : *Nouveau circuit*, copie **complète** du circuit (tous les tr
 - Marqueur `<copie>/whk_ailinestudio_circuit.json` ; refus si la cible existe sans lui. Avec lui : enregistrer depuis **un autre tracé** du circuit d'origine sous le même nom met à jour ce tracé dans la copie (sans rien recopier d'autre).
 - Échec en cours de copie : tout ce qui a été créé est retiré. Option « remettre le tracé d'origine à son origine » comme au §14.1.
 - Limite connue : les réglages CSP propres à l'identifiant du circuit d'origine (`extension/config/tracks/<circuit>.ini`) ne s'appliquent pas à la copie ; ceux du dossier du circuit (`extension/`) sont copiés.
+
+### 14.3 Boxes ajoutés dans un nouveau circuit (v1.2, 18/12/2026)
+Option du mode *Nouveau circuit* (cochée par défaut), en réponse à D11 : quand le modèle compte moins de boxes (`AC_PIT_n`) que de places de grille (`AC_START_n`), des boxes sont ajoutés **dans la copie seulement**.
+- Emplacements dans le prolongement de la rangée existante, au pas médian des boxes, 12 au plus de chaque côté, retenus seulement si : sol mesuré sur le modèle physique de la même surface que sous les boxes existants sur toute l'empreinte (±3 m en long, ±2 m en large) ; aucun mur physique (`<chiffres>WALL`) dépassant du sol de 0,1 à 3 m à moins de 2,5 m sur le côté. Jamais de resserrement du pas.
+- Écriture : nouveau fichier `<modèle>_whkpits.kn5` = le `.kn5` des boxes octet pour octet, nombre d'enfants de la racine augmenté et nœuds `AC_PIT_n` ajoutés à la fin (orientation du dernier box, hauteur = sol + hauteur médiane des boxes existants), relu et vérifié ; `models_<tracé>.ini` de la copie pointé dessus ; `pitboxes` de `ui_track.json` de la copie = nombre réel de boxes.
+- Refus sans rien écrire : boxes répartis dans plusieurs modèles, modèle des boxes absent de `models_*.ini`, arbre `.kn5` non lisible jusqu'au bout.
+- Donington GP : 19 boxes, 30 places, 5 emplacements sûrs → 24 boxes. **À vérifier en jeu (V-xx)** : la copie prend bien les nouveaux boxes (course à 24 voitures).
 
 ---
 
@@ -547,6 +554,7 @@ Prises avec l'utilisateur après l'enquête sur Donington GP (`docs/revues/J9.md
 | 4 | Copie visible dans Content Manager | Mode « Nouveau tracé » (§14.1) ; la règle « aucune écriture hors du tracé » est levée pour ce seul mode, à la demande de l'utilisateur. |
 | 6 | Enregistrer un circuit corrigé à part, l'origine restant l'origine (18/12/2026) | « Nouveau tracé » sans modification en cours, remise à l'origine du tracé source, état en jeu affiché (§14.1). Libellé « Nouvelle version » → « Version dans ce tracé » (pris pour une copie). |
 | 7 | Circuit corrigé à part, avec plusieurs tracés (18/12/2026) | Mode « Nouveau circuit » (§14.2), copie complète (l'utilisateur accepte le volume). |
+| 9 | Boxes manquants (Donington GP : 19 pour 30 places) | Ajoutés dans une copie « Nouveau circuit » seulement (§14.3), 24 boxes (emplacements sûrs uniquement), choix de l'utilisateur. |
 | 8 | Bords faux sur tout le tour (18/12/2026, cas Overtake relayé par la session AdvancedIA) | D17 + F17 (§8, §9) ; vrais bords en base « piste » indépendante du fichier (§7.1). |
 | 5 | Vitesse sur une bosse en virage (Craner Curves) | Proposé, non réalisé : consigne `ai_hints.ini` et contrôle « bosse dans un virage rapide », après vérification en jeu de l'effet de `VALUE` (V-04). |
 
