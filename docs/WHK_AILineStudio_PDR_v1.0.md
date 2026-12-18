@@ -345,7 +345,7 @@ Ordre strict :
 3. Écriture atomique (R6) : `fast_lane.ai`, `pit_lane.ai`, `ai_hints.ini` modifiés ; `data/ideal_line.ai` si l'option est cochée.
 4. (v1.1) **Aucune purge de cache.** Les caches de CSP (`assettocorsa/cache/ai_grids`, `ai_payloads`, `ai_alt_lanes`) sont hors des zones d'écriture autorisées (§3, §18) : l'app n'y écrit jamais. Leurs noms portent une empreinte du contenu, CSP les régénère (à confirmer, T-13). Si T-13 montre le contraire, l'app affiche la marche à suivre à l'utilisateur au lieu d'écrire.
 5. Option : relance de la session.
-Modes : *Nouvelle version* (nommée) ou *Écraser le fichier*. Dans les deux cas l'origine reste intacte (R2).
+Modes : *Version dans ce tracé* (nommée ; libellé « Nouvelle version » jusqu’au 18/12/2026, pris à tort pour une copie lors des essais) ou *Écraser le fichier*. Dans les deux cas l'origine reste intacte (R2).
 
 ### 14.1 Nouveau tracé (v1.2)
 Troisième mode : *Nouveau tracé*, copie du tracé courant visible dans Content Manager et dans le jeu, sous un nom choisi.

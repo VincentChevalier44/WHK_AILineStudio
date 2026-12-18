@@ -517,8 +517,10 @@ local function startSave(app, ws, u)
       end
       app.dialog({
         title = t('verify.saved'),
-        body = t('verify.savedBody', { files = table.concat(res.written, ', ') })
-          .. (res.error and ('\n' .. res.error) or ''),
+        body = t('verify.savedBody', {
+          files = table.concat(res.written, ', '),
+          layout = (cur.layout and cur.layout.name) or '',
+        }) .. (res.error and ('\n' .. res.error) or ''),
         color = c.ok,
         buttons = { { label = t('common.ok'), style = 'gold' } },
       })

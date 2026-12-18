@@ -463,7 +463,9 @@ return function(test)
   test('Donington GP installé : D15 à 2 825–3 734 m, vrais bords fiables, F15 résout le passage', function()
     local base = 'D:\\SteamLibrary\\steamapps\\common\\assettocorsa\\content\\tracks'
     local dir = base .. '\\fn_donington\\layout_gp'
-    local data = platform.readFile(dir .. '\\ai\\fast_lane.ai')
+    -- Ligne d'origine : la copie gardée par l'app si le tracé a déjà été corrigé en jeu (essai du 18/12/2026).
+    local data = platform.readFile(dir .. '\\ai\\WHK_AILineStudio\\fast_lane.original.ai')
+      or platform.readFile(dir .. '\\ai\\fast_lane.ai')
     if not data then
       io.write('    (Donington GP absent : test sauté)\n')
       return
