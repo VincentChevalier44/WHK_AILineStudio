@@ -22,7 +22,8 @@
 -- 6. Tracés à adhérence réduite (pluie, « 80 % grip » : route à 0,7–0,8, vu sur Nordschleife Tourist BTG,
 --    18/12/2026) : la route est sous tous les seuils absolus. Seuils ajoutés, relatifs à la friction la plus basse
 --    des surfaces qui portent la ligne (au moins LINE_KEY_MIN_SHARE des points), seulement si elle est sous le
---    plus bas des seuils absolus : les tracés ordinaires gardent exactement les mêmes ensembles.
+--    plus bas des seuils absolus : les tracés ordinaires gardent exactement les mêmes ensembles. Pour ces ensembles
+--    seulement, la route qui continue au-delà de RANGE_M (nappes des tracés « freeroam ») compte comme couverte.
 local ffi = require('ffi')
 local kn5 = require('src/core/kn5_io')
 local ini = require('src/core/ini_io')
@@ -40,7 +41,7 @@ M.MAX_DY_M = 6.0 -- m, écart de hauteur maximal entre la ligne et la surface so
 M.FRICTIONS = { 0.85, 0.90, 0.95, 0.97 } -- seuils de friction des ensembles candidats
 M.LOW_GRIP_RATIOS = { 0.93, 0.97, 1.0 } -- seuils relatifs ajoutés (× friction de la route sous la ligne)
 M.LOW_GRIP_CAP = 1.1 -- plafond relatif des ensembles à adhérence réduite (× friction la plus haute sous la ligne)
-M.LINE_KEY_MIN_SHARE = 0.02 -- part des points de la ligne qu'une surface doit porter pour compter comme route
+M.LINE_KEY_MIN_SHARE = 0.25 -- part des points de la ligne qu'une surface doit porter pour compter comme route
 M.SAMPLE_EVERY = 4 -- points : sous-échantillonnage pour le choix de l'ensemble
 M.QUALITY_MEDIAN_MAX_M = 0.5 -- m, écart médian maximal avec les bords du fichier sur la partie saine
 M.AGREE_M = 0.5 -- m, écart jugé concordant (part des points « à 0,5 m près »)
@@ -292,6 +293,7 @@ function M.candidates(keys, lineFloor, lineCeil)
   end
   for fi, fmin in ipairs(frictions) do
     local cap = caps[fi] or math.huge
+    local lowGrip = caps[fi] ~= nil
     for _, validOnly in ipairs({ false, true }) do
       local set, any = {}, false
       for k, s in pairs(keys) do
@@ -301,7 +303,7 @@ function M.candidates(keys, lineFloor, lineCeil)
         end
       end
       if any then
-        out[#out + 1] = { friction = fmin, validOnly = validOnly, set = set }
+        out[#out + 1] = { friction = fmin, validOnly = validOnly, set = set, lowGrip = lowGrip }
       end
     end
   end
@@ -484,9 +486,13 @@ function M.compute(opts, origin, excluded, job)
       if r.l.n > 0 and c.set[r.l[1]] then
         own = own + 1
       end
-      -- Bord mesuré, ou route qui continue au-delà de la portée (parkings, voies parallèles des tracés « freeroam » :
-      -- rien à corriger là, mais pas un défaut de l'ensemble).
-      if (edgeFor(r.l, c.set) or (r.l.n > 0 and r.l.full)) and (edgeFor(r.r, c.set) or (r.r.n > 0 and r.r.full)) then
+      -- Bord mesuré ; pour les ensembles à adhérence réduite seulement, route qui continue au-delà de la portée
+      -- comptée aussi (nappes de route des tracés « freeroam » AE). Étendu aux tracés ordinaires, ce compte faisait
+      -- choisir des ensembles trop larges (hors-piste goudronné : Mexico, Barcelona city ; étalonnage du 18/12/2026).
+      local function covered(ray)
+        return edgeFor(ray, c.set) or (c.lowGrip and ray.n > 0 and ray.full)
+      end
+      if covered(r.l) and covered(r.r) then
         cover = cover + 1
       end
       if i % 2048 == 0 then
