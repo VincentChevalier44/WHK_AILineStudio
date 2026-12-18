@@ -355,6 +355,9 @@ Troisième mode : *Nouveau tracé*, copie du tracé courant visible dans Content
 - Marqueur `<nouveau>/ai/WHK_AILineStudio/copy.json`. **Refus** si une cible existe déjà sans ce marqueur. Avec le marqueur : la copie est mise à jour comme un enregistrement normal (R5, R6).
 - Toutes les écritures par `paths.assertInside(<circuit>)` et sous l'un des trois chemins ci-dessus.
 - Visible après redémarrage du jeu (ou actualisation de Content Manager).
+- (18/12/2026) **Sans modification en cours**, le mode reste possible à la création : la copie reprend les fichiers actuels du tracé (par exemple des corrections déjà enregistrées dans le tracé). Sur une copie existante, « rien à enregistrer ».
+- (18/12/2026) Option **« Remettre le tracé d'origine à son origine après la copie »**, cochée par défaut et proposée seulement si le tracé n'y est pas déjà : une fois la copie réussie, restauration R7 de l'origine (la plus récente), l'état actuel étant archivé avant (R5). Échec : la copie reste faite, le message renvoie à Réglages › Versions.
+- (18/12/2026) L'étape 04 affiche ce qui est en jeu dans le tracé : l'origine, la version enregistrée par l'app qui correspond (nom, date), ou des fichiers changés hors de l'app (comparaison par empreintes).
 
 ---
 
@@ -531,5 +534,6 @@ Prises avec l'utilisateur après l'enquête sur Donington GP (`docs/revues/J9.md
 | 2 | Bords réels | Lecture seule des maillages physiques `.kn5` (§7.1). |
 | 3 | Données de pilotage non calculées | D16, Conseil, sans correction. Calibrage : seules les 4 lignes de Donington (sur 191) ont vitesse, gaz, frein et rayon tous constants. Le cache de CSP garde la vitesse du fichier telle quelle (28 m/s). |
 | 4 | Copie visible dans Content Manager | Mode « Nouveau tracé » (§14.1) ; la règle « aucune écriture hors du tracé » est levée pour ce seul mode, à la demande de l'utilisateur. |
+| 6 | Enregistrer un circuit corrigé à part, l'origine restant l'origine (18/12/2026) | « Nouveau tracé » sans modification en cours, remise à l'origine du tracé source, état en jeu affiché (§14.1). Libellé « Nouvelle version » → « Version dans ce tracé » (pris pour une copie). |
 | 5 | Vitesse sur une bosse en virage (Craner Curves) | Proposé, non réalisé : consigne `ai_hints.ini` et contrôle « bosse dans un virage rapide », après vérification en jeu de l'effet de `VALUE` (V-04). |
 

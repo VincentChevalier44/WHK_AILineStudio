@@ -405,12 +405,15 @@ end
 ---@field written string[]?
 ---@field error {key:string, params:table?}?
 ---@field warn string?
+---@field reset versions.WriteResult?  -- remise à l'origine du tracé source (si demandée)
 
 ---Enregistrement en nouveau tracé : cible, copie si besoin, puis écriture des fichiers modifiés dans la copie.
+---Sans modification (contents vide), la copie reprend les fichiers actuels du tracé : seulement à la création.
+---opts.resetSource : état de sauvegarde du tracé source, remis à son origine (R7) une fois la copie faite.
 ---@param layout {circuit:string, layout:string, dir:string, name:string?}
 ---@param name string
 ---@param contents table<string, string|false>
----@param opts {name:string?, validate:table<string,function>?}
+---@param opts {name:string?, validate:table<string,function>?, resetSource:backup.State?}
 ---@return layout_copy.Result
 function M.save(layout, name, contents, opts)
   local target, te = M.target(layout, name)
@@ -420,6 +423,10 @@ function M.save(layout, name, contents, opts)
   local state = M.state(target, layout)
   if state == 'foreign' then
     return { ok = false, error = { key = 'save.copy.err.exists', params = { id = target.id } }, target = target }
+  end
+  local empty = next(contents) == nil
+  if empty and state ~= 'new' then
+    return { ok = false, error = { key = 'save.err.nothing' }, target = target }
   end
   local created = false
   if state == 'new' then
@@ -439,16 +446,25 @@ function M.save(layout, name, contents, opts)
       error = { key = 'save.copy.err.backup', params = { message = tostring(be and be.message) } },
     }
   end
-  local res = versions.save(st, contents, { mode = 'version', name = opts.name or name, validate = opts.validate })
-  if not res.ok then
-    return {
-      ok = false,
-      created = created,
-      target = target,
-      error = { key = 'save.copy.err.write', params = { message = tostring(res.error), left = '' } },
-    }
+  local res = { ok = true, written = {} }
+  if not empty then
+    res = versions.save(st, contents, { mode = 'version', name = opts.name or name, validate = opts.validate })
+    if not res.ok then
+      return {
+        ok = false,
+        created = created,
+        target = target,
+        error = { key = 'save.copy.err.write', params = { message = tostring(res.error), left = '' } },
+      }
+    end
   end
-  return { ok = true, created = created, target = target, written = res.written, warn = res.error }
+  -- Remise à l'origine du tracé source, seulement après une copie réussie : l'état actuel du source est
+  -- archivé par versions.restore avant toute écriture (R5), et la copie garde les corrections.
+  local reset
+  if opts.resetSource then
+    reset = versions.restore(opts.resetSource, { origin = 'latest' })
+  end
+  return { ok = true, created = created, target = target, written = res.written, warn = res.error, reset = reset }
 end
 
 return M

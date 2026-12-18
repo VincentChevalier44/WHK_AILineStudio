@@ -170,6 +170,40 @@ return function(test)
     mockfs.uninstall()
   end)
 
+  test(
+    'sans modification : la copie reprend les fichiers corrigés, le source est remis à l’origine (état archivé)',
+    function()
+      local backup = require('src/core/backup')
+      local versions = require('src/core/versions')
+      local fs = setup()
+      fs.files[(C .. '\\gp\\ai\\WHK_AILineStudio\\versions.json'):lower()] = nil
+      local st = assert(backup.open(LAYOUT.dir))
+      t.eq(versions.describe(st).kind, 'origin')
+      -- Correction enregistrée dans le tracé lui-même (mode « Version dans ce tracé »).
+      local saved = versions.save(st, { fast_lane = MODIFIED }, { mode = 'version', name = 'Corrigé' })
+      t.ok(saved.ok, saved.error)
+      local d = versions.describe(st)
+      t.eq(d.kind, 'version')
+      t.eq(d.entry.name, 'Corrigé')
+      -- Rien à enregistrer sur une copie existante : refus ; à la création : copie des fichiers actuels.
+      local res = lc.save(LAYOUT, 'Validé', {}, { name = 'Validé', resetSource = st })
+      t.ok(res.ok, res.error and res.error.key)
+      t.ok(res.created)
+      t.eq(#res.written, 0)
+      t.eq(fs:get(C .. '\\gp_whk_valide\\ai\\fast_lane.ai'), MODIFIED, 'la copie garde la correction')
+      t.eq(fs:get(C .. '\\gp_whk_valide\\ai\\WHK_AILineStudio\\fast_lane.original.ai'), MODIFIED)
+      t.ok(res.reset and res.reset.ok, res.reset and res.reset.error)
+      t.eq(fs:get(C .. '\\gp\\ai\\fast_lane.ai'), ORIGINAL, 'source remis à l’origine')
+      t.eq(versions.describe(st).kind, 'origin')
+      local list = versions.list(st)
+      t.eq(list[1].kind, 'beforeRestore', 'état corrigé archivé avant la remise à l’origine')
+      local again = lc.save(LAYOUT, 'Validé', {}, {})
+      t.eq(again.ok, false)
+      t.eq(again.error.key, 'save.err.nothing')
+      mockfs.uninstall()
+    end
+  )
+
   test('ui_track.json sans nom : refus avant toute écriture', function()
     local fs = setup()
     fs:put(C .. '\\ui\\gp\\ui_track.json', '{"description":"x"}')

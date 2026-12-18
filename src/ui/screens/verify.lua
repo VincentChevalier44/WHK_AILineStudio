@@ -30,7 +30,8 @@ M.NAME_MAX = 40 -- caractères du nom de version (versions.NAME_MAX octets dans 
 
 local function ui_(app)
   local st = app.state()
-  st.ui.verify = st.ui.verify or { mode = 'version', name = '', opts = { ideal = false, reload = false } }
+  st.ui.verify = st.ui.verify
+    or { mode = 'version', name = '', opts = { ideal = false, reload = false, resetSource = true }, stamp = 0 }
   return st.ui.verify
 end
 
@@ -429,6 +430,27 @@ local function copyCheck(cur, u)
   return chk
 end
 
+-- Ce qui est en jeu dans le tracé courant (origine, version de l'app, autre), relu après chaque écriture.
+local function srcState(cur, u)
+  local b = cur and cur.backup
+  if not b then
+    return nil
+  end
+  local sc = u.srcCache
+  if sc and sc.b == b and sc.stamp == u.stamp then
+    return sc.d
+  end
+  local d = versions.describe(b)
+  u.srcCache = { b = b, stamp = u.stamp, d = d }
+  return d
+end
+
+-- Remise à l'origine du tracé source demandée et utile (le source n'est pas déjà à l'origine).
+local function wantsReset(cur, u)
+  local sd = srcState(cur, u)
+  return u.opts.resetSource == true and sd ~= nil and sd.kind ~= 'origin'
+end
+
 ---Enregistrement en nouveau tracé (PDR §14.1), dans une tâche. Le tracé d'origine n'est pas modifié : le
 ---document de travail reste celui du tracé courant.
 ---@param app table
@@ -437,23 +459,56 @@ end
 ---@param plan save_plan.Plan
 function M.startCopy(app, cur, u, plan)
   local name = copyName(u)
+  local resetSource = wantsReset(cur, u) and cur.backup or nil
+  local layoutName = (cur.layout and cur.layout.name) or ''
   local job = jobs.start('saveCopy', function(j)
     j:report(0.1, 'verify.saving')
-    return layoutCopy.save(cur.layout, name, plan.contents, { name = name, validate = plan.validate })
+    return layoutCopy.save(
+      cur.layout,
+      name,
+      plan.contents,
+      { name = name, validate = plan.validate, resetSource = resetSource }
+    )
   end)
   u.saveJob = job
   job.onDone = function(j)
     u.saveJob = nil
     u.copyCheck = nil
+    u.stamp = (u.stamp or 0) + 1
     local res = j.ok and j.result
       or { ok = false, error = { key = 'common.error', params = { message = tostring(j.error) } } }
     local tg = res.target
     if res.ok then
       log.info('save.copy', { id = tg.id, created = res.created, files = table.concat(res.written or {}, ',') })
+      local body = t(resetSource and 'verify.newLayout.savedBodyReset' or 'verify.newLayout.savedBody', {
+        name = tg.displayName,
+        id = tg.id,
+        layout = layoutName,
+      })
+      local rs = res.reset
+      if rs then
+        if rs.ok then
+          log.info('save.copy.reset', { files = table.concat(rs.written or {}, ',') })
+          -- Le tracé source a changé sur le disque : la session sauvegardée est retirée (ses modifications
+          -- sont dans la copie) et le tracé est relu.
+          if app.autosaveClear then
+            app.autosaveClear()
+          end
+          local import = app.state().screens.import
+          if import and import.startImport then
+            import.startImport(app, cur.layout)
+          end
+        else
+          local msg = rs.newOrigin and table.concat(rs.newOrigin, ', ') or tostring(rs.error)
+          log.error('save.copy.reset.failed', { message = msg })
+          body = t('verify.newLayout.savedBody', { name = tg.displayName, id = tg.id })
+            .. '\n'
+            .. t('verify.newLayout.resetFailed', { layout = layoutName, message = msg })
+        end
+      end
       app.dialog({
         title = t(res.created and 'verify.newLayout.saved' or 'verify.newLayout.updated'),
-        body = t('verify.newLayout.savedBody', { name = tg.displayName, id = tg.id })
-          .. (res.warn and ('\n' .. res.warn) or ''),
+        body = body .. (res.warn and ('\n' .. res.warn) or ''),
         color = c.ok,
         buttons = { { label = t('common.ok'), style = 'gold' } },
       })
@@ -627,6 +682,9 @@ local function rightColumn(app, ws, u, x, y, w, h)
     cy = cy + 58
   end
   local copy
+  local cur = app.state().session.current
+  local plan0 = u.plan
+  local nothing = plan0 and plan0.error and plan0.error.key == 'save.err.nothing'
   if u.mode == 'version' or u.mode == 'newLayout' then
     local isCopy = u.mode == 'newLayout'
     draw.textBox(
@@ -649,20 +707,34 @@ local function rightColumn(app, ws, u, x, y, w, h)
       u.name = layoutCopy.cut(nv, M.NAME_MAX)
     end
     cy = cy + 40
-    local cur = app.state().session.current
     if isCopy and cur then
       copy = copyCheck(cur, u)
+      local reset = wantsReset(cur, u)
+      local p = { name = copy.target and copy.target.displayName, id = copy.target and copy.target.id }
+      p.layout = (cur.layout and cur.layout.name) or ''
       local msg, col
       if copy.err then
         msg, col = t(copy.err.key, copy.err.params), c.errorText
       elseif copy.state == 'ours' then
-        msg, col = t('verify.newLayout.update', { name = copy.target.displayName, id = copy.target.id }), c.text2
+        msg, col = t('verify.newLayout.update', p), c.text2
       else
-        msg, col = t('verify.newLayout.preview', { name = copy.target.displayName, id = copy.target.id }), c.text2
+        msg, col = t(reset and 'verify.newLayout.previewReset' or 'verify.newLayout.preview', p), c.text2
+        if nothing then
+          msg = msg .. ' ' .. t('verify.newLayout.fromCurrent')
+        end
       end
       local mh = draw.wrapHeight(msg, 'body', 11, cw, 4)
       draw.textBox(msg, 'body', 11, px0, cy - 4, cw, mh, 'start', 'start', true, col)
       cy = cy + mh + 6
+      -- Remise à l'origine du tracé source, proposée seulement s'il n'y est pas déjà.
+      local sd = srcState(cur, u)
+      if sd and sd.kind ~= 'origin' then
+        draw.textBox(t('verify.opt.resetSource', p), 'body', 12, px0, cy, cw - 48, 34, 'start', 'center', true, c.text)
+        if widgets.toggle('##vresetsrc', u.opts.resetSource, px0 + cw - 34, cy + 8, false) then
+          u.opts.resetSource = not u.opts.resetSource
+        end
+        cy = cy + 38
+      end
     end
   end
   -- Options.
@@ -697,14 +769,27 @@ local function rightColumn(app, ws, u, x, y, w, h)
   end
   draw.textBox(t('verify.cacheNote'), 'body', 10.5, px0, cy, cw, 42, 'start', 'start', true, c.text3)
   cy = cy + 48
-  widgets.note(px0, cy, cw, 64, c.ok, t('verify.originKept'), t('verify.originKeptBody'))
-  cy = cy + 74
+  -- Ce qui est en jeu dans ce tracé (origine, version de l'app, autre), puis la garantie sur l'origine.
+  local sd = srcState(cur, u)
+  local stateText = t('verify.originKept')
+  if sd and sd.kind == 'origin' then
+    stateText = t('verify.state.origin')
+  elseif sd and sd.kind == 'version' then
+    stateText =
+      t('verify.state.version', { name = sd.entry.name, date = os.date('%d/%m/%Y %H:%M', sd.entry.date or 0) })
+  elseif sd then
+    stateText = t('verify.state.other')
+  end
+  local noteText = stateText .. ' ' .. t('verify.originKeptBody')
+  local nh = draw.wrapHeight(noteText, 'body', 12.5, cw - 22, 4) + 16
+  widgets.note(px0, cy, cw, nh, c.ok, stateText, t('verify.originKeptBody'))
+  cy = cy + nh + 10
   -- État du plan.
   ensurePlan(app, ws, u)
   local plan = u.plan
   local msgs = {}
   if plan then
-    if plan.error then
+    if plan.error and not (u.mode == 'newLayout' and nothing) then
       msgs[#msgs + 1] = { t(plan.error.key, plan.error.params), c.warnText }
     end
     for _, g in ipairs(plan.gates or {}) do
@@ -755,7 +840,9 @@ local function rightColumn(app, ws, u, x, y, w, h)
   end
   local busy = u.saveJob ~= nil or u.planJob ~= nil or not workspace.fresh(ws)
   local blockers = plan and #(plan.blockers or {}) > 0
-  local canSave = plan and savePlan.ready(plan, true) and not busy and not (copy and copy.err)
+  -- Nouveau tracé sans modification en cours : la copie reprend les fichiers actuels (création seulement).
+  local fromCurrent = u.mode == 'newLayout' and nothing and copy and copy.state == 'new' and #plan.gates == 0
+  local canSave = plan and (savePlan.ready(plan, true) or fromCurrent) and not busy and not (copy and copy.err)
   local label = busy and t('verify.preparing') or (blockers and t('verify.saveAnyway') or t('verify.saveBtn'))
   if widgets.button('##vsave', upper(label), px0, by, cw, 38, blockers and 'amber' or 'gold', not canSave, 13) then
     if blockers then

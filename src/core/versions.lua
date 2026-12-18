@@ -732,6 +732,38 @@ function M.restore(st, spec)
   return locked(st, failSet, do_restore, st, spec)
 end
 
+---Ce qui est en jeu dans le tracé (étape 04) : l'origine, une version enregistrée par l'app (la plus récente
+---qui correspond), ou autre chose (fichiers changés hors de l'app). Comparaison par empreintes de st.current.
+---@param st backup.State
+---@return {kind:string, entry:versions.Entry?}
+function M.describe(st)
+  local function same(refs)
+    for _, f in ipairs(backup.FILES) do
+      local a, b = refs and refs[f.key], st.current and st.current[f.key]
+      if not a or not b or (a.absent == true) ~= (b.absent == true) then
+        return false
+      end
+      if not a.absent and a.sha256 ~= b.sha256 then
+        return false
+      end
+    end
+    return true
+  end
+  if same(M.target(st, { origin = 'latest' })) or same(M.target(st, { origin = 'first' })) then
+    return { kind = 'origin' }
+  end
+  local idx = M.load(st)
+  if idx then
+    for i = #idx.entries, 1, -1 do
+      local e = idx.entries[i]
+      if e.kind == 'save' and same(e.files) then
+        return { kind = 'version', entry = e }
+      end
+    end
+  end
+  return { kind = 'other' }
+end
+
 ---Nombre d'entrées que la rétention n retirerait (confirmation avant de baisser la rétention).
 ---@param st backup.State
 ---@param n integer
