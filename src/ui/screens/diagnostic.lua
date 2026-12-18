@@ -663,11 +663,42 @@ local function beforeAfter(app, ws, e, pv, x, y, w, h)
   u.vBefore = u.vBefore or view2d.new()
   u.vAfter = u.vAfter or view2d.new()
   local after = pv.bundle and pv.ctx and pv.ctx[key] or nil
+  -- Vues zoomables et déplaçables (molette, glisser, double-clic : recadrer), liées l'une à l'autre ; recadrées sur
+  -- le passage quand il change ou que le panneau change de taille.
+  local fitKey = ('%s|%s|%.0f|%.0f|%.3f|%.3f|%.3f|%.3f'):format(
+    tostring(e.p),
+    key,
+    pw,
+    ph,
+    bounds[1],
+    bounds[2],
+    bounds[3],
+    bounds[4]
+  )
+  local function fitBoth()
+    u.vBefore:fit(bounds, 10)
+    u.vAfter:fit(bounds, 10)
+  end
+  for side = 1, 2 do
+    local v = side == 1 and u.vBefore or u.vAfter
+    v:frame(px0 + (side - 1) * (pw + gap), py, pw, ph)
+  end
+  if u.baKey ~= fitKey then
+    u.baKey = fitKey
+    fitBoth()
+  end
+  local snap = { u.vBefore.cx, u.vBefore.cz, u.vBefore.k }
+  map2d.interact('##baBefore', u.vBefore, fitBoth)
+  map2d.interact('##baAfter', u.vAfter, fitBoth)
+  local vb, va = u.vBefore, u.vAfter
+  if vb.cx ~= snap[1] or vb.cz ~= snap[2] or vb.k ~= snap[3] then
+    va.cx, va.cz, va.k = vb.cx, vb.cz, vb.k
+  else
+    vb.cx, vb.cz, vb.k = va.cx, va.cz, va.k
+  end
   for side = 1, 2 do
     local v = side == 1 and u.vBefore or u.vAfter
     local vx = px0 + (side - 1) * (pw + gap)
-    v:frame(vx, py, pw, ph)
-    v:fit(bounds, 10)
     local L = { edges = key == 'fast' and ctx.edges ~= nil }
     if key == 'fast' then
       L.fast = side == 1 and line or (after or nil)

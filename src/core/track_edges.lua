@@ -19,6 +19,10 @@
 --    (Nordschleife, Brands Hatch, Laguna Seca, Vallelunga, Red Bull Ring, Monza 66, Donington GP, Slovakiaring
 --    rallye 4 m, Trento-Bondone 6 m) : l'ensemble retenu ainsi reproduit les bords du fichier à 0,04–0,21 m près
 --    (médiane), comme le choix par le fichier.
+-- 6. Tracés à adhérence réduite (pluie, « 80 % grip » : route à 0,7–0,8, vu sur Nordschleife Tourist BTG,
+--    18/12/2026) : la route est sous tous les seuils absolus. Seuils ajoutés, relatifs à la friction la plus basse
+--    des surfaces qui portent la ligne (au moins LINE_KEY_MIN_SHARE des points), seulement si elle est sous le
+--    plus bas des seuils absolus : les tracés ordinaires gardent exactement les mêmes ensembles.
 local ffi = require('ffi')
 local kn5 = require('src/core/kn5_io')
 local ini = require('src/core/ini_io')
@@ -34,6 +38,9 @@ M.STEP_M = 0.1 -- m, pas de sondage le long de la normale
 M.RANGE_M = 40.0 -- m, portée du sondage de chaque côté
 M.MAX_DY_M = 6.0 -- m, écart de hauteur maximal entre la ligne et la surface sondée
 M.FRICTIONS = { 0.85, 0.90, 0.95, 0.97 } -- seuils de friction des ensembles candidats
+M.LOW_GRIP_RATIOS = { 0.93, 0.97, 1.0 } -- seuils relatifs ajoutés (× friction de la route sous la ligne)
+M.LOW_GRIP_CAP = 1.1 -- plafond relatif des ensembles à adhérence réduite (× friction la plus haute sous la ligne)
+M.LINE_KEY_MIN_SHARE = 0.02 -- part des points de la ligne qu'une surface doit porter pour compter comme route
 M.SAMPLE_EVERY = 4 -- points : sous-échantillonnage pour le choix de l'ensemble
 M.QUALITY_MEDIAN_MAX_M = 0.5 -- m, écart médian maximal avec les bords du fichier sur la partie saine
 M.AGREE_M = 0.5 -- m, écart jugé concordant (part des points « à 0,5 m près »)
@@ -262,16 +269,33 @@ function M.surfaceAt(index, x, y, z)
   return index.names[index.kid[best]], bh
 end
 
----Ensembles candidats de surfaces « route » (murs exclus).
+---Ensembles candidats de surfaces « route » (murs exclus), du plus large au plus strict.
 ---@param keys table<string, {friction:number, valid:boolean}>
+---@param lineFloor number?  -- friction la plus basse des surfaces qui portent la ligne (adhérence réduite)
 ---@return {friction:number, validOnly:boolean, set:table<string, boolean>}[]
-function M.candidates(keys)
+function M.candidates(keys, lineFloor, lineCeil)
   local out = {}
-  for _, fmin in ipairs(M.FRICTIONS) do
+  local frictions, caps = {}, {}
+  if lineFloor and lineFloor > 0 and lineFloor < M.FRICTIONS[1] then
+    for _, r in ipairs(M.LOW_GRIP_RATIOS) do
+      local f = lineFloor * r
+      if f < M.FRICTIONS[1] then
+        frictions[#frictions + 1] = f
+        -- Adhérence réduite : surfaces bien plus adhérentes que la route (stands, zones de demi-tour, hors-piste
+        -- non modifiés par la météo du tracé) écartées ; plafond relatif à la route la plus adhérente sous la ligne.
+        caps[#frictions] = (lineCeil or lineFloor) * M.LOW_GRIP_CAP
+      end
+    end
+  end
+  for _, f in ipairs(M.FRICTIONS) do
+    frictions[#frictions + 1] = f
+  end
+  for fi, fmin in ipairs(frictions) do
+    local cap = caps[fi] or math.huge
     for _, validOnly in ipairs({ false, true }) do
       local set, any = {}, false
       for k, s in pairs(keys) do
-        if k ~= 'WALL' and s.friction >= fmin and (s.valid or not validOnly) then
+        if k ~= 'WALL' and s.friction >= fmin and s.friction <= cap and (s.valid or not validOnly) then
           set[k] = true
           any = true
         end
@@ -397,7 +421,25 @@ function M.compute(opts, origin, excluded, job)
   end
   report(0.1, 'edges.job.index')
   local index = M.buildIndex(meshes)
-  local cands = M.candidates(keys)
+  -- Surfaces qui portent la ligne : friction la plus basse parmi celles d'au moins LINE_KEY_MIN_SHARE des points.
+  local onLine, sampled = {}, 0
+  for i = 0, origin.n - 1, M.SAMPLE_EVERY do
+    local x, y, z = origin:pos(i)
+    local k = M.surfaceAt(index, x, y, z)
+    sampled = sampled + 1
+    if k and keys[k] then
+      onLine[k] = (onLine[k] or 0) + 1
+    end
+  end
+  local lineFloor, lineCeil
+  for k, c in pairs(onLine) do
+    if k ~= 'WALL' and c >= M.LINE_KEY_MIN_SHARE * sampled then
+      local f = keys[k].friction
+      lineFloor = lineFloor and math.min(lineFloor, f) or f
+      lineCeil = lineCeil and math.max(lineCeil, f) or f
+    end
+  end
+  local cands = M.candidates(keys, lineFloor, lineCeil)
   if #cands == 0 then
     return nil, { key = 'edges.err.noSurfaces' }
   end
@@ -442,7 +484,9 @@ function M.compute(opts, origin, excluded, job)
       if r.l.n > 0 and c.set[r.l[1]] then
         own = own + 1
       end
-      if edgeFor(r.l, c.set) and edgeFor(r.r, c.set) then
+      -- Bord mesuré, ou route qui continue au-delà de la portée (parkings, voies parallèles des tracés « freeroam » :
+      -- rien à corriger là, mais pas un défaut de l'ensemble).
+      if (edgeFor(r.l, c.set) or (r.l.n > 0 and r.l.full)) and (edgeFor(r.r, c.set) or (r.r.n > 0 and r.r.full)) then
         cover = cover + 1
       end
       if i % 2048 == 0 then

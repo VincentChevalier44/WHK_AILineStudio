@@ -45,7 +45,7 @@ Parcours unique, identique pour tous les circuits :
 
 ### 2.1 Circuit avec ligne IA
 1. **Importer** (écran `Accueil`) : liste des circuits installés avec statut (« Ligne IA saine », « N problèmes », « Ligne décalée », « Pas de ligne IA »). Choix du tracé. À l'import : sauvegarde de l'origine (§6), détection (§7), analyse (§8).
-2. **Diagnostic** (écran `Diagnostic`) : note /100, liste des problèmes filtrable par gravité et par voitures de référence, carte avec repères numérotés, avant/après, fichier modifié. Actions : *Appliquer*, *Ignorer*, *Corriger à la main* (ouvre l'éditeur sur le passage), *Appliquer les corrections sûres*.
+2. **Diagnostic** (écran `Diagnostic`) : note /100, liste des problèmes filtrable par gravité et par voitures de référence, carte avec repères numérotés, avant/après (vues liées, zoom à la molette, déplacement en glissant, double-clic pour recadrer), fichier modifié. Actions : *Appliquer*, *Ignorer*, *Corriger à la main* (ouvre l'éditeur sur le passage), *Appliquer les corrections sûres*.
 3. **Éditer** (écran `Main`, onglet *Stands* = écran `Stands`) : outils, calques, inspecteur du virage, profil du tour.
 4. **Tester, valider, enregistrer** (écran `Verifier`) : contrôles bloquants, comparaison origine/modifiée, test en piste, choix d'enregistrement.
 
@@ -257,7 +257,7 @@ Interface commune : `check(doc, ctx) → { id, severity, title, where = {sFrom, 
 | D14 | Fichier absent ou illisible | §5.1 | Bloquant | création en roulant |
 | D15 | (v1.2) Bords aberrants | `sideLeft + sideRight` > 80 m sur ≥ 100 m d'affilée ; passage étendu de part et d'autre tant que la largeur dépasse la médiane du tour + 10 m | Grave | F15 |
 | D16 | (v1.2) Données de pilotage non calculées | vitesse, gaz, frein et rayon : ≤ 2 valeurs différentes chacun sur tout le tour | Conseil | — |
-| D17 | (v1.2) Bords faux sur tout le tour | aucun ensemble de surfaces ne reproduit les bords du fichier (vrais bords en base « piste », §7.1), fichier plus étroit que la piste (écart signé médian ≥ 1,0 m sur ≥ 60 % des bords), et bords constants (même paire sur ≥ 25 % des points) ou largeur ≤ 40 % de la largeur réelle. Calibrage : 0 sur les 184 lignes installées mesurables | Grave | F17 |
+| D17 | (v1.2) Bords faux sur tout le tour | aucun ensemble de surfaces ne reproduit les bords du fichier (vrais bords en base « piste », §7.1), fichier plus étroit que la piste (écart signé médian ≥ 1,0 m sur ≥ 60 % des bords), et bords constants (même paire sur ≥ 25 % des points) ou largeur ≤ 40 % de la largeur réelle. Calibrage : 0 sur les 184 lignes installées mesurables. Tracés à adhérence réduite (route à 0,7–0,8, « 80 % grip ») : ensembles « route » ajoutés relativement à la friction des surfaces qui portent la ligne (0,93 à 1 fois la plus basse, plafond 1,1 fois la plus haute), et route qui continue au-delà de la portée de 40 m (tracés « freeroam ») comptée comme couverte ; mesuré le 18/12/2026 sur Nordschleife Tourist BTG et BTGW : bords constants de 1,5 m, route réelle de 8,3 m, D17 signalé ; six tracés ordinaires inchangés | Grave | F17 |
 
 - Note qualité : `100 − Σ poids` (Grave 12, À revoir 6, Conseil 3), bornée 0–100.
 - Filtre **voitures de référence** (F1·DRS / GT3 / Tourisme, multi-sélection) : D06, D07 et D10 sont évalués par catégorie ; un problème n'apparaît que pour les catégories cochées.

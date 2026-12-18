@@ -38,8 +38,12 @@ M.TILE_MAX_PX = 256 -- px, côté d'une tuile dans la texture au plus
 M.SUPERSAMPLE = 2 -- prise de vue à 2 fois la résolution de la texture (bords plus lisses), 512 px au plus
 M.SHOT_MAX_PX = 512
 M.PAD_PX = 2 -- px de marge prise autour de chaque tuile (pas de bord échantillonné)
-M.TILES_PER_FRAME = 8 -- tuiles par image au plus
-M.TILES_S = 0.003 -- s de prises par image au plus (temps processeur ; le rendu GPU n'y est pas compté)
+M.TILES_PER_FRAME = 16 -- tuiles par image au plus
+-- s de prises par image au plus (temps processeur ; le rendu GPU n'y est pas compté). Mesuré en jeu (18/12/2026,
+-- Nordschleife) : 1 à 2,5 ms par tuile ; à 3 ms, un détail de 170 tuiles prenait 2,4 s. Le détail n'est pris que
+-- vue immobile : budget plus large.
+M.TILES_S = 0.005
+M.DETAIL_TILES_S = 0.010
 M.CLEAR_M = 3 -- m gardés au-dessus du haut des surfaces de piste de la tuile (arbres masqués)
 M.CLEAR_TREES_M = 60 -- m gardés quand les arbres sont affichés
 M.TREE_FILTERS = { 'shader:ksTree', 'shader:ksGrass', 'tree?', 'TREE?', 'Tree?' }
@@ -543,7 +547,7 @@ local function step(p)
       p.failed = true
       return true
     end
-    if clock() - t0 > M.TILES_S then
+    if clock() - t0 > (p.budget or M.TILES_S) then
       last = i
       break
     end
@@ -699,6 +703,9 @@ function M.draw(view, map, trees)
     and d.mpp >= mpp / M.COVER_TOL
   if not covers and not S.pending and now - S.viewSince >= M.SETTLE_S then
     S.pending = painter(map, x0, z0, x1, z1, mpp, 1)
+    if S.pending then
+      S.pending.budget = M.DETAIL_TILES_S
+    end
     S.detFailed = S.pending == nil
     S.logged = (S.logged or 0) + 1
     if S.detFailed then

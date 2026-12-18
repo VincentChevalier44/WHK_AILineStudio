@@ -547,6 +547,39 @@ return function(test)
     end
   )
 
+  test(
+    'ensembles candidats : adhérence réduite (route à 0,7–0,8) ajoutée, tracés ordinaires inchangés',
+    function()
+      local keys = {
+        ROAD = { friction = 0.7, valid = true },
+        TRM = { friction = 0.8, valid = true },
+        KERB = { friction = 0.65, valid = true },
+        GRASS = { friction = 0.5, valid = true },
+        OUT = { friction = 1.0, valid = true },
+        WALL = { friction = 1.0, valid = true },
+      }
+      local function names(c)
+        local l = {}
+        for k in pairs(c.set) do
+          l[#l + 1] = k
+        end
+        table.sort(l)
+        return table.concat(l, ',')
+      end
+      local plain = te.candidates(keys)
+      t.eq(#plain, #te.FRICTIONS * 2)
+      t.eq(names(plain[1]), 'OUT')
+      -- Friction sous la ligne au-dessus des seuils absolus : exactement les mêmes ensembles.
+      t.eq(#te.candidates(keys, 0.9, 0.98), #plain)
+      local low = te.candidates(keys, 0.7, 0.8)
+      t.eq(#low, (#te.FRICTIONS + #te.LOW_GRIP_RATIOS) * 2)
+      -- Du plus large au plus strict ; plafond relatif : OUT (1,0) écarté des ensembles à adhérence réduite.
+      t.eq(names(low[1]), 'ROAD,TRM')
+      t.eq(names(low[#low]), 'OUT')
+      t.ok(low[1].friction < low[3].friction)
+    end
+  )
+
   test('Nordschleife installée, bords mis à 1,5 m : D17 signalé, F17 retrouve les bords Kunos', function()
     local base = 'D:\\SteamLibrary\\steamapps\\common\\assettocorsa\\content\\tracks'
     local dir = base .. '\\ks_nordschleife\\nordschleife'
