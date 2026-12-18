@@ -48,17 +48,20 @@ M.circumRadius = circumRadius
 ---@param closed boolean
 ---@param i0 integer
 ---@param i1 integer   -- inclus ; i1 < i0 sur une boucle = plage qui passe par la fin
----@param edges table?  -- bords de référence (diagnostics.edgesFromSides ou bords du jeu)
+---@param edges table?  -- bords de référence (diagnostics.edgesFromSides ou bords du jeu) ; edges.sideMargin, si
+---                       présent, donne les bords du document avant retouche et sert à la place de edges.margin
 function M.refresh(doc, closed, i0, i1, edges)
   local n = doc.n
   local p, e = doc.points, doc.extra
   local span = closed and ((i1 - i0) % n) or (i1 - i0)
   if edges then
+    -- Bords du document avant retouche s'ils sont fournis (diagnostics.context), sinon bords de référence.
+    local margin = edges.sideMargin or edges.margin
     for j = 0, span do
       local i = wrap(n, closed, i0 + j)
       local ev = e[i].v
       if ev[F.sideLeft] ~= 0 or ev[F.sideRight] ~= 0 then
-        local s, mL, mR = edges.margin(p[i].x, p[i].z)
+        local s, mL, mR = margin(p[i].x, p[i].z)
         if s then
           -- Au-delà d'un bord, la distance enregistrée est 0 (jamais négative).
           ev[F.sideLeft], ev[F.sideRight] = math.max(0, mL), math.max(0, mR)

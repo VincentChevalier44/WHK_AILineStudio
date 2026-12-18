@@ -791,4 +791,43 @@ return function(test)
     end)
     io.write('    [Nordschleife ', n, ' points] ', table.concat(times, ', '), '\n')
   end)
+
+  test('bords corrigés (F15, F17) gardés par une retouche suivante : F03 sur tout le tour, lissage F04', function()
+    -- Essai en jeu du 18/12/2026, Donington GP : F15 puis F03 (tout le tour) ; F03 recalculait les distances aux
+    -- bords d'après la ligne d'origine et remettait les bords aberrants (393 m) sur 364 points.
+    local pts = synth.stadium(200, 60, 2)
+    for i = 41, 80 do
+      pts[i].side = 200 -- passage aux bords aberrants dans l'origine
+    end
+    local origin = synth.doc(pts, { side = 6 })
+    -- Bords corrigés comme par F15 : 6 m partout, rien d'autre ne change.
+    local fixed = spline.clone(origin)
+    for i = 40, 79 do
+      fixed.extra[i].v[F.sideLeft], fixed.extra[i].v[F.sideRight] = 6, 6
+    end
+    local b = bundleOf(fixed)
+    local ctx = ctxOf(b, origin)
+    local L = geometry.line(fixed, true)
+    local nb =
+      assert(f03.apply(b, { id = 'D03', fixId = 'F03', where = { sFrom = 0, sTo = L.s[fixed.n - 1] } }, ctx, 1))
+    t.ok(nb.fast.n ~= fixed.n, 'tout le tour rééchantillonné')
+    local wmax = 0
+    for i = 0, nb.fast.n - 1 do
+      local v = nb.fast.extra[i].v
+      wmax = math.max(wmax, v[F.sideLeft] + v[F.sideRight])
+    end
+    t.ok(wmax < 12.5, 'bords corrigés gardés après F03 : largeur max ' .. wmax)
+    -- Lissage sur le passage corrigé : distances recalculées, bords corrigés gardés.
+    local b2 = bundleOf(fixed)
+    local nb2 = assert(
+      f04.apply(b2, { id = 'D04', fixId = 'F04', where = { sFrom = L.s[45], sTo = L.s[75] } }, ctxOf(b2, origin), 1)
+    )
+    for i = 40, 79 do
+      local v = nb2.fast.extra[i].v
+      t.ok(v[F.sideLeft] + v[F.sideRight] < 12.5, 'F04 point ' .. i)
+    end
+    -- Document égal à l'origine : référence d'origine, comportement inchangé.
+    local bo = bundleOf(origin)
+    t.eq(ctxOf(bo, origin).edges.sideMargin, nil)
+  end)
 end

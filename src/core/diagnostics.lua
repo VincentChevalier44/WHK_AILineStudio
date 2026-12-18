@@ -28,6 +28,7 @@ M.IDS = {
 }
 M.WEIGHTS = { grave = 12, review = 6, advice = 3, block = 0, info = 0 } -- points retirés à la note (§8)
 M.SEVERITY_ORDER = { block = 1, grave = 2, review = 3, advice = 4, info = 5 }
+M.EDGE_CHANGED_M = 0.5 -- m : écart de largeur (gauche ou droite) au-delà duquel les bords courants ont été changés
 M.UID_ROUND_M = 10 -- m : l'identifiant stable d'un problème arrondit son abscisse (Ignorer survit aux retouches)
 
 ---Module d'un contrôle (nil si absent).
@@ -111,6 +112,38 @@ function M.context(bundle, loaded, opts)
   end
   ctx.origin = { fast = originLine('fast', true), pit = originLine('pit', false) }
   ctx.edges = opts.edges or M.edgesFromSides(ctx.origin.fast)
+  -- Distances aux bords recalculées après un déplacement de points (edit.refresh, edges.sideMargin) : bords de
+  -- l'origine, sauf là où ceux du document courant en diffèrent de plus de EDGE_CHANGED_M (gauche ou droite) : ils
+  -- ont alors été corrigés (F15, F17, marges) et sont gardés. Sans cela, toute retouche ultérieure (F03 sur tout le
+  -- tour, lissage, éditeur) défaisait la correction sans bruit : essai en jeu du 18/12/2026, F15 puis F03 sur
+  -- Donington GP, bords de 393 m revenus sur 364 points. Dans un trou de la ligne courante (F01), les largeurs
+  -- concordent et l'origine reste la référence. Les contrôles (D05, F05, F10, garde de l'éditeur) gardent
+  -- edges.margin, d'après l'origine seule.
+  if ctx.edges and ctx.edges.source == 'sides' and ctx.fast and ctx.fast ~= ctx.origin.fast then
+    local cur = M.edgesFromSides(ctx.fast)
+    if cur then
+      local o = ctx.edges
+      local e = {}
+      for k, v in pairs(o) do
+        e[k] = v
+      end
+      function e.sideMargin(x, z)
+        local po, pc = o.ref:project(x, z), cur.ref:project(x, z)
+        if pc then
+          local cl, cr = cur.widthAt(pc.s)
+          local ol, or_ = nil, nil
+          if po then
+            ol, or_ = o.widthAt(po.s)
+          end
+          if not po or math.abs(cl - ol) > M.EDGE_CHANGED_M or math.abs(cr - or_) > M.EDGE_CHANGED_M then
+            return pc.s, cl - pc.lateral, cr + pc.lateral
+          end
+        end
+        return o.margin(x, z)
+      end
+      ctx.edges = e
+    end
+  end
   ctx.centre = opts.centre
   ctx.calib = opts.calib
   -- Bords réels (PDR §7.1) : état de la mesure sur le modèle physique, distinct de ctx.edges (F02, F10).
