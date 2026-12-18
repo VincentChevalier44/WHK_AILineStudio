@@ -829,5 +829,21 @@ return function(test)
     -- Document égal à l'origine : référence d'origine, comportement inchangé.
     local bo = bundleOf(origin)
     t.eq(ctxOf(bo, origin).edges.sideMargin, nil)
+    -- Écran Diagnostic : correction appliquée, analyse pas encore refaite. Le contexte de l'ancienne analyse décrit
+    -- l'ancien document ; celui qui sert à la correction suivante doit être refait (workspace.fresh).
+    local workspace = require('src/core/workspace')
+    local ws = workspace.new({ loaded = { fast = origin, hints = hints.read('') }, layout = {} })
+    workspace.analyse(ws)
+    workspace.commit(ws, { key = 'x' }, { fast = fixed, hints = ws.bundle.hints })
+    t.eq(workspace.fresh(ws), false)
+    local cx = workspace.fresh(ws) and ws.result.ctx or workspace.context(ws)
+    local nb3 =
+      assert(f03.apply(ws.bundle, { id = 'D03', fixId = 'F03', where = { sFrom = 0, sTo = L.s[fixed.n - 1] } }, cx, 1))
+    local w3 = 0
+    for i = 0, nb3.fast.n - 1 do
+      local v = nb3.fast.extra[i].v
+      w3 = math.max(w3, v[F.sideLeft] + v[F.sideRight])
+    end
+    t.ok(w3 < 12.5, 'contexte refait après la correction : largeur max ' .. w3)
   end)
 end

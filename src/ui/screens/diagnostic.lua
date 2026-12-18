@@ -263,7 +263,9 @@ end
 -- Calcul de l'aperçu (dans une tâche) : bundle corrigé et problème « après » (même contrôle, même passage).
 local function computePreview(ws, p)
   local pv = {}
-  local ctx = ws.result and ws.result.ctx or workspace.context(ws)
+  -- Contexte de la dernière analyse seulement s'il est à jour : sinon (correction appliquée, analyse pas encore
+  -- refaite) il décrit l'ancien document, et ses bords défairaient la correction précédente.
+  local ctx = workspace.fresh(ws) and ws.result.ctx or workspace.context(ws)
   local nb, diff = fixes.apply(p, ws.bundle, ctx, 1)
   if not nb then
     pv.error = diff
@@ -329,7 +331,7 @@ function M.applyFix(app, ws, p, pv)
   if pv and pv.bundle and pv.key == p.uid .. '#' .. ws.version then
     nb, diff = pv.bundle, pv.diff
   else
-    local ctx = ws.result and ws.result.ctx or workspace.context(ws)
+    local ctx = workspace.fresh(ws) and ws.result.ctx or workspace.context(ws)
     nb, diff = fixes.apply(p, ws.bundle, ctx, 1)
   end
   if not nb then
