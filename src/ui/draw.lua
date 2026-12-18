@@ -85,6 +85,12 @@ function M.vf(x, y)
   return vec2(x * scale.k + ox, y * scale.k + oy)
 end
 
+---Passage logique → écran : écran = logique × k + (ox, oy). Pour les boucles de dessin qui calculent elles-mêmes.
+---@return number k, number ox, number oy
+function M.transform()
+  return scale.k, ox, oy
+end
+
 ---Position de la souris en coordonnées logiques (ou nil si indisponible).
 ---@return number?, number?
 function M.mouse()

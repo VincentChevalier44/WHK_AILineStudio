@@ -70,6 +70,7 @@ return function(test)
     local ok, err = pcall(function()
       sm.BATCH = 50
       sm.SETTLE_S = 0
+      sm.VECTOR_MAX = 0 -- textures seulement ; le tracé direct a son propre test
       local r = re()
       local view = view2d.new()
       view:frame(0, 0, 800, 500)
@@ -124,6 +125,62 @@ return function(test)
     fakecsp.uninstall()
     assert(ok, err)
   end)
+
+  test(
+    'fond de carte au zoom : triangles visibles tracés directement à chaque image, sans texture de plus',
+    function()
+      fakecsp.install()
+      local canvases = 0
+      rawset(rawget(_G, 'ui'), 'ExtraCanvas', function()
+        canvases = canvases + 1
+        local cv = {}
+        function cv.update(self, fn)
+          fn(0)
+          return self
+        end
+        function cv.clear(self)
+          return self
+        end
+        function cv.dispose() end
+        return cv
+      end)
+      package.loaded['src/ui/surface_map'] = nil
+      local sm = require('src/ui/surface_map')
+      local ok, err = pcall(function()
+        local r = re()
+        local view = view2d.new()
+        view:frame(0, 0, 800, 500)
+        view:fit({ -10, -10, 210, 70 }, 10)
+        for _ = 1, 500 do
+          sm.draw(view, r)
+          if sm.state(r) == 'ready' then
+            break
+          end
+        end
+        t.eq(sm.state(r), 'ready')
+        local sx, sy = view:toScreen(100, 0) -- sur la route
+        view:zoomAt(sx, sy, 40)
+        local quads = fakecsp.calls.drawImageQuad or 0
+        local a = fakecsp.calls.drawTriangleFilled or 0
+        sm.draw(view, r)
+        local per = (fakecsp.calls.drawTriangleFilled or 0) - a
+        t.ok(per > 0, 'triangles tracés : ' .. per)
+        sm.draw(view, r)
+        t.eq((fakecsp.calls.drawTriangleFilled or 0) - a, 2 * per, 'retracés à chaque image')
+        t.eq(fakecsp.calls.drawImageQuad or 0, quads, 'aucune texture posée')
+        t.eq(canvases, 1, 'aucune texture de détail')
+        -- Seuil plus bas que la zone visible : retour aux textures.
+        sm.VECTOR_MAX = per - 1
+        view:pan(1, 0)
+        sm.draw(view, r)
+        t.ok((fakecsp.calls.drawImageQuad or 0) > quads, 'texture posée au-delà du seuil')
+      end)
+      sm.reset()
+      package.loaded['src/ui/surface_map'] = nil
+      fakecsp.uninstall()
+      assert(ok, err)
+    end
+  )
 
   test('fond de carte sans ui.ExtraCanvas : rien dessiné, calque indisponible', function()
     fakecsp.install()

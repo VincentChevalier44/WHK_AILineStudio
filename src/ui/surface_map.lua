@@ -1,16 +1,20 @@
 -- Fond de la carte 2D (PDR §10.2b) : route, vibreurs, dégagements, herbe, sable, peints dans des textures CSP
 -- (ui.ExtraCanvas) puis posés sous les lignes. Les triangles viennent de src/core/track_surfaces.lua.
 --
--- Deux textures :
---   * vue d'ensemble : tout le circuit, OVERVIEW_MAX_PX au plus sur le grand côté, peinte une fois ;
---   * détail : la zone visible (plus une marge) à la résolution de l'écran, repeinte quand la vue ne bouge plus
---     depuis SETTLE_S et que la vue d'ensemble est trop grossière pour le zoom.
+-- Trois niveaux, selon le zoom :
+--   * vue d'ensemble : tout le circuit dans une texture de OVERVIEW_MAX_PX au plus sur le grand côté, peinte une
+--     fois, réduite avec ses mipmaps (plus fine que l'écran : bords lisses) ;
+--   * détail : la zone visible (plus une marge) dans une texture à la résolution de l'écran, repeinte quand la vue
+--     ne bouge plus depuis SETTLE_S et que la vue d'ensemble est trop grossière pour le zoom ;
+--   * tracé direct : quand la zone visible compte au plus VECTOR_MAX triangles, ils sont tracés à l'écran à chaque
+--     image, nets à tout zoom. Si ce tracé dépasse VECTOR_BUDGET_S plusieurs images de suite, le seuil baisse.
 -- Le peinture se fait par lots de BATCH triangles par image (une texture n'est pas effacée par update()), pour ne
 -- pas figer le jeu. Chaque triangle est élargi de SEAM_PX autour de son centre : sans cela, le lissage des bords
 -- d'ImGui laisse des fils clairs entre deux triangles voisins.
 -- Sans ui.ExtraCanvas (anciennes versions de CSP, tests hors jeu), le calque ne dessine rien.
 local draw = require('src/ui/draw')
 local jobs = require('src/core/jobs')
+local log = require('src/core/log')
 local scale = require('src/ui/scale')
 local theme = require('src/ui/theme')
 local ts = require('src/core/track_surfaces')
@@ -18,7 +22,8 @@ local ts = require('src/core/track_surfaces')
 local M = {}
 local c = theme.c
 
-M.OVERVIEW_MAX_PX = 2048 -- px, grand côté de la vue d'ensemble
+M.OVERVIEW_MAX_PX = 4096 -- px, grand côté de la vue d'ensemble
+M.OVERVIEW_MAX_AREA = 12e6 -- px², surface de la vue d'ensemble au plus (mémoire : 4 octets par px, plus les mips)
 M.OVERVIEW_MIN_MPP = 0.1 -- m/px, finesse maximale de la vue d'ensemble (petits circuits)
 M.DETAIL_MAX_PX = 2048 -- px, grand côté de la texture de détail
 M.DETAIL_GAIN = 1.5 -- détail dès que l'écran est 1,5 fois plus fin que la vue d'ensemble
@@ -30,6 +35,15 @@ M.BATCH_CHECK = 500
 M.OVERVIEW_MIPS = 5 -- niveaux de réduction de la vue d'ensemble (bandes de 1 m sans scintillement)
 M.COVER_TOL = 1.25 -- écart de finesse accepté entre la texture de détail et celle qu'il faudrait
 M.SEAM_PX = 0.5 -- px d'élargissement des triangles
+M.VECTOR_MAX = 30000 -- triangles des cases visibles au plus pour le tracé direct (hors écran : non tracés)
+M.VECTOR_MIN = 2000 -- seuil le plus bas après réglage automatique
+M.VECTOR_BUDGET_S = 0.004 -- s de tracé direct par image au plus
+M.VECTOR_SLOW_FRAMES = 5 -- images lentes de suite avant de baisser le seuil
+M.VECTOR_SEAM_PX = 0.6 -- px d'élargissement en tracé direct
+
+local clock = (os.preciseClock and function()
+  return os.preciseClock()
+end) or os.clock
 
 local S = { re = nil }
 local v1, v2, v3 = nil, nil, nil
@@ -111,10 +125,10 @@ local function step(p, map)
   local x0, z0, k = p.x0, p.z0, 1 / p.mpp
   v1, v2, v3 = v1 or vec2(), v2 or vec2(), v3 or vec2()
   local last = math.min(total, p.pos + M.BATCH)
-  local t0 = os.clock()
+  local t0 = clock()
   p.cv:update(function()
     for j = p.pos + 1, last do
-      if (j - p.pos) % M.BATCH_CHECK == 0 and os.clock() - t0 > M.BATCH_S then
+      if (j - p.pos) % M.BATCH_CHECK == 0 and clock() - t0 > M.BATCH_S then
         last = j - 1
         break
       end
@@ -171,6 +185,93 @@ local function visible(view)
   return x0, z0, x1, z1
 end
 
+-- Tracé direct des triangles visibles. Renvoie faux si la zone en compte trop (on garde les textures).
+local function vector(view, map, vx0, vz0, vx1, vz1)
+  local cell = ts.CELL_M
+  local ckey = ('%d|%d|%d|%d'):format(
+    math.floor(vx0 / cell),
+    math.floor(vz0 / cell),
+    math.floor(vx1 / cell),
+    math.floor(vz1 / cell)
+  )
+  if ckey ~= S.vecKey then
+    -- Estimation avant de construire la liste : nombre de triangles des cases touchées.
+    local n = #map.big
+    for ix = math.floor(vx0 / cell), math.floor(vx1 / cell) do
+      for iz = math.floor(vz0 / cell), math.floor(vz1 / cell) do
+        local list = map.cells[ts.cellKey(ix, iz)]
+        n = n + (list and #list or 0)
+      end
+    end
+    S.vecKey = ckey
+    S.vecList = n <= M.VECTOR_MAX * 2 and ts.query(map, vx0, vz0, vx1, vz1) or nil
+  end
+  local list = S.vecList
+  if not list or #list > M.VECTOR_MAX then
+    return false
+  end
+  local t0 = clock()
+  local sk, ox, oy = draw.transform()
+  local rot = view.rot or 0
+  local co, si = math.cos(rot) * view.k * sk, math.sin(rot) * view.k * sk
+  local bx, by = (view.x + view.w / 2) * sk + ox, (view.y + view.h / 2) * sk + oy
+  local cx, cz = view.cx, view.cz
+  local X, C, cols = map.X, map.C, palette()
+  local e = M.VECTOR_SEAM_PX
+  local l, r = view.x * sk + ox - 2, (view.x + view.w) * sk + ox + 2
+  local top, bot = view.y * sk + oy - 2, (view.y + view.h) * sk + oy + 2
+  v1, v2, v3 = v1 or vec2(), v2 or vec2(), v3 or vec2()
+  for j = 1, #list do
+    local t = list[j]
+    local o = t * 6
+    local dx, dz = X[o] - cx, X[o + 1] - cz
+    local ax, ay = bx + dx * co - dz * si, by + dx * si + dz * co
+    dx, dz = X[o + 2] - cx, X[o + 3] - cz
+    local px, py = bx + dx * co - dz * si, by + dx * si + dz * co
+    dx, dz = X[o + 4] - cx, X[o + 5] - cz
+    local qx, qy = bx + dx * co - dz * si, by + dx * si + dz * co
+    -- Hors de l'écran : pas tracé.
+    if
+      not (
+        (ax < l and px < l and qx < l)
+        or (ax > r and px > r and qx > r)
+        or (ay < top and py < top and qy < top)
+        or (ay > bot and py > bot and qy > bot)
+      )
+    then
+      local gx, gy = (ax + px + qx) / 3, (ay + py + qy) / 3
+      local d = math.sqrt((ax - gx) ^ 2 + (ay - gy) ^ 2)
+      if d > 1e-6 then
+        ax, ay = ax + (ax - gx) / d * e, ay + (ay - gy) / d * e
+      end
+      d = math.sqrt((px - gx) ^ 2 + (py - gy) ^ 2)
+      if d > 1e-6 then
+        px, py = px + (px - gx) / d * e, py + (py - gy) / d * e
+      end
+      d = math.sqrt((qx - gx) ^ 2 + (qy - gy) ^ 2)
+      if d > 1e-6 then
+        qx, qy = qx + (qx - gx) / d * e, qy + (qy - gy) / d * e
+      end
+      v1:set(ax, ay)
+      v2:set(px, py)
+      v3:set(qx, qy)
+      ui.drawTriangleFilled(v1, v2, v3, cols[C[t]])
+    end
+  end
+  -- Garde-fou : tracé trop lent plusieurs images de suite → seuil abaissé pour la session.
+  if clock() - t0 > M.VECTOR_BUDGET_S then
+    S.slow = (S.slow or 0) + 1
+    if S.slow >= M.VECTOR_SLOW_FRAMES and M.VECTOR_MAX > M.VECTOR_MIN then
+      M.VECTOR_MAX = math.max(M.VECTOR_MIN, math.floor(#list * 0.7))
+      S.slow = 0
+      log.info('surfaces.vectorMax', { max = M.VECTOR_MAX })
+    end
+  else
+    S.slow = 0
+  end
+  return true
+end
+
 ---État du fond pour un résultat de mesure des bords réels : 'loading', 'ready' ou 'none'.
 ---@param re table?
 ---@return string
@@ -219,7 +320,8 @@ function M.draw(view, re)
   -- Vue d'ensemble.
   if not S.ov then
     local ext = math.max(map.x1 - map.x0, map.z1 - map.z0)
-    local mpp = math.max(M.OVERVIEW_MIN_MPP, ext / M.OVERVIEW_MAX_PX)
+    local area = math.max(1, (map.x1 - map.x0) * (map.z1 - map.z0))
+    local mpp = math.max(M.OVERVIEW_MIN_MPP, ext / M.OVERVIEW_MAX_PX, math.sqrt(area / M.OVERVIEW_MAX_AREA))
     S.ov = painter(map.x0, map.z0, map.x1, map.z1, mpp, nil, M.OVERVIEW_MIPS)
     if not S.ov then
       S.failed = true
@@ -227,11 +329,19 @@ function M.draw(view, re)
     end
   end
   local busy = not step(S.ov, map)
+  -- Tracé direct dès que la vue d'ensemble serait agrandie et que la zone visible est assez petite.
+  local pxPerM0 = view.k * scale.k
+  if not busy and pxPerM0 > 1 / S.ov.mpp then
+    local vx0, vz0, vx1, vz1 = visible(view)
+    if vector(view, map, vx0, vz0, vx1, vz1) then
+      return
+    end
+  end
   blit(view, S.ov)
   -- Détail : seulement si la vue d'ensemble est trop grossière pour le zoom, et vue immobile.
   local pxPerM = view.k * scale.k
   local key = ('%.3f|%.3f|%.5f|%.4f|%.1f|%.1f'):format(view.cx, view.cz, view.k, view.rot or 0, view.w, view.h)
-  local now = os.clock()
+  local now = clock()
   if key ~= S.viewKey then
     S.viewKey, S.viewSince = key, now
   end
