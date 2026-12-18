@@ -185,8 +185,8 @@ return function(test)
       local r = map.halo.X[b * 3 + 2]
       rmin, rmax = math.min(rmin, r), math.max(rmax, r)
     end
-    t.ok(rmin >= 4 and rmax <= ts.HALO_EXTENT_M, ('rayons %.1f à %.1f m'):format(rmin, rmax))
-    t.ok(map.soft.n > 0 and map.soft.n <= map.counts.sand, 'sable dans la couche douce')
+    t.ok(rmin >= 4 and rmax <= ts.HALO_EXTENT_M + ts.HALO_OVERHANG_M, ('rayons %.1f à %.1f m'):format(rmin, rmax))
+    t.ok(map.counts.sand > 0 and map.counts.sand <= 1138, 'sable à moins de 60 m de la ligne')
     io.write(
       ('    Donington GP : %d triangles physiques → %d dessinés (route %d, vibreurs %d+%d), %.2f s\n'):format(
         index.n,

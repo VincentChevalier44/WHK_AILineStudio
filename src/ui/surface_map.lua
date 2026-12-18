@@ -1,9 +1,9 @@
 -- Fond de la carte 2D (PDR §10.2b) : route, vibreurs, dégagements, herbe, sable, peints dans des textures CSP
 -- (ui.ExtraCanvas) puis posés sous les lignes. Les triangles viennent de src/core/track_surfaces.lua.
 --
--- Couche douce (herbe en halo autour du circuit, sable) : une texture peinte une fois, puis floutée
+-- Couche douce (herbe en halo autour du circuit) : une texture peinte une fois, puis floutée
 -- (gaussianBlurFrom) ; son contenu n'a pas de bord net, elle reste lisse même très agrandie.
--- Couche nette (route, vibreurs, dégagements verts), trois niveaux selon le zoom :
+-- Couche nette (route, vibreurs, dégagements verts, sable), trois niveaux selon le zoom :
 --   * vue d'ensemble : tout le circuit dans une texture de OVERVIEW_MAX_PX au plus sur le grand côté, peinte une
 --     fois, réduite avec ses mipmaps (plus fine que l'écran : bords lisses) ;
 --   * détail : la zone visible (plus une marge) dans une texture à la résolution de l'écran, repeinte quand la vue
@@ -303,7 +303,7 @@ local function ringColors(K)
   return cols
 end
 
--- Couche douce : peintre (emprise du halo et du sable, plus une marge pour le flou).
+-- Couche douce : peintre (emprise du halo, plus une marge pour le flou).
 local function softPainter(map)
   local box = map.softBox
   if not box or box[1] > box[3] or box[2] > box[4] then
@@ -321,21 +321,19 @@ local function softPainter(map)
   return p
 end
 
--- Peint le lot suivant de la couche douce (anneaux du halo, du plus large au plus étroit, puis sable) ; à la
+-- Peint le lot suivant de la couche douce (anneaux du halo, du plus large au plus étroit) ; à la
 -- fin, remplace la texture par sa version floutée. Renvoie vrai quand tout est fait.
 local function stepSoft(p, map)
   if p.done then
     return true
   end
-  local halo, soft = map.halo, map.soft
+  local halo = map.halo
   local K = M.HALO_RINGS
   local nh = halo and halo.n or 0
-  local nr = K * nh
-  local total = nr + (soft and soft.n or 0)
+  local total = K * nh
   local band, k = ts.HALO_BAND_M, 1 / p.mpp
   local x0, z0 = p.x0, p.z0
-  local sand = c.surfSand
-  v1, v2, v3 = v1 or vec2(), v2 or vec2(), v3 or vec2()
+  v1 = v1 or vec2()
   if p.pos < total then
     local last = math.min(total, p.pos + M.BATCH)
     local t0 = clock()
@@ -345,24 +343,11 @@ local function stepSoft(p, map)
           last = j
           break
         end
-        if j < nr then
-          local ring, b = math.floor(j / nh), j % nh
-          local o = b * 3
-          local r = (halo.X[o + 2] + band * (K - ring) / K) * k
-          v1:set((halo.X[o] - x0) * k, (halo.X[o + 1] - z0) * k)
-          ui.drawCircleFilled(v1, r, p.cols[ring + 1], math.max(12, math.min(48, math.ceil(r * 0.5))))
-        else
-          local o = (j - nr) * 6
-          local X = soft.X
-          local ax, ay = (X[o] - x0) * k, (X[o + 1] - z0) * k
-          local bx, by = (X[o + 2] - x0) * k, (X[o + 3] - z0) * k
-          local cx, cy = (X[o + 4] - x0) * k, (X[o + 5] - z0) * k
-          local gx, gy = (ax + bx + cx) / 3, (ay + by + cy) / 3
-          out(v1, ax, ay, gx, gy)
-          out(v2, bx, by, gx, gy)
-          out(v3, cx, cy, gx, gy)
-          ui.drawTriangleFilled(v1, v2, v3, sand)
-        end
+        local ring, b = math.floor(j / nh), j % nh
+        local o = b * 3
+        local r = (halo.X[o + 2] + band * (K - ring) / K) * k
+        v1:set((halo.X[o] - x0) * k, (halo.X[o + 1] - z0) * k)
+        ui.drawCircleFilled(v1, r, p.cols[ring + 1], math.max(12, math.min(48, math.ceil(r * 0.5))))
       end
     end)
     p.pos = last
