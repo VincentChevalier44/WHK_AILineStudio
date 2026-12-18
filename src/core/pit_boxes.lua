@@ -9,9 +9,9 @@
 -- 3. Emplacements candidats de part et d'autre de la rangée, au même pas. Retenu si :
 --    * sol : les FOOT_SAMPLES points de l'empreinte (±FOOT_ALONG_M en long, ±FOOT_ACROSS_M en large) sont sur
 --      une surface trouvée sous les boxes existants ;
---    * murs : aucun mur physique (maillage <chiffres>WALL) à moins de WALL_MIN_M sur le côté, sur la longueur de
---      l'empreinte, entre WALL_FROM_M et WALL_ABOVE_M au-dessus du sol mesuré.
---    Mesure sur Donington GP (18/12/2026) : 19 boxes existants, murs à 4,0 m ; 5 emplacements retenus.
+--    * murs : aucun triangle de mur physique (maillage <chiffres>WALL) dans le volume ±FOOT_ALONG_M en long,
+--      ±WALL_MIN_M sur le côté, de WALL_FROM_M à WALL_ABOVE_M au-dessus du sol mesuré (test du triangle entier :
+--      les murs de Donington font 20 m de haut et n'ont de sommets qu'au pied et au sommet).
 -- 4. Écriture : le fichier d'origine, octet pour octet, avec le nombre d'enfants de la racine augmenté et les
 --    nouveaux nœuds AC_PIT_n ajoutés à la fin (même orientation et même octet « actif » que le dernier box ;
 --    hauteur = sol mesuré + hauteur médiane des boxes existants au-dessus de leur sol). Relu et vérifié.
@@ -28,7 +28,6 @@ M.FOOT_ACROSS_M = 2.0 -- m, demi-largeur de l'empreinte d'un box
 M.WALL_MIN_M = 2.5 -- m, distance latérale minimale à un mur (demi-largeur d'une voiture + 1,5 m)
 M.WALL_FROM_M = 0.1 -- m, hauteur au-dessus du sol à partir de laquelle un mur gêne (un mur plus bas ne dépasse pas)
 M.WALL_ABOVE_M = 3.0 -- m, murs pris en compte au-dessus du sol du box
-M.WALL_STEP_M = 0.5 -- m, pas d'échantillonnage des arêtes des murs
 M.SEARCH_SLOTS = 12 -- emplacements examinés de chaque côté de la rangée
 M.MAX_NODES = 100000 -- nœuds lus au plus
 M.SUFFIX = '_whkpits' -- ajouté au nom du .kn5 réécrit (le fichier copié reste tel quel)
@@ -283,38 +282,73 @@ function M.append(data, tree, add)
   return data:sub(1, off) .. i32bytes(nch + #add) .. data:sub(off + 5) .. table.concat(parts)
 end
 
--- Points des arêtes des murs physiques (x, y, z), échantillonnés tous les WALL_STEP_M.
-local function wallPoints(walls)
-  local pts = {}
+-- Triangles des murs physiques, à plat : { ax, ay, az, bx, by, bz, cx, cy, cz, ymin, ymax }.
+local function wallTris(walls)
+  local tris = {}
   for _, m in ipairs(walls) do
     local v, ix = m.v, m.idx
     for q = 0, m.nIdx - 3, 3 do
-      local tri = { v[ix[q]], v[ix[q + 1]], v[ix[q + 2]] }
-      for s = 1, 3 do
-        local a, b = tri[s], tri[s % 3 + 1]
-        local len = math.sqrt((a.x - b.x) ^ 2 + (a.z - b.z) ^ 2)
-        local n = math.max(1, math.ceil(len / M.WALL_STEP_M))
-        for k = 0, n - 1 do
-          local f = k / n
-          pts[#pts + 1] = { a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f, a.z + (b.z - a.z) * f }
-        end
-      end
+      local a, b, c = v[ix[q]], v[ix[q + 1]], v[ix[q + 2]]
+      tris[#tris + 1] = {
+        a.x,
+        a.y,
+        a.z,
+        b.x,
+        b.y,
+        b.z,
+        c.x,
+        c.y,
+        c.z,
+        math.min(a.y, b.y, c.y),
+        math.max(a.y, b.y, c.y),
+      }
       if q % 3000 == 0 then
         platform.yield()
       end
     end
   end
-  return pts
+  return tris
 end
+
+-- Le triangle (projeté en plan, coordonnées locales u, v) touche-t-il le rectangle |u| ≤ hu, |v| ≤ hv ?
+-- Séparation sur les axes u, v et les normales des trois côtés (un triangle vertical, aplati en segment, est
+-- traité de la même façon).
+local function triHitsRect(u, v, hu, hv)
+  if math.max(u[1], u[2], u[3]) < -hu or math.min(u[1], u[2], u[3]) > hu then
+    return false
+  end
+  if math.max(v[1], v[2], v[3]) < -hv or math.min(v[1], v[2], v[3]) > hv then
+    return false
+  end
+  for k = 1, 3 do
+    local j = k % 3 + 1
+    local nx, ny = v[j] - v[k], u[k] - u[j]
+    if nx ~= 0 or ny ~= 0 then
+      local tmin, tmax = math.huge, -math.huge
+      for q = 1, 3 do
+        local d = u[q] * nx + v[q] * ny
+        tmin, tmax = math.min(tmin, d), math.max(tmax, d)
+      end
+      local r = hu * math.abs(nx) + hv * math.abs(ny)
+      if tmax < -r or tmin > r then
+        return false
+      end
+    end
+  end
+  return true
+end
+
+M.triHitsRect = triHitsRect
 
 ---Emplacements de boxes supplémentaires, mesurés sur le modèle physique.
 ---@param boxes {x:number, y:number, z:number}[]   -- boxes existants, dans l'ordre AC_PIT_0, 1, …
 ---@param need integer
 ---@param index table      -- track_edges.buildIndex des surfaces praticables
 ---@param walls table[]    -- maillages des murs (kn5.Mesh)
----@return {x:number, y:number, z:number, k:integer, wall:number}[] chosen
+---@param opts {existing:boolean?}?  -- existing : contrôle des boxes existants eux-mêmes (contre-épreuve)
+---@return {x:number, y:number, z:number, k:integer}[] chosen
 ---@return table info
-function M.findSlots(boxes, need, index, walls)
+function M.findSlots(boxes, need, index, walls, opts)
   local nb = #boxes
   local info = { boxes = nb, need = need }
   if nb < 2 or need <= 0 then
@@ -380,22 +414,32 @@ function M.findSlots(boxes, need, index, walls)
     return {}, info
   end
   info.lift = lift
-  local pts = wallPoints(walls)
-  local function wallGap(x, y, z)
-    local best = math.huge
-    for q, w in ipairs(pts) do
-      if w[2] > y + M.WALL_FROM_M and w[2] < y + M.WALL_ABOVE_M then
-        local dx, dz = w[1] - x, w[3] - z
-        local du = dx * ux + dz * uz
-        if du > -M.FOOT_ALONG_M and du < M.FOOT_ALONG_M then
-          best = math.min(best, math.abs(dx * vx + dz * vz))
+  local tris = wallTris(walls)
+  -- Un mur gêne si un de ses triangles occupe la bande de hauteur [sol + WALL_FROM_M, sol + WALL_ABOVE_M] et
+  -- touche, en plan, l'empreinte élargie à ±WALL_MIN_M sur le côté (contrôle par triangle entier : un mur haut
+  -- n'a de sommets qu'au pied et au sommet).
+  local function wallFree(x, y, z)
+    local reach = M.FOOT_ALONG_M + M.WALL_MIN_M + 1
+    for q, tr in ipairs(tris) do
+      if tr[11] > y + M.WALL_FROM_M and tr[10] < y + M.WALL_ABOVE_M then
+        local us, vs, near = {}, {}, false
+        for k = 0, 2 do
+          local dx, dz = tr[k * 3 + 1] - x, tr[k * 3 + 3] - z
+          us[k + 1] = dx * ux + dz * uz
+          vs[k + 1] = dx * vx + dz * vz
+          if math.abs(us[k + 1]) < reach or math.abs(vs[k + 1]) < reach then
+            near = true
+          end
+        end
+        if near and triHitsRect(us, vs, M.FOOT_ALONG_M, M.WALL_MIN_M) then
+          return false
         end
       end
       if q % 20000 == 0 then
         platform.yield()
       end
     end
-    return best
+    return true
   end
   -- Prolongement de la rangée : position et hauteur interpolées entre les deux boxes d'extrémité.
   local first, last = along[1], along[#along]
@@ -410,6 +454,23 @@ function M.findSlots(boxes, need, index, walls)
     return bx, by, bz
   end
   local chosen = {}
+  if opts and opts.existing then
+    for _, b in ipairs(boxes) do
+      local ok, floor = true, nil
+      for q, s in ipairs(footprint(b.x, b.y - lift, b.z)) do
+        if not s.key or not keys[s.key] then
+          ok = false
+        end
+        if q == 5 then
+          floor = s.h
+        end
+      end
+      if ok and floor and wallFree(b.x, floor, b.z) then
+        chosen[#chosen + 1] = { x = b.x, y = b.y, z = b.z, k = 0 }
+      end
+    end
+    return chosen, info
+  end
   for d = 1, M.SEARCH_SLOTS do
     for _, k in ipairs({ -d, d }) do
       if #chosen < need then
@@ -424,11 +485,8 @@ function M.findSlots(boxes, need, index, walls)
             floor = s.h
           end
         end
-        if ok and floor then
-          local wg = wallGap(x, floor, z)
-          if wg >= M.WALL_MIN_M then
-            chosen[#chosen + 1] = { x = x, y = floor + lift, z = z, k = k, wall = wg }
-          end
+        if ok and floor and wallFree(x, floor, z) then
+          chosen[#chosen + 1] = { x = x, y = floor + lift, z = z, k = k }
         end
       end
     end

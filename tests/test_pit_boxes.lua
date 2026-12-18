@@ -83,6 +83,16 @@ local function wall(name, x, z0, z1)
   }
 end
 
+-- Mur haut (20 m) parallèle à la rangée, de x0 à x1 en z : deux grands triangles, sommets au pied et au sommet
+-- seulement (comme à Donington).
+local function tallWall(name, x0, x1, z)
+  return {
+    name = name,
+    verts = { { x0, 0, z }, { x1, 0, z }, { x0, 20, z }, { x1, 20, z } },
+    idx = { 0, 1, 2, 1, 3, 2 },
+  }
+end
+
 -- Rangée de 5 boxes (x = -18 … 18, pas 9 m, z = 5, à 1 m du sol) et 9 places de grille.
 local function spawns()
   local nodes = {}
@@ -153,6 +163,7 @@ return function(test)
       local physics = kn5file({
         rect('1PITS', -60, 60, 0, 10, 0),
         wall('1WALL', 27, 0, 10), -- en travers de l'emplacement x = 27
+        tallWall('2WALL', -40, -32, 6.5), -- mur haut à 1,5 m de l'emplacement x = -36
       })
       fs:put(C .. '\\physics.kn5', physics)
       fs:put(C .. '\\spawns.kn5', spawns())
@@ -192,7 +203,7 @@ return function(test)
           t.near(w[15], 5, 1e-3)
         end
       end
-      t.eq(table.concat(xs, ','), '-27,-36,36,-45', 'emplacement x = 27 écarté (mur)')
+      t.eq(table.concat(xs, ','), '-27,36,-45,45', 'emplacements x = 27 et x = -36 écartés (murs)')
       -- Deuxième passage : déjà fait, rien de plus.
       local again = assert(pb.addToCopy({
         copyDir = C,
@@ -208,7 +219,7 @@ return function(test)
     end
   )
 
-  test('Donington GP installé : 5 emplacements sûrs, 24 boxes, fichier relu', function()
+  test('Donington GP installé : 2 emplacements sûrs (murs de 20 m), 21 boxes ; les 19 existants passent', function()
     local te = require('src/core/track_edges')
     local kn5 = require('src/core/kn5_io')
     local root = 'D:\\SteamLibrary\\steamapps\\common\\assettocorsa'
@@ -246,10 +257,15 @@ return function(test)
     local starts = #pb.numbered(tree, 'START')
     t.eq(starts, 30)
     local slots = pb.findSlots(boxes, starts - #boxes, te.buildIndex(meshes), walls)
-    t.eq(#slots, 5)
+    t.eq(#slots, 2)
+    local ks = {}
     for _, s in ipairs(slots) do
-      t.ok(s.wall >= pb.WALL_MIN_M, 'mur ' .. s.wall)
+      ks[#ks + 1] = s.k
     end
+    t.eq(table.concat(ks, ','), '-1,1')
+    -- Contre-épreuve : le même contrôle de sol et de murs accepte les 19 boxes existants.
+    local again = pb.findSlots(boxes, 19, te.buildIndex(meshes), walls, { existing = true })
+    t.eq(#again, 19)
     io.write(('    Donington GP : 19 boxes + %d emplacements sûrs\n'):format(#slots))
   end)
 end
