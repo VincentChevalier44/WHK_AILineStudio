@@ -2,9 +2,12 @@
 -- distances aux vrais bords mesurés sur le modèle physique (src/core/track_edges.lua, base « piste »). Jamais
 -- sûre : à vérifier par le test en piste.
 --
--- Un point sans mesure garde ses bords (aucune valeur inventée, aucune interpolation) ; refus si ces points
--- dépassent MISSING_MAX_SHARE du tour. Seuls sideLeft et sideRight changent ; tout le reste du fichier est
--- identique.
+-- Chaque côté est corrigé seul, s'il est mesuré et plausible (au plus SIDE_MAX_M, et au plus SIDE_FACTOR fois le
+-- bord médian mesuré sur le tour) ; sinon il garde sa valeur
+-- (aucune valeur inventée, aucune interpolation). Zones ouvertes des tracés « freeroam » (Nordschleife Tourist BTG,
+-- 18/12/2026 : nappe de route physique de 40 à 50 m sans herbe sur 13 des 33 km) : bords gardés là, corrigés sur
+-- le reste. Refus si plus de MISSING_MAX_SHARE des points ne sont corrigés d'aucun côté. Seuls sideLeft et
+-- sideRight changent ; tout le reste du fichier est identique.
 local spline = require('src/core/spline_io')
 local platform = require('src/core/platform')
 local te = require('src/core/track_edges')
@@ -13,7 +16,9 @@ local hedit = require('src/core/fixes/hints_edit')
 local M = {}
 local F = spline.F
 
-M.MISSING_MAX_SHARE = 0.05 -- part maximale des points sans mesure
+M.MISSING_MAX_SHARE = 0.5 -- part maximale des points corrigés d'aucun côté
+M.SIDE_MAX_M = 20.0 -- m, bord mesuré au-delà : zone ouverte, non retenu
+M.SIDE_FACTOR = 3.0 -- bord mesuré au-delà de 3 fois le bord médian du tour : zone ouverte, non retenu
 M.CHANGE_EPS_M = 1e-4 -- m, en dessous un bord n'est pas modifié
 M.YIELD_EVERY = 8 -- points mesurés entre deux points de reprise (chaque mesure sonde deux rayons)
 
@@ -39,18 +44,31 @@ function M.apply(bundle, _, ctx, intensity)
   local n = line.n
   local src = bundle.fast.extra
   local k = math.max(0, math.min(1, intensity or 1))
-  local values, missing = {}, 0
+  local raw, sides = {}, {}
   for i = 0, n - 1 do
     local x, y, z = line:pos(i)
     local nx, nz = line:leftNormal(i)
     local l, r = te.measureAt(re, x, y, z, nx, nz)
-    if l and r then
+    l = l and l <= M.SIDE_MAX_M and l or nil
+    r = r and r <= M.SIDE_MAX_M and r or nil
+    raw[i] = { l, r }
+    sides[#sides + 1] = l
+    sides[#sides + 1] = r
+    if i % M.YIELD_EVERY == 0 then
+      platform.yield()
+    end
+  end
+  table.sort(sides)
+  local cap = #sides > 0 and M.SIDE_FACTOR * sides[math.floor(#sides / 2) + 1] or M.SIDE_MAX_M
+  local values, missing = {}, 0
+  for i = 0, n - 1 do
+    local l, r = raw[i][1], raw[i][2]
+    l = l and l <= cap and l or nil
+    r = r and r <= cap and r or nil
+    if l or r then
       values[i] = { l, r }
     else
       missing = missing + 1
-    end
-    if i % M.YIELD_EVERY == 0 then
-      platform.yield()
     end
   end
   if n == 0 or missing > M.MISSING_MAX_SHARE * n then
@@ -62,16 +80,19 @@ function M.apply(bundle, _, ctx, intensity)
     if v then
       local ev0 = src[i].v
       local l0, r0 = ev0[F.sideLeft], ev0[F.sideRight]
-      local l1 = l0 + k * (v[1] - l0)
-      local r1 = r0 + k * (v[2] - r0)
+      -- Côté non mesuré : valeur d'origine gardée telle quelle.
+      local l1 = v[1] and l0 + k * (v[1] - l0) or l0
+      local r1 = v[2] and r0 + k * (v[2] - r0) or r0
       -- Ancienne valeur non finie : remplacée telle quelle (le mélange donnerait NaN).
-      if l0 ~= l0 then
+      if v[1] and l0 ~= l0 then
         l1 = v[1]
       end
-      if r0 ~= r0 then
+      if v[2] and r0 ~= r0 then
         r1 = v[2]
       end
-      if math.abs(l1 - l0) > M.CHANGE_EPS_M or math.abs(r1 - r0) > M.CHANGE_EPS_M or l0 ~= l0 or r0 ~= r0 then
+      local changed = (v[1] and (math.abs(l1 - l0) > M.CHANGE_EPS_M or l0 ~= l0))
+        or (v[2] and (math.abs(r1 - r0) > M.CHANGE_EPS_M or r0 ~= r0))
+      if changed then
         doc = doc or spline.clone(bundle.fast)
         local ev = doc.extra[i].v
         ev[F.sideLeft], ev[F.sideRight] = l1, r1

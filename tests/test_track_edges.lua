@@ -548,6 +548,51 @@ return function(test)
   )
 
   test(
+    'F17 : côté par côté, zones ouvertes et bords non mesurés gardés, refus au-delà de la moitié du tour',
+    function()
+      local pts = synth.stadium(300, 60, 5)
+      local doc = synth.doc(pts)
+      local line = geometry.line(doc, true)
+      local n = line.n
+      local saved = te.measureAt
+      local ok, err = pcall(function()
+        -- Mesures simulées : 4 m de chaque côté ; zone ouverte à gauche (30 m) sur [0,6 n ; 0,8 n[ ; rien à droite sur
+        -- [0,7 n ; 0,8 n[.
+        local idx = {}
+        for i = 0, n - 1 do
+          local x, _, z = line:pos(i)
+          idx[('%.3f|%.3f'):format(x, z)] = i
+        end
+        te.measureAt = function(_, x, _, z)
+          local i = idx[('%.3f|%.3f'):format(x, z)]
+          local l = (i >= 0.6 * n and i < 0.8 * n) and 30 or 4
+          local r = not (i >= 0.7 * n and i < 0.8 * n) and 4 or nil
+          return l, r
+        end
+        local ctx = { fast = line, realEdges = { state = 'ready', result = { usable = true } } }
+        local nb, diff = f17.apply({ fast = doc }, {}, ctx, 1)
+        t.ok(nb, diff and diff.key)
+        for i = 0, n - 1 do
+          local a, b = doc.extra[i].v, nb.fast.extra[i].v
+          local open = i >= 0.6 * n and i < 0.8 * n
+          local noRight = i >= 0.7 * n and i < 0.8 * n
+          t.eq(b[F.sideLeft], open and a[F.sideLeft] or 4, 'gauche ' .. i)
+          t.eq(b[F.sideRight], noRight and a[F.sideRight] or 4, 'droite ' .. i)
+        end
+        -- Plus de la moitié du tour sans mesure : refus, rien n'est modifié.
+        te.measureAt = function()
+          return nil, nil
+        end
+        local nb2, e2 = f17.apply({ fast = doc }, {}, ctx, 1)
+        t.eq(nb2, nil)
+        t.eq(e2.key, 'fix.F17.unmeasured')
+      end)
+      te.measureAt = saved
+      assert(ok, err)
+    end
+  )
+
+  test(
     'ensembles candidats : adhérence réduite (route à 0,7–0,8) ajoutée, tracés ordinaires inchangés',
     function()
       local keys = {
