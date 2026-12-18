@@ -95,6 +95,25 @@ return function(test)
         sm.draw(view, r)
       end
       t.ok(#canvases >= 2, 'texture de détail créée')
+      -- Vue immobile : plus de nouvelle texture, plus de triangle peint.
+      local nc, nt = #canvases, fakecsp.calls.drawTriangleFilled or 0
+      for _ = 1, 100 do
+        sm.draw(view, r)
+      end
+      t.eq(#canvases, nc, 'détail stable')
+      t.eq(fakecsp.calls.drawTriangleFilled or 0, nt, 'rien de repeint')
+      -- Vue très large (écran de 3 500 px) : texture plafonnée, et pourtant stable une fois peinte.
+      view:frame(0, 0, 2400, 900)
+      view:zoomAt(1200, 450, 1.3)
+      for _ = 1, 100 do
+        sm.draw(view, r)
+      end
+      nc, nt = #canvases, fakecsp.calls.drawTriangleFilled or 0
+      for _ = 1, 100 do
+        sm.draw(view, r)
+      end
+      t.eq(#canvases, nc, 'détail stable sur une vue large')
+      t.eq(fakecsp.calls.drawTriangleFilled or 0, nt, 'rien de repeint sur une vue large')
       sm.reset()
       for _, cv in ipairs(canvases) do
         t.eq(cv.disposed, true, 'texture libérée')
