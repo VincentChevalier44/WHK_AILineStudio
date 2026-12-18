@@ -187,7 +187,9 @@ return function(test)
           end
         end
         t.eq(rec.canvases[1].disposed, true, 'ancienne texture libérée')
-        t.eq(rec.shotObjs[before + 1].ref.name, 'root', 'scène entière')
+        local sc = rec.shotObjs[before + 1].ref
+        t.eq(sc.filter, '?', 'maillages du circuit')
+        t.eq(#sc.subtracted, 0, 'rien de retiré')
         t.near(rec.shots[#rec.shots].pos.y, 10 + rv.CLEAR_TREES_M + rv.NEAR_M, 1e-6)
         rv.reset()
         for _, cv in ipairs(rec.canvases) do
@@ -290,6 +292,64 @@ return function(test)
     uninstall()
     assert(ok, err)
   end)
+
+  test(
+    'vue réelle : garde du shader (essai noté, arrêt pendant l’essai précédent = pose sans shader)',
+    function()
+      local mockfs = require('tests/mockfs')
+      local SET = 'D:\\cfg\\whk_ailinestudio'
+      local fs = mockfs.new():install()
+      fs:put(SET .. '\\settings.ini', '')
+      local rec = { canvases = {}, quads = {}, refs = {}, shots = {}, shotObjs = {}, shaded = {} }
+      install(rec)
+      local uiT = rawget(_G, 'ui')
+      local make = uiT.ExtraCanvas
+      rawset(uiT, 'ExtraCanvas', function(size)
+        local cv = make(size)
+        function cv.updateWithShader(self, prm)
+          rec.shaded[#rec.shaded + 1] = { cv = self, prm = prm }
+          rec.guardAtCall = rec.guardAtCall or fs:get(SET .. '\\real_view_shader.txt')
+        end
+        return cv
+      end)
+      package.loaded['src/ui/real_view'] = nil
+      local rv = require('src/ui/real_view')
+      local ok, err = pcall(function()
+        local map = buildMap()
+        local view = view2d.new()
+        view:frame(0, 0, 800, 500)
+        view:fit({ -10, -10, 210, 70 }, 10)
+        local function run()
+          for _ = 1, 400 do
+            rv.draw(view, map, false)
+            if rv.state(map) == 'ready' then
+              break
+            end
+          end
+        end
+        rv.setGuardDir(SET)
+        run()
+        t.eq(rec.guardAtCall, 'trial\n', 'essai noté avant la compilation')
+        t.eq(fs:get(SET .. '\\real_view_shader.txt'), 'ok\n', 'réussite notée')
+        t.ok(#rec.shaded > 0)
+        -- Arrêt simulé pendant l'essai : au lancement suivant, pose sans shader.
+        rv.reset()
+        fs:put(SET .. '\\real_view_shader.txt', 'trial\n')
+        rv.setGuardDir(SET)
+        local n = #rec.shaded
+        run()
+        t.eq(rv.state(map), 'ready')
+        t.eq(#rec.shaded, n, 'plus de shader')
+        t.ok(#rec.quads > 0, 'pose directe')
+      end)
+      rv.setGuardDir(nil)
+      rv.reset()
+      package.loaded['src/ui/real_view'] = nil
+      uninstall()
+      mockfs.uninstall()
+      assert(ok, err)
+    end
+  )
 
   test('vue réelle : une erreur de CSP arrête le calque sans bloquer la carte', function()
     local rec = { canvases = {}, quads = {}, refs = {}, shots = {}, shotObjs = {} }

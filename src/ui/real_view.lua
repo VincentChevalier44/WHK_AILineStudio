@@ -15,7 +15,10 @@
 -- à la résolution de l'écran, reprise SETTLE_S après le dernier mouvement. TILES_PER_FRAME tuiles par image.
 -- Sans ac.GeometryShot (tests hors jeu, anciennes versions de CSP), le calque est indisponible.
 local draw = require('src/ui/draw')
+local atomic = require('src/core/atomic')
 local log = require('src/core/log')
+local paths = require('src/core/paths')
+local platform = require('src/core/platform')
 local scale = require('src/ui/scale')
 local ts = require('src/core/track_surfaces')
 
@@ -73,6 +76,32 @@ end) or os.clock
 
 local S = {}
 
+-- Garde du shader de pose : un shader qui ne compile pas arrête le script sans erreur rattrapable (CSP). Fichier
+-- marqué « trial » avant le premier usage de la session, « ok » après ; « trial » trouvé au lancement = arrêt
+-- pendant l'essai précédent, pose sans shader désormais (éclairage par défaut de CSP).
+M.GUARD_FILE = 'real_view_shader.txt'
+local G = { dir = nil, blocked = false, checked = false }
+
+---Dossier des réglages de l'app, où est noté l'essai du shader (nil : pas de garde, shader permis).
+---@param dir string?
+function M.setGuardDir(dir)
+  G.dir = dir and paths.normalize(dir) or nil
+  G.blocked, G.checked = false, false
+  local path = G.dir and paths.join(G.dir, M.GUARD_FILE)
+  local text = path and platform.exists(path) and platform.readFile(path) or nil
+  if text and text:match('^trial') then
+    G.blocked = true
+    log.warn('realView.shaderDisabled', {})
+  end
+end
+
+local function guardWrite(state)
+  if G.dir and platform.dirExists(G.dir) then
+    return atomic.write(G.dir, paths.join(G.dir, M.GUARD_FILE), state .. '\n')
+  end
+  return true
+end
+
 local function dispose(o)
   if o then
     pcall(function()
@@ -111,11 +140,12 @@ end
 -- rien, le circuit entier (la coupe en hauteur masque encore les arbres au-dessus de CLEAR_M).
 local function scene(trees)
   local root = ac.findNodes('trackRoot:yes')
-  if trees then
-    return root
-  end
   local ok, ref = pcall(function()
+    -- Toujours des maillages (le nœud racine du circuit, essayé avec les arbres affichés, ne rendait presque rien).
     local all = root:findMeshes('?')
+    if trees then
+      return all:size() > 0 and all or nil
+    end
     local before = all:size()
     for _, f in ipairs(M.TREE_FILTERS) do
       pcall(function()
@@ -174,7 +204,7 @@ local function painter(map, x0, z0, x1, z1, mpp, mips)
     cv:clear(rgbm(0, 0, 0, 0))
   end)
   if S.shade == nil then
-    S.shade = cv.updateWithShader ~= nil
+    S.shade = cv.updateWithShader ~= nil and not G.blocked
   end
   local tpx = math.max(8, math.min(M.TILE_MAX_PX, math.floor(M.TILE_MAX_M / mpp)))
   local spx = math.min(M.SHOT_MAX_PX, (tpx + 2 * M.PAD_PX) * M.SUPERSAMPLE)
@@ -354,9 +384,13 @@ local function shootTile(p, t)
       m = nil
     end
   end
-  if not m then
-    -- Repli : image haut = −z, droite = +x, prise couvrant « side » mètres.
-    m = { 0.5, 0.5, 1 / side, 0, 0, 1 / side }
+  if m then
+    S.basis = { m[3] * side, m[4] * side, m[5] * side, m[6] * side }
+  else
+    -- Repli : dernière orientation mesurée valable, sinon droite = +x, bas = +z (mesuré en jeu à Donington),
+    -- prise centrée couvrant « side » mètres.
+    local b = S.basis or { 1, 0, 0, 1 }
+    m = { 0.5, 0.5, b[1] / side, b[2] / side, b[3] / side, b[4] / side }
     S.fallbackUv = true
   end
   if not S.loggedUv then
@@ -366,7 +400,7 @@ local function shootTile(p, t)
       dvdx = m[4] * side,
       dudz = m[5] * side,
       dvdz = m[6] * side,
-      fallback = m[3] == 1 / side,
+      fallback = S.fallbackUv == true,
     })
   end
   local function uv(x, z)
@@ -378,6 +412,13 @@ local function shootTile(p, t)
   -- Pose avec la courbe d'exposition : rectangle de la prise aligné sur les axes (cas d'une caméra verticale).
   local axis = math.abs(m[4]) <= 1e-3 * math.abs(m[3]) and math.abs(m[5]) <= 1e-3 * math.abs(m[6])
   if S.shade and axis then
+    if not G.checked then
+      -- Essai noté avant la première compilation (sans dossier de réglages inscriptible : essai sans garde).
+      local okw, e = guardWrite('trial')
+      if not okw then
+        log.warn('realView.guardWrite', { detail = tostring(e) })
+      end
+    end
     p.cv:updateWithShader({
       p1 = vec2(px0, py0),
       p2 = vec2(px1, py1),
@@ -391,6 +432,10 @@ local function shootTile(p, t)
       },
       shader = M.SHADER,
     })
+    if not G.checked then
+      G.checked = true
+      guardWrite('ok')
+    end
     return true
   end
   if S.shade and not S.loggedRotated then

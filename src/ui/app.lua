@@ -55,6 +55,7 @@ function M.init(opts)
     inGame = g and (tostring(g.circuit) .. '/' .. tostring(g.layout)) or 'non',
   })
   local store = settings.load(opts.settingsDir)
+  require('src/ui/real_view').setGuardDir(opts.settingsDir)
   -- Packs de langue installés chargés avant d'appliquer la langue réglée (sinon retour silencieux à l'anglais).
   local packs = langpacks.new(opts.settingsDir)
   langpacks.scan(packs)
