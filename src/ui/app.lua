@@ -304,6 +304,7 @@ function M.release()
       log.warn('autosave.saveFailed', { detail = tostring(e) })
     end
   end
+  require('src/ui/surface_map').reset()
   log.info('stop')
   log.close()
 end

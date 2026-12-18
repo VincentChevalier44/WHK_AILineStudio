@@ -316,6 +316,20 @@ Interface : `apply(doc, problem, intensity=1.0) → newDoc, diff`. Toujours via 
 ### 10.2 Calques (interrupteurs)
 Ligne de course · Stands et lignes blanches · Zones de freinage · Zones DRS · Repères B · Ligne d'origine (fantôme). Les panneaux lumineux sont toujours affichés comme petits repères, sans calque.
 
+### 10.2b Fond de carte : route, vibreurs, herbe (v1.2, 18/12/2026)
+Calque *Route et vibreurs* (actif par défaut) de la carte 2D de l'éditeur, demandé par l'utilisateur d'après ses maquettes (`WHK-2D-Donington.png`, `WHK-2D-V11.png`) : la forme exacte des surfaces du **modèle physique** du circuit, sous les lignes.
+- Source : les triangles physiques déjà lus pour les bords réels (§7.1, `loaded.realEdges`, lecture seule, aucune relecture des `.kn5`) ; murs exclus. Sans modèle physique lisible, pas de fond (le calque l'indique).
+- Catégories (`src/core/track_surfaces.lua`), d'abord par le nom de la clé de surface, ensuite par ses valeurs physiques ; calibrage sur les 242 clés des 212 `surfaces.ini` installés (18/12/2026) :
+  - vibreur : KERB, CURB, KURB, CRB, KRB, RUMBLE, RMBL ;
+  - bac à sable : SAND, GRAVEL, GRV ;
+  - dégagement vert : GREEN, CARPET, TURF ;
+  - herbe : GRASS, GRS, GRA… (sauf si le nom contient ASPH) ;
+  - sinon : amortissement ≥ 0,05 → bac à sable ; friction < 0,75 → herbe ; friction ≥ 0,85 → route ; reste → « autre » (couleur neutre, jamais une catégorie devinée).
+- Couleurs relevées dans les maquettes : route `2F302C`, vibreur rouge `AD262A` / blanc `DBDBDB`, dégagement `3D6750`, herbe `2A3115`, sable `A99785`, autre `45463F`. Ordre de dessin : herbe, sable, autre, dégagement, route, vibreurs.
+- Bandes des vibreurs : chaque triangle de vibreur est découpé en bandes de 1 m le long de la ligne d'origine (abscisse projetée), rouge et blanc alternés ; forme du vibreur exacte. Triangle dont l'abscisse s'étale sur plus de 200 bandes (projection ambiguë) : rouge uni.
+- Rendu : peint une fois dans une texture (vue d'ensemble, 2048 px au plus), par lots de triangles répartis sur plusieurs images ; au zoom, la zone visible est repeinte dans une seconde texture à la résolution de l'écran quand la vue ne bouge plus. Coût par image hors construction : deux images texturées.
+- Mesures hors jeu (18/12/2026) : Donington GP 126 741 triangles physiques → 147 931 dessinés, 0,23 s, 24 Mo ; Nordschleife 813 028 → 938 532, 0,39 s, 27 Mo gardés. Peinture par lots de 6 000 triangles par image (≈ 25 images à Donington, ≈ 160 à la Nordschleife). **À vérifier en jeu (V-xx)** : coût d'un lot par image, absence de fils entre triangles voisins, mémoire des textures.
+
 ### 10.3 Inspecteur du virage
 Entrée / corde / sortie (km/h), rapport estimé, point de freinage (stepper ±5 m), **vitesse IA sur la zone** (`ai_hints.ini`, 80–110 %), placement à la corde (large ↔ vibreur, ±1,2 m), *Lisser ce virage*, *Revenir à l'origine* (ce virage seulement), liste de tous les virages avec marque « modifié ».
 
@@ -554,6 +568,7 @@ Prises avec l'utilisateur après l'enquête sur Donington GP (`docs/revues/J9.md
 | 4 | Copie visible dans Content Manager | Mode « Nouveau tracé » (§14.1) ; la règle « aucune écriture hors du tracé » est levée pour ce seul mode, à la demande de l'utilisateur. |
 | 6 | Enregistrer un circuit corrigé à part, l'origine restant l'origine (18/12/2026) | « Nouveau tracé » sans modification en cours, remise à l'origine du tracé source, état en jeu affiché (§14.1). Libellé « Nouvelle version » → « Version dans ce tracé » (pris pour une copie). |
 | 7 | Circuit corrigé à part, avec plusieurs tracés (18/12/2026) | Mode « Nouveau circuit » (§14.2), copie complète (l'utilisateur accepte le volume). |
+| 11 | Carte 2D de l'éditeur « au pixel près » : route, vibreurs, herbe, dégagements (18/12/2026) | Fond de carte tiré des triangles du modèle physique, classés par surface (§10.2b). Barrières et autres décors non dessinés (choix de l'utilisateur). |
 | 10 | Bords corrigés par F15 défaits par F03 appliqué ensuite (Donington GP, nouveau tracé enregistré avec des bords de 393 m) | Les distances aux bords recalculées après un déplacement de points suivent les bords du document courant là où ils diffèrent de l'origine de plus de 0,5 m (gauche ou droite), sinon ceux de l'origine ; les contrôles (D05, F05, F10) gardent l'origine. |
 | 9 | Boxes manquants (Donington GP : 19 pour 30 places) | Ajoutés dans une copie « Nouveau circuit » seulement (§14.3), emplacements sûrs uniquement (choix de l'utilisateur) : 21 boxes après le contrôle des murs par triangle. |
 | 8 | Bords faux sur tout le tour (18/12/2026, cas Overtake relayé par la session AdvancedIA) | D17 + F17 (§8, §9) ; vrais bords en base « piste » indépendante du fichier (§7.1). |

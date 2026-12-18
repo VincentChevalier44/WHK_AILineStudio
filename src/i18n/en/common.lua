@@ -39,6 +39,8 @@ return {
   ['map.legend.fast'] = 'Racing line',
   ['map.legend.edgeLeft'] = 'Left edge (distance from the file)',
   ['map.legend.realEdges'] = 'Real edges (physics model)',
+  ['map.legend.kerb'] = 'Kerbs',
+  ['map.legend.runoff'] = 'Run-off',
   ['map.legend.edgeRight'] = 'Right edge (distance from the file)',
   ['map.legend.drs'] = 'DRS zone',
   ['map.legend.pit'] = 'Pit lane',

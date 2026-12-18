@@ -16,6 +16,10 @@ end
 Vec2.__mul = function(a, k)
   return vec2(a.x * k, a.y * k)
 end
+function Vec2:set(x, y)
+  self.x, self.y = x, y
+  return self
+end
 
 local rgbm = setmetatable({}, {
   __call = function(_, r, g, b, m)

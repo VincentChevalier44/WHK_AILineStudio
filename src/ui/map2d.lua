@@ -6,6 +6,7 @@ local i18n = require('src/i18n/init')
 local spline = require('src/core/spline_io')
 local theme = require('src/ui/theme')
 local view2d = require('src/core/view2d')
+local surfaceMap = require('src/ui/surface_map')
 
 local M = {}
 local c = theme.c
@@ -84,6 +85,7 @@ end
 ---@field speed boolean?            -- couleur par vitesse (champ speed, m/s)
 ---@field edges boolean?
 ---@field realEdges {x:number, z:number}[][]?   -- bords réels mesurés sur le modèle physique (morceaux monde)
+---@field surfaces table?          -- fond de carte : résultat de la mesure des bords réels (PDR §10.2b)
 ---@field drs table[]?              -- zones DRS (fractions du tour)
 ---@field highlight {sFrom:number, sTo:number, line:string}?
 ---@field hideFast boolean?   -- ligne de course chargée pour les bords seulement (calque éteint)
@@ -100,6 +102,9 @@ end
 function M.draw(view, L)
   draw.rect(view.x, view.y, view.w, view.h, c.bgField)
   draw.clip(view.x, view.y, view.w, view.h)
+  if L.surfaces then
+    surfaceMap.draw(view, L.surfaces)
+  end
   local fast = L.fast
   local fx, fy, fidx
   if fast and fast.n > 1 then

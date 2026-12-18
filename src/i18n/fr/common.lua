@@ -39,6 +39,8 @@ return {
   ['map.legend.fast'] = 'Ligne de course',
   ['map.legend.edgeLeft'] = 'Bord gauche (distance du fichier)',
   ['map.legend.realEdges'] = 'Bords réels (modèle physique)',
+  ['map.legend.kerb'] = 'Vibreurs',
+  ['map.legend.runoff'] = 'Dégagement',
   ['map.legend.edgeRight'] = 'Bord droit (distance du fichier)',
   ['map.legend.drs'] = 'Zone DRS',
   ['map.legend.pit'] = 'Voie des stands',

@@ -17,6 +17,7 @@ local settings = require('src/core/settings')
 local speedHints = require('src/core/speed_hints')
 local hintsPanel = require('src/ui/hints_panel')
 local spline = require('src/core/spline_io')
+local surfaceMap = require('src/ui/surface_map')
 local theme = require('src/ui/theme')
 local view2d = require('src/core/view2d')
 local widgets = require('src/ui/widgets')
@@ -65,6 +66,7 @@ M.OPTIONS = {
   width = { { 'marginA', 'm', 0.1 }, { 'marginB', 'm', 0.1 }, { 'marginGuard', 'm', 0.1 } },
 }
 M.LAYERS = {
+  { id = 'surface', color = c.kerbRed },
   { id = 'line', color = c.accent },
   { id = 'edges', color = c.edgeLeft },
   { id = 'real', color = c.realEdge },
@@ -84,6 +86,7 @@ local function ui_(app)
       sel = 1,
       view = view2d.new(),
       layers = {
+        surface = true,
         line = true,
         edges = true,
         real = true,
@@ -186,6 +189,26 @@ local function realPieces(ctx)
     return trackEdges.polylines(rs.result)
   end
   return nil
+end
+
+-- Résultat de la mesure des bords réels, s'il est prêt (fond de carte : même s'il n'est pas « fiable » pour les
+-- bords, ses triangles physiques restent justes).
+local function physics(ctx)
+  local rs = ctx and ctx.realEdges
+  return rs and rs.state == 'ready' and rs.result or nil
+end
+
+-- Libellé du calque du fond de carte, avec son état.
+local function surfaceLayerLabel(rs)
+  local base = t('editor.layer.surface')
+  local st = (rs and rs.state == 'error') and 'none'
+    or surfaceMap.state(rs and rs.state == 'ready' and rs.result or nil)
+  if st == 'none' and rs and rs.state ~= 'loading' then
+    return base .. ' · ' .. t('editor.layer.surfaceNone')
+  elseif st ~= 'ready' then
+    return base .. ' · ' .. t('editor.layer.surfaceLoading')
+  end
+  return base
 end
 
 -- Libellé du calque des bords réels, avec l'état de la mesure (loaded.realEdges).
@@ -295,7 +318,9 @@ local function leftRail(app, x, y, w, h)
     local on = u.layers[l.id]
     draw.rect(px0, cy + 9, 10, 4, l.color)
     draw.textBox(
-      l.id == 'real' and realLayerLabel(realState) or t('editor.layer.' .. l.id),
+      l.id == 'real' and realLayerLabel(realState)
+        or l.id == 'surface' and surfaceLayerLabel(realState)
+        or t('editor.layer.' .. l.id),
       'body',
       12,
       px0 + 16,
@@ -690,6 +715,7 @@ local function center(app, ws, d, x, y, w, h)
     edges = u.layers.edges,
     drs = u.layers.drs and d.ctx.drs or nil,
     realEdges = u.layers.real and realPieces(d.ctx) or nil,
+    surfaces = u.layers.surface and physics(d.ctx) or nil,
     markers = {},
     ranges = {},
     polylines = {},
@@ -800,6 +826,11 @@ local function center(app, ws, d, x, y, w, h)
   end
   map2d.speedLegend(v.x + 12, v.y + v.h - 30, 160)
   local extra = {}
+  if L.surfaces then
+    for _, e in ipairs(surfaceMap.legend(t)) do
+      extra[#extra + 1] = e
+    end
+  end
   if u.layers.brake and u.layers.line then
     extra[#extra + 1] = { alpha(c.brake, 0.45), t('map.legend.brake'), 6 }
   end

@@ -41,6 +41,14 @@ M.c = {
   edgeLeft = hex('E2E8EB'), -- bord gauche de la piste (carte)
   edgeRight = hex('FF7FD0'), -- bord droit de la piste (carte)
   realEdge = hex('5EE08A'), -- bords réels mesurés sur le modèle physique (carte)
+  -- Fond de carte (PDR §10.2b), couleurs relevées dans les maquettes de l'utilisateur.
+  surfRoad = hex('2F302C'),
+  surfGreen = hex('3D6750'),
+  surfGrass = hex('2A3115'),
+  surfSand = hex('A99785'),
+  surfOther = hex('45463F'),
+  kerbRed = hex('AD262A'),
+  kerbWhite = hex('DBDBDB'),
   marker = hex('6A7880'),
   amberTop = hex('FFC860'),
   amberBottom = hex('C98400'),

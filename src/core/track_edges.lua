@@ -42,10 +42,10 @@ M.COVER_MIN_SHARE = 0.95 -- part minimale des points où les deux bords sont mes
 M.YIELD_EVERY = 8 -- points sondés entre deux points de reprise
 M.TRI_BATCH = 4000 -- triangles indexés entre deux points de reprise
 
----Lit les clés de surfaces (KEY, FRICTION, IS_VALID_TRACK) d'un ou plusieurs surfaces.ini ; les suivants
----remplacent les précédents, clé par clé.
+---Lit les clés de surfaces (KEY, FRICTION, IS_VALID_TRACK, DAMPING) d'un ou plusieurs surfaces.ini ; les suivants
+---remplacent les précédents, clé par clé. DAMPING sert seulement au fond de carte (track_surfaces).
 ---@param texts string[]
----@return table<string, {friction:number, valid:boolean}>
+---@return table<string, {friction:number, valid:boolean, damping:number}>
 function M.surfaceKeys(texts)
   local keys = {}
   for _, text in ipairs(texts) do
@@ -56,6 +56,7 @@ function M.surfaceKeys(texts)
         keys[k:upper()] = {
           friction = tonumber(ini.get(doc, sec.name, 'FRICTION') or '') or 0,
           valid = (tonumber(ini.get(doc, sec.name, 'IS_VALID_TRACK') or '') or 0) ~= 0,
+          damping = tonumber(ini.get(doc, sec.name, 'DAMPING') or '') or 0,
         }
       end
     end
@@ -515,6 +516,7 @@ function M.compute(opts, origin, excluded, job)
   table.sort(surfaces)
   return {
     index = index,
+    keys = keys,
     set = best.cand.set,
     broad = broad,
     surfaces = surfaces,
