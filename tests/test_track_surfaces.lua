@@ -178,6 +178,15 @@ return function(test)
     t.ok(map.counts.kerbRed > 1000 and map.counts.kerbWhite > 1000, 'bandes rouges et blanches')
     t.ok(map.counts.green > 0 and map.counts.grass > 0 and map.counts.sand > 0, 'dégagement, herbe, sable')
     t.eq(map.counts.other, 0, 'aucune clé de Donington en « autre »')
+    -- Halo d'herbe : un disque tous les 4 m, rayon borné par l'écart latéral pris en compte.
+    t.eq(map.halo.n, math.ceil(line.total / ts.HALO_BIN_M))
+    local rmin, rmax = math.huge, 0
+    for b = 0, map.halo.n - 1 do
+      local r = map.halo.X[b * 3 + 2]
+      rmin, rmax = math.min(rmin, r), math.max(rmax, r)
+    end
+    t.ok(rmin >= 4 and rmax <= ts.HALO_EXTENT_M, ('rayons %.1f à %.1f m'):format(rmin, rmax))
+    t.ok(map.soft.n > 0 and map.soft.n <= map.counts.sand, 'sable dans la couche douce')
     io.write(
       ('    Donington GP : %d triangles physiques → %d dessinés (route %d, vibreurs %d+%d), %.2f s\n'):format(
         index.n,

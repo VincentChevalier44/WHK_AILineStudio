@@ -1,7 +1,9 @@
 -- Fond de la carte 2D (PDR §10.2b) : route, vibreurs, dégagements, herbe, sable, peints dans des textures CSP
 -- (ui.ExtraCanvas) puis posés sous les lignes. Les triangles viennent de src/core/track_surfaces.lua.
 --
--- Trois niveaux, selon le zoom :
+-- Couche douce (herbe en halo autour du circuit, sable) : une texture peinte une fois, puis floutée
+-- (gaussianBlurFrom) ; son contenu n'a pas de bord net, elle reste lisse même très agrandie.
+-- Couche nette (route, vibreurs, dégagements verts), trois niveaux selon le zoom :
 --   * vue d'ensemble : tout le circuit dans une texture de OVERVIEW_MAX_PX au plus sur le grand côté, peinte une
 --     fois, réduite avec ses mipmaps (plus fine que l'écran : bords lisses) ;
 --   * détail : la zone visible (plus une marge) dans une texture à la résolution de l'écran, repeinte quand la vue
@@ -41,6 +43,12 @@ M.VECTOR_BUDGET_S = 0.004 -- s de tracé direct par image au plus
 M.VECTOR_SLOW_FRAMES = 5 -- images lentes de suite avant de baisser le seuil
 M.VECTOR_SEAM_PX = 0.6 -- px d'élargissement en tracé direct
 M.LOG_DETAILS = 5 -- textures de détail notées dans le journal par circuit (essais en jeu)
+M.SOFT_MAX_PX = 2048 -- px, grand côté de la couche douce
+M.SOFT_MAX_AREA = 4e6 -- px², surface de la couche douce au plus
+M.SOFT_MIN_MPP = 0.25 -- m/px, finesse maximale de la couche douce
+M.SOFT_BLUR = 15 -- px, noyau du flou (7, 15, 23, 35, 63 ou 127)
+M.SOFT_MARGIN_M = 10 -- m ajoutés autour de la couche douce (le flou déborde)
+M.HALO_RINGS = 8 -- anneaux du dégradé de l'herbe, du fond vers l'herbe
 
 local clock = (os.preciseClock and function()
   return os.preciseClock()
@@ -74,7 +82,7 @@ function M.reset()
   if S.job then
     S.job:cancel()
   end
-  for _, k in ipairs({ 'ov', 'det', 'pending' }) do
+  for _, k in ipairs({ 'ov', 'det', 'pending', 'soft' }) do
     dispose(S[k] and S[k].cv)
   end
   S = { re = nil }
@@ -103,7 +111,18 @@ local function painter(x0, z0, x1, z1, mpp, list, mips)
   if not cv then
     return nil
   end
-  return { cv = cv, x0 = x0, z0 = z0, x1 = x0 + w * mpp, z1 = z0 + h * mpp, mpp = mpp, list = list, pos = 0 }
+  return {
+    cv = cv,
+    w = w,
+    h = h,
+    x0 = x0,
+    z0 = z0,
+    x1 = x0 + w * mpp,
+    z1 = z0 + h * mpp,
+    mpp = mpp,
+    list = list,
+    pos = 0,
+  }
 end
 
 -- Un sommet élargi de SEAM_PX à partir du centre (gx, gy) du triangle.
@@ -273,6 +292,104 @@ local function vector(view, map, vx0, vz0, vx1, vz1)
   return true
 end
 
+-- Couleurs des anneaux du halo : du fond de la carte (extérieur) à l'herbe (intérieur).
+local function ringColors(K)
+  local a, b = c.bgField, c.surfGrass
+  local cols = {}
+  for k = 1, K do
+    local t = (k / K) ^ 0.8
+    cols[k] = rgbm(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, 1)
+  end
+  return cols
+end
+
+-- Couche douce : peintre (emprise du halo et du sable, plus une marge pour le flou).
+local function softPainter(map)
+  local box = map.softBox
+  if not box or box[1] > box[3] or box[2] > box[4] then
+    return nil
+  end
+  local m = M.SOFT_MARGIN_M
+  local x0, z0, x1, z1 = box[1] - m, box[2] - m, box[3] + m, box[4] + m
+  local ext = math.max(x1 - x0, z1 - z0)
+  local area = (x1 - x0) * (z1 - z0)
+  local mpp = math.max(M.SOFT_MIN_MPP, ext / M.SOFT_MAX_PX, math.sqrt(area / M.SOFT_MAX_AREA))
+  local p = painter(x0, z0, x1, z1, mpp, nil)
+  if p then
+    p.cols = ringColors(M.HALO_RINGS)
+  end
+  return p
+end
+
+-- Peint le lot suivant de la couche douce (anneaux du halo, du plus large au plus étroit, puis sable) ; à la
+-- fin, remplace la texture par sa version floutée. Renvoie vrai quand tout est fait.
+local function stepSoft(p, map)
+  if p.done then
+    return true
+  end
+  local halo, soft = map.halo, map.soft
+  local K = M.HALO_RINGS
+  local nh = halo and halo.n or 0
+  local nr = K * nh
+  local total = nr + (soft and soft.n or 0)
+  local band, k = ts.HALO_BAND_M, 1 / p.mpp
+  local x0, z0 = p.x0, p.z0
+  local sand = c.surfSand
+  v1, v2, v3 = v1 or vec2(), v2 or vec2(), v3 or vec2()
+  if p.pos < total then
+    local last = math.min(total, p.pos + M.BATCH)
+    local t0 = clock()
+    p.cv:update(function()
+      for j = p.pos, last - 1 do
+        if (j - p.pos) % M.BATCH_CHECK == M.BATCH_CHECK - 1 and clock() - t0 > M.BATCH_S then
+          last = j
+          break
+        end
+        if j < nr then
+          local ring, b = math.floor(j / nh), j % nh
+          local o = b * 3
+          local r = (halo.X[o + 2] + band * (K - ring) / K) * k
+          v1:set((halo.X[o] - x0) * k, (halo.X[o + 1] - z0) * k)
+          ui.drawCircleFilled(v1, r, p.cols[ring + 1], math.max(12, math.min(48, math.ceil(r * 0.5))))
+        else
+          local o = (j - nr) * 6
+          local X = soft.X
+          local ax, ay = (X[o] - x0) * k, (X[o + 1] - z0) * k
+          local bx, by = (X[o + 2] - x0) * k, (X[o + 3] - z0) * k
+          local cx, cy = (X[o + 4] - x0) * k, (X[o + 5] - z0) * k
+          local gx, gy = (ax + bx + cx) / 3, (ay + by + cy) / 3
+          out(v1, ax, ay, gx, gy)
+          out(v2, bx, by, gx, gy)
+          out(v3, cx, cy, gx, gy)
+          ui.drawTriangleFilled(v1, v2, v3, sand)
+        end
+      end
+    end)
+    p.pos = last
+    if last < total then
+      return false
+    end
+  end
+  -- Flou : nouvelle texture remplie par la version floutée de la première, qui est libérée.
+  local blurred = canvas(p.w, p.h, M.OVERVIEW_MIPS)
+  local ok = blurred
+    and pcall(function()
+      blurred:gaussianBlurFrom(p.cv, M.SOFT_BLUR)
+      blurred:mipsUpdate()
+    end)
+  if ok then
+    dispose(p.cv)
+    p.cv = blurred
+  else
+    dispose(blurred)
+    pcall(function()
+      p.cv:mipsUpdate()
+    end)
+  end
+  p.done = true
+  return true
+end
+
 ---État du fond pour un résultat de mesure des bords réels : 'loading', 'ready' ou 'none'.
 ---@param re table?
 ---@return string
@@ -283,7 +400,8 @@ function M.state(re)
   if S.re == re and S.failed then
     return 'none'
   elseif S.re == re and S.map then
-    return (S.map.n == 0 or (S.ov and S.ov.pos >= S.map.n)) and 'ready' or 'loading'
+    local softDone = not S.soft or S.soft.done
+    return (softDone and (S.map.n == 0 or (S.ov and S.ov.pos >= S.map.n))) and 'ready' or 'loading'
   end
   return 'loading'
 end
@@ -315,7 +433,24 @@ function M.draw(view, re)
     return
   end
   local map = S.map
-  if S.failed or not map or map.n == 0 then
+  if S.failed or not map then
+    return
+  end
+  -- Couche douce d'abord (herbe, sable), sous tout le reste.
+  if S.soft == nil then
+    S.soft = softPainter(map) or false
+    S.softT0 = clock()
+  end
+  if S.soft then
+    if not S.soft.done then
+      if not stepSoft(S.soft, map) then
+        return
+      end
+      log.info('surfaces.soft', { s = clock() - S.softT0, mpp = S.soft.mpp })
+    end
+    blit(view, S.soft)
+  end
+  if map.n == 0 then
     return
   end
   -- Vue d'ensemble.

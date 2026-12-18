@@ -6,6 +6,12 @@
 -- Classement (calibré le 18/12/2026 sur les 242 clés des 212 surfaces.ini installés) : d'abord le nom de la clé,
 -- ensuite ses valeurs physiques ; une clé que rien ne classe va en « autre » (couleur neutre), jamais devinée.
 --
+-- Deux couches (retour de l'utilisateur en jeu, 18/12/2026, maquettes WHK-2D) :
+--   * nette : route, vibreurs, dégagements verts, autres surfaces, tracés tels quels ;
+--   * douce : herbe et sable. Les contours du modèle physique y sont en marches de 1 à 2 m (maillage du terrain) :
+--     l'herbe n'est donc pas tirée du modèle mais d'une bande (« halo ») qui suit le circuit et ses dégagements, en
+--     disques le long de la ligne d'origine ; le sable garde ses triangles. Le dessin adoucit cette couche (flou).
+--
 -- Vibreurs : chaque triangle est découpé en bandes de STRIPE_M le long de la ligne d'origine (abscisse projetée,
 -- linéaire sur le triangle), rouge et blanc alternés. La forme du vibreur reste exacte : les bandes sont prises à
 -- l'intérieur du triangle (découpe d'un polygone convexe par deux droites d'abscisse).
@@ -22,6 +28,11 @@ M.SAND_DAMPING_MIN = 0.05 -- amortissement à partir duquel une surface inconnue
 M.GRASS_FRICTION_MAX = 0.75 -- friction sous laquelle une surface inconnue est de l'herbe
 M.ROAD_FRICTION_MIN = 0.85 -- friction à partir de laquelle une surface inconnue est de la route
 M.YIELD_EVERY = 4000 -- triangles traités entre deux points de reprise
+M.HALO_BIN_M = 4 -- m, pas des disques du halo le long de la ligne
+M.HALO_EXTENT_M = 60 -- m, écart latéral au-delà duquel une surface n'élargit plus le halo (ni le sable dessiné)
+M.HALO_DEFAULT_M = 8 -- m, demi-largeur prise là où aucune surface n'est mesurée
+M.HALO_SMOOTH_BINS = 2 -- pas voisins pris en compte de chaque côté (bande sans à-coups)
+M.HALO_BAND_M = 22 -- m, largeur de l'herbe au-delà des surfaces (dégradé vers le fond)
 
 -- Couleurs (indices) dans l'ordre de dessin. kerbWhite suit kerbRed : les deux sont des vibreurs.
 M.COLORS = { 'grass', 'sand', 'other', 'green', 'road', 'kerbRed', 'kerbWhite' }
@@ -152,7 +163,10 @@ end
 ---@field z1 number
 ---@field cells table<integer, integer[]>   -- triangles par case (ordre de dessin)
 ---@field big integer[]          -- triangles trop grands pour la grille
----@field counts table<string, integer>     -- triangles par couleur
+---@field counts table<string, integer>     -- triangles par couleur (grass : vus, non dessinés ; sand : couche douce)
+---@field halo {n:integer, X:ffi.cdata*}    -- disques du halo d'herbe : x, z, rayon (m), sans la bande
+---@field soft {n:integer, X:ffi.cdata*}    -- triangles de sable (couche douce)
+---@field softBox number[]                  -- emprise de la couche douce { x0, z0, x1, z1 }
 
 local function cellKey(ix, iz)
   return ix * 1000003 + iz
@@ -179,34 +193,93 @@ function M.build(index, keys, line)
     local pr = line:project(x, z)
     return pr and pr.s or 0 / 0
   end
+  local soft = buffer() -- sable (couche douce)
+  local seen = { grass = 0 }
+  -- Étendue latérale des surfaces par pas de HALO_BIN_M (halo d'herbe).
+  local nbins = (line and total > 0) and math.max(1, math.ceil(total / M.HALO_BIN_M)) or 0
+  local lo, hi = {}, {}
+  local EXT = M.HALO_EXTENT_M
+  -- Renvoie l'écart latéral du centre du triangle (nil sans ligne) et élargit le pas où il tombe.
+  local function extent(ax, az, bx, bz, cx, cz)
+    if nbins == 0 then
+      return nil
+    end
+    local gx, gz = (ax + bx + cx) / 3, (az + bz + cz) / 3
+    local pr = line:project(gx, gz)
+    if not pr then
+      return nil
+    end
+    local lat = pr.lateral
+    if math.abs(lat) > EXT then
+      return lat
+    end
+    -- Écart latéral des sommets : celui du centre plus leur décalage sur la normale gauche.
+    local nx, nz = line:leftNormal(pr.i)
+    local la = lat + (ax - gx) * nx + (az - gz) * nz
+    local lb = lat + (bx - gx) * nx + (bz - gz) * nz
+    local lc = lat + (cx - gx) * nx + (cz - gz) * nz
+    local mn = math.max(-EXT, math.min(la, lb, lc))
+    local mx = math.min(EXT, math.max(la, lb, lc))
+    local b = math.floor(pr.s / M.HALO_BIN_M) % nbins
+    lo[b] = math.min(lo[b] or 0, mn)
+    hi[b] = math.max(hi[b] or 0, mx)
+    return lat
+  end
   for t = 0, (index.n or 0) - 1 do
     local o = t * 9
     local ax, az, bx, bz, cx, cz = P[o], P[o + 2], P[o + 3], P[o + 5], P[o + 6], P[o + 8]
     local ok = ax == ax and az == az and bx == bx and bz == bz and cx == cx and cz == cz
     local c = cls[kid[t]]
     if ok and c then
-      if c == 'kerb' then
-        if line and total > 0 then
-          local sa, sb, sc = sOf(ax, az), sOf(bx, bz), sOf(cx, cz)
-          -- Triangle à cheval sur la ligne de départ : abscisses ramenées du même côté.
-          local lo, hi = math.min(sa, sb, sc), math.max(sa, sb, sc)
-          if hi - lo > total / 2 then
-            sa = sa < total / 2 and sa + total or sa
-            sb = sb < total / 2 and sb + total or sb
-            sc = sc < total / 2 and sc + total or sc
-          end
-          stripes(bufs, ax, az, sa, bx, bz, sb, cx, cz, sc, M.STRIPE_M)
-        else
-          push(bufs[ORDER.kerbRed], ax, az, bx, bz, cx, cz, ORDER.kerbRed)
+      if c == 'grass' then
+        seen.grass = seen.grass + 1
+      elseif c == 'sand' then
+        local lat = extent(ax, az, bx, bz, cx, cz)
+        if not lat or math.abs(lat) <= EXT then
+          push(soft, ax, az, bx, bz, cx, cz, ORDER.sand)
         end
       else
-        local col = ORDER[c]
-        push(bufs[col], ax, az, bx, bz, cx, cz, col)
+        extent(ax, az, bx, bz, cx, cz)
+        if c == 'kerb' then
+          if line and total > 0 then
+            local sa, sb, sc = sOf(ax, az), sOf(bx, bz), sOf(cx, cz)
+            -- Triangle à cheval sur la ligne de départ : abscisses ramenées du même côté.
+            local smin, smax = math.min(sa, sb, sc), math.max(sa, sb, sc)
+            if smax - smin > total / 2 then
+              sa = sa < total / 2 and sa + total or sa
+              sb = sb < total / 2 and sb + total or sb
+              sc = sc < total / 2 and sc + total or sc
+            end
+            stripes(bufs, ax, az, sa, bx, bz, sb, cx, cz, sc, M.STRIPE_M)
+          else
+            push(bufs[ORDER.kerbRed], ax, az, bx, bz, cx, cz, ORDER.kerbRed)
+          end
+        else
+          local col = ORDER[c]
+          push(bufs[col], ax, az, bx, bz, cx, cz, col)
+        end
       end
     end
     if t % M.YIELD_EVERY == 0 then
       platform.yield()
     end
+  end
+  -- Halo : un disque par pas, couvrant l'étendue latérale lissée sur les pas voisins.
+  local halo = { n = nbins, X = ffi.new('float[?]', math.max(1, nbins * 3)) }
+  for b = 0, nbins - 1 do
+    local l, h = nil, nil
+    for k = -M.HALO_SMOOTH_BINS, M.HALO_SMOOTH_BINS do
+      local q = (b + k) % nbins
+      if lo[q] then
+        l, h = math.min(l or 0, lo[q]), math.max(h or 0, hi[q])
+      end
+    end
+    l, h = l or -M.HALO_DEFAULT_M, h or M.HALO_DEFAULT_M
+    local s = math.min(total, (b + 0.5) * M.HALO_BIN_M)
+    local px, _, pz = line:pointAt(s)
+    local nx, nz = line:leftNormal((line:locate(s)))
+    local mid = (l + h) / 2
+    halo.X[b * 3], halo.X[b * 3 + 1], halo.X[b * 3 + 2] = px + nx * mid, pz + nz * mid, (h - l) / 2
   end
   -- Concaténation dans l'ordre de dessin.
   local n = 0
@@ -268,7 +341,33 @@ function M.build(index, keys, line)
       platform.yield()
     end
   end
-  return { n = n, X = X, C = C, x0 = x0, z0 = z0, x1 = x1, z1 = z1, cells = cells, big = big, counts = counts }
+  counts.grass, counts.sand = seen.grass, soft.n
+  -- Emprise de la couche douce : disques du halo élargis de la bande d'herbe, et sable.
+  local sx0, sz0, sx1, sz1 = x0, z0, x1, z1
+  local band = M.HALO_BAND_M
+  for b = 0, halo.n - 1 do
+    local hx, hz, r = halo.X[b * 3], halo.X[b * 3 + 1], halo.X[b * 3 + 2] + band
+    sx0, sz0, sx1, sz1 = math.min(sx0, hx - r), math.min(sz0, hz - r), math.max(sx1, hx + r), math.max(sz1, hz + r)
+  end
+  for q = 0, soft.n * 6 - 1, 2 do
+    local x, z = soft.X[q], soft.X[q + 1]
+    sx0, sz0, sx1, sz1 = math.min(sx0, x), math.min(sz0, z), math.max(sx1, x), math.max(sz1, z)
+  end
+  return {
+    n = n,
+    X = X,
+    C = C,
+    x0 = x0,
+    z0 = z0,
+    x1 = x1,
+    z1 = z1,
+    cells = cells,
+    big = big,
+    counts = counts,
+    halo = halo,
+    soft = { n = soft.n, X = soft.X },
+    softBox = { sx0, sz0, sx1, sz1 },
+  }
 end
 
 ---Triangles dont l'emprise touche le rectangle monde [x0, x1] × [z0, z1], dans l'ordre de dessin, sans doublon.

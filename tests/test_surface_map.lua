@@ -160,6 +160,7 @@ return function(test)
         t.eq(sm.state(r), 'ready')
         local sx, sy = view:toScreen(100, 0) -- sur la route
         view:zoomAt(sx, sy, 40)
+        local nc0 = canvases
         local quads = fakecsp.calls.drawImageQuad or 0
         local a = fakecsp.calls.drawTriangleFilled or 0
         sm.draw(view, r)
@@ -167,13 +168,14 @@ return function(test)
         t.ok(per > 0, 'triangles tracés : ' .. per)
         sm.draw(view, r)
         t.eq((fakecsp.calls.drawTriangleFilled or 0) - a, 2 * per, 'retracés à chaque image')
-        t.eq(fakecsp.calls.drawImageQuad or 0, quads, 'aucune texture posée')
-        t.eq(canvases, 1, 'aucune texture de détail')
+        t.eq((fakecsp.calls.drawImageQuad or 0) - quads, 2, 'seule la couche douce posée (deux images)')
+        t.eq(canvases, nc0, 'aucune texture de détail')
         -- Seuil plus bas que la zone visible : retour aux textures.
         sm.VECTOR_MAX = per - 1
         view:pan(1, 0)
+        local q1 = fakecsp.calls.drawImageQuad or 0
         sm.draw(view, r)
-        t.ok((fakecsp.calls.drawImageQuad or 0) > quads, 'texture posée au-delà du seuil')
+        t.eq((fakecsp.calls.drawImageQuad or 0) - q1, 2, 'couche douce et vue d’ensemble posées au-delà du seuil')
       end)
       sm.reset()
       package.loaded['src/ui/surface_map'] = nil
