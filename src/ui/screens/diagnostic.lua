@@ -690,6 +690,10 @@ local function beforeAfter(app, ws, e, pv, x, y, w, h)
   local snap = { u.vBefore.cx, u.vBefore.cz, u.vBefore.k }
   map2d.interact('##baBefore', u.vBefore, fitBoth)
   map2d.interact('##baAfter', u.vAfter, fitBoth)
+  -- La molette sur les vues fait aussi défiler la fenêtre ImGui (boutons qui disparaissent) : défilement annulé.
+  if ui.getScrollY and ui.setScrollY and ui.getScrollY() ~= 0 then
+    ui.setScrollY(0, false, false)
+  end
   local vb, va = u.vBefore, u.vAfter
   if vb.cx ~= snap[1] or vb.cz ~= snap[2] or vb.k ~= snap[3] then
     va.cx, va.cz, va.k = vb.cx, vb.cz, vb.k
