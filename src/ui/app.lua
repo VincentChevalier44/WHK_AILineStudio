@@ -305,6 +305,7 @@ function M.release()
     end
   end
   require('src/ui/surface_map').reset()
+  require('src/ui/real_view').reset()
   log.info('stop')
   log.close()
 end

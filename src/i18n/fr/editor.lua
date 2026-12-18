@@ -43,6 +43,8 @@ return {
   ['editor.layer.edges'] = 'Bords de piste',
   ['editor.layer.real'] = 'Bords réels',
   ['editor.layer.surface'] = 'Route et vibreurs',
+  ['editor.layer.photo'] = 'Vue réelle',
+  ['editor.layer.trees'] = 'Arbres',
   ['editor.layer.surfaceLoading'] = 'préparation…',
   ['editor.layer.surfaceNone'] = 'indisponible',
   ['editor.layer.realLoading'] = 'mesure…',

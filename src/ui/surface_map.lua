@@ -391,12 +391,13 @@ function M.state(re)
   return 'loading'
 end
 
----Dessine le fond de carte dans la vue (à appeler après le fond uni, avant les lignes).
----@param view view2d.View
----@param re table   -- résultat de track_edges.compute (index, keys, origin)
-function M.draw(view, re)
-  if not (ui and ui.ExtraCanvas and ui.drawImageQuad) or not re or not re.index then
-    return
+---Triangles classés du circuit (track_surfaces.build), construits en tâche de fond à la première demande ; nil tant
+---qu'ils ne sont pas prêts. Sert aussi à la vue réelle (hauteurs).
+---@param re table?
+---@return track_surfaces.Map?
+function M.map(re)
+  if not re or not re.index then
+    return nil
   end
   if S.re ~= re then
     M.reset()
@@ -415,9 +416,19 @@ function M.draw(view, re)
   end
   if S.job then
     jobs.stepAll({ S.job })
+  end
+  return S.map
+end
+
+---Dessine le fond de carte dans la vue (à appeler après le fond uni, avant les lignes).
+---@param view view2d.View
+---@param re table   -- résultat de track_edges.compute (index, keys, origin)
+---@param softOnly boolean?  -- couche douce seulement (la vue réelle couvre la couche nette)
+function M.draw(view, re, softOnly)
+  if not (ui and ui.ExtraCanvas and ui.drawImageQuad) or not re or not re.index then
     return
   end
-  local map = S.map
+  local map = M.map(re)
   if S.failed or not map then
     return
   end
@@ -435,7 +446,7 @@ function M.draw(view, re)
     end
     blit(view, S.soft)
   end
-  if map.n == 0 then
+  if map.n == 0 or softOnly then
     return
   end
   -- Vue d'ensemble.

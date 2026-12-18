@@ -6,6 +6,7 @@ local i18n = require('src/i18n/init')
 local spline = require('src/core/spline_io')
 local theme = require('src/ui/theme')
 local view2d = require('src/core/view2d')
+local realView = require('src/ui/real_view')
 local surfaceMap = require('src/ui/surface_map')
 
 local M = {}
@@ -86,6 +87,8 @@ end
 ---@field edges boolean?
 ---@field realEdges {x:number, z:number}[][]?   -- bords réels mesurés sur le modèle physique (morceaux monde)
 ---@field surfaces table?          -- fond de carte : résultat de la mesure des bords réels (PDR §10.2b)
+---@field photo table?             -- vue réelle : triangles classés du circuit (PDR §10.2c)
+---@field trees boolean?           -- vue réelle : arbres affichés
 ---@field drs table[]?              -- zones DRS (fractions du tour)
 ---@field highlight {sFrom:number, sTo:number, line:string}?
 ---@field hideFast boolean?   -- ligne de course chargée pour les bords seulement (calque éteint)
@@ -103,7 +106,11 @@ function M.draw(view, L)
   draw.rect(view.x, view.y, view.w, view.h, c.bgField)
   draw.clip(view.x, view.y, view.w, view.h)
   if L.surfaces then
-    surfaceMap.draw(view, L.surfaces)
+    -- Sous une vue réelle prête, seule la couche douce du fond généré reste utile (zones coupées).
+    surfaceMap.draw(view, L.surfaces, L.photo ~= nil and realView.state(L.photo) == 'ready')
+  end
+  if L.photo then
+    realView.draw(view, L.photo, L.trees)
   end
   local fast = L.fast
   local fx, fy, fidx

@@ -43,6 +43,8 @@ return {
   ['editor.layer.edges'] = 'Track edges',
   ['editor.layer.real'] = 'Real edges',
   ['editor.layer.surface'] = 'Road and kerbs',
+  ['editor.layer.photo'] = 'Real view',
+  ['editor.layer.trees'] = 'Trees',
   ['editor.layer.surfaceLoading'] = 'preparing…',
   ['editor.layer.surfaceNone'] = 'unavailable',
   ['editor.layer.realLoading'] = 'measuring…',

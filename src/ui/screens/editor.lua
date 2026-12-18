@@ -17,6 +17,7 @@ local settings = require('src/core/settings')
 local speedHints = require('src/core/speed_hints')
 local hintsPanel = require('src/ui/hints_panel')
 local spline = require('src/core/spline_io')
+local realView = require('src/ui/real_view')
 local surfaceMap = require('src/ui/surface_map')
 local theme = require('src/ui/theme')
 local view2d = require('src/core/view2d')
@@ -65,7 +66,10 @@ M.OPTIONS = {
   speed = { { 'paintValue', 'pct', 0.01 }, { 'paintMinLen', 'm', 10 }, { 'paintTransition', 'm', 5 } },
   width = { { 'marginA', 'm', 0.1 }, { 'marginB', 'm', 0.1 }, { 'marginGuard', 'm', 0.1 } },
 }
+M.LAYER_ROW = 21 -- hauteur d'une ligne de calque (12 calques)
 M.LAYERS = {
+  { id = 'photo', color = c.surfSand },
+  { id = 'trees', color = c.surfGrass },
   { id = 'surface', color = c.kerbRed },
   { id = 'line', color = c.accent },
   { id = 'edges', color = c.edgeLeft },
@@ -86,6 +90,8 @@ local function ui_(app)
       sel = 1,
       view = view2d.new(),
       layers = {
+        photo = true,
+        trees = false,
         surface = true,
         line = true,
         edges = true,
@@ -199,6 +205,22 @@ local function physics(ctx)
 end
 
 -- Libellé du calque du fond de carte, avec son état.
+-- Libellé du calque de la vue réelle, avec son état.
+local function photoLayerLabel(rs)
+  local base = t('editor.layer.photo')
+  if not realView.available() or (rs and rs.state == 'error') then
+    return base .. ' · ' .. t('editor.layer.surfaceNone')
+  end
+  local map = rs and rs.state == 'ready' and surfaceMap.map(rs.result) or nil
+  local st = map and realView.state(map) or 'loading'
+  if st == 'none' then
+    return base .. ' · ' .. t('editor.layer.surfaceNone')
+  elseif st ~= 'ready' then
+    return base .. ' · ' .. t('editor.layer.surfaceLoading')
+  end
+  return base
+end
+
 local function surfaceLayerLabel(rs)
   local base = t('editor.layer.surface')
   local st = (rs and rs.state == 'error') and 'none'
@@ -320,6 +342,7 @@ local function leftRail(app, x, y, w, h)
     draw.textBox(
       l.id == 'real' and realLayerLabel(realState)
         or l.id == 'surface' and surfaceLayerLabel(realState)
+        or l.id == 'photo' and photoLayerLabel(realState)
         or t('editor.layer.' .. l.id),
       'body',
       12,
@@ -335,7 +358,7 @@ local function leftRail(app, x, y, w, h)
     if widgets.toggle('##lay' .. l.id, on, px0 + cw - 34, cy + 2) then
       u.layers[l.id] = not on
     end
-    cy = cy + 24
+    cy = cy + M.LAYER_ROW
   end
   -- En piste.
   local by = y + h - 98
@@ -716,6 +739,8 @@ local function center(app, ws, d, x, y, w, h)
     drs = u.layers.drs and d.ctx.drs or nil,
     realEdges = u.layers.real and realPieces(d.ctx) or nil,
     surfaces = u.layers.surface and physics(d.ctx) or nil,
+    photo = u.layers.photo and surfaceMap.map(physics(d.ctx)) or nil,
+    trees = u.layers.trees == true,
     markers = {},
     ranges = {},
     polylines = {},

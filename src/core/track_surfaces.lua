@@ -34,6 +34,7 @@ M.HALO_OVERHANG_M = 25 -- m, débord pris en compte au-delà de HALO_EXTENT_M (s
 M.HALO_DEFAULT_M = 8 -- m, demi-largeur prise là où aucune surface n'est mesurée
 M.HALO_SMOOTH_BINS = 2 -- pas voisins pris en compte de chaque côté (bande sans à-coups)
 M.HALO_BAND_M = 22 -- m, largeur de l'herbe au-delà des surfaces (dégradé vers le fond)
+M.HEIGHT_CELL_M = 32 -- m, cases de la grille des hauteurs (coupe de la vue réelle au-dessus de la piste)
 M.HALO_ROAD_EVERY = 4 -- un triangle de route sur 4 mesuré pour le halo (maillage dense ; coût de la projection)
 
 -- Couleurs (indices) dans l'ordre de dessin. kerbWhite suit kerbRed : les deux sont des vibreurs.
@@ -168,6 +169,36 @@ end
 ---@field counts table<string, integer>     -- triangles par couleur (grass : vus, non dessinés)
 ---@field halo {n:integer, X:ffi.cdata*}    -- disques du halo d'herbe : x, z, rayon (m), sans la bande
 ---@field softBox number[]                  -- emprise de la couche douce { x0, z0, x1, z1 }
+---@field heights {cell:number, hi:table, lo:table, any:table}  -- hauteurs par case (cellKey) : piste, bas, toutes
+
+---Hauteurs d'une zone : haut des surfaces de piste (à défaut, de toutes les surfaces) et bas, ou nil s'il n'y a
+---aucune surface dans la zone (élargie d'une case).
+---@param map track_surfaces.Map
+---@return number? top, number? bottom
+function M.heightRange(map, x0, z0, x1, z1)
+  local h = map.heights
+  if not h then
+    return nil
+  end
+  local c = h.cell
+  local top, any, bot = -math.huge, -math.huge, math.huge
+  for ix = math.floor(x0 / c) - 1, math.floor(x1 / c) + 1 do
+    for iz = math.floor(z0 / c) - 1, math.floor(z1 / c) + 1 do
+      local k = M.cellKey(ix, iz)
+      if h.any[k] then
+        any = math.max(any, h.any[k])
+        bot = math.min(bot, h.lo[k])
+        if h.hi[k] then
+          top = math.max(top, h.hi[k])
+        end
+      end
+    end
+  end
+  if any == -math.huge then
+    return nil
+  end
+  return (top > -math.huge) and top or any, bot
+end
 
 local function cellKey(ix, iz)
   return ix * 1000003 + iz
@@ -195,6 +226,22 @@ function M.build(index, keys, line)
     return pr and pr.s or 0 / 0
   end
   local seen = { grass = 0 }
+  -- Hauteurs par case : surfaces de piste (hors herbe) et toutes surfaces.
+  local hc = M.HEIGHT_CELL_M
+  local hHi, hLo, hAny = {}, {}, {}
+  -- (gx, gz) : centre du triangle ; ay, by, cy : hauteurs de ses sommets.
+  local function height(gx, gz, ay, by, cy, grass)
+    local key = cellKey(math.floor(gx / hc), math.floor(gz / hc))
+    local top, bot = math.max(ay, by, cy), math.min(ay, by, cy)
+    if not (top == top and bot == bot) then
+      return
+    end
+    hLo[key] = math.min(hLo[key] or math.huge, bot)
+    hAny[key] = math.max(hAny[key] or -math.huge, top)
+    if not grass then
+      hHi[key] = math.max(hHi[key] or -math.huge, top)
+    end
+  end
   -- Étendue latérale des surfaces par pas de HALO_BIN_M (halo d'herbe).
   local nbins = (line and total > 0) and math.max(1, math.ceil(total / M.HALO_BIN_M)) or 0
   local lo, hi = {}, {}
@@ -232,6 +279,7 @@ function M.build(index, keys, line)
     local ok = ax == ax and az == az and bx == bx and bz == bz and cx == cx and cz == cz
     local c = cls[kid[t]]
     if ok and c then
+      height((ax + bx + cx) / 3, (az + bz + cz) / 3, P[o + 1], P[o + 4], P[o + 7], c == 'grass')
       if c == 'grass' then
         seen.grass = seen.grass + 1
       elseif c == 'sand' then
@@ -364,6 +412,7 @@ function M.build(index, keys, line)
     big = big,
     counts = counts,
     halo = halo,
+    heights = { cell = hc, hi = hHi, lo = hLo, any = hAny },
     softBox = { sx0, sz0, sx1, sz1 },
   }
 end
