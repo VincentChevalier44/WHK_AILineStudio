@@ -40,6 +40,7 @@ M.VECTOR_MIN = 2000 -- seuil le plus bas après réglage automatique
 M.VECTOR_BUDGET_S = 0.004 -- s de tracé direct par image au plus
 M.VECTOR_SLOW_FRAMES = 5 -- images lentes de suite avant de baisser le seuil
 M.VECTOR_SEAM_PX = 0.6 -- px d'élargissement en tracé direct
+M.LOG_DETAILS = 5 -- textures de détail notées dans le journal par circuit (essais en jeu)
 
 local clock = (os.preciseClock and function()
   return os.preciseClock()
@@ -325,10 +326,17 @@ function M.draw(view, re)
     S.ov = painter(map.x0, map.z0, map.x1, map.z1, mpp, nil, M.OVERVIEW_MIPS)
     if not S.ov then
       S.failed = true
+      log.warn('surfaces.overviewFailed', { mpp = mpp })
       return
     end
+    S.ov.t0 = clock()
+    log.info('surfaces.overview', { mpp = mpp, tris = map.n })
   end
   local busy = not step(S.ov, map)
+  if not busy and S.ov.t0 then
+    log.info('surfaces.overviewDone', { s = clock() - S.ov.t0 })
+    S.ov.t0 = nil
+  end
   -- Tracé direct dès que la vue d'ensemble serait agrandie et que la zone visible est assez petite.
   local pxPerM0 = view.k * scale.k
   if not busy and pxPerM0 > 1 / S.ov.mpp then
@@ -362,8 +370,18 @@ function M.draw(view, re)
     if not covers and not S.pending and now - S.viewSince >= M.SETTLE_S then
       S.pending = painter(x0, z0, x1, z1, mpp, ts.query(map, x0, z0, x1, z1))
       S.detFailed = S.pending == nil
+      S.logged = (S.logged or 0) + 1
+      if S.detFailed then
+        log.warn('surfaces.detailFailed', { mpp = mpp })
+      elseif S.logged <= M.LOG_DETAILS then
+        S.pending.t0 = now
+        log.info('surfaces.detail', { mpp = mpp, tris = #S.pending.list })
+      end
     end
     if S.pending and step(S.pending, map) then
+      if S.pending.t0 then
+        log.info('surfaces.detailDone', { s = clock() - S.pending.t0 })
+      end
       dispose(S.det and S.det.cv)
       S.det, S.pending = S.pending, nil
     end
