@@ -189,9 +189,16 @@ function M.state(target, layout)
   return 'foreign'
 end
 
--- Fichiers d'un dossier, récursivement : { rel = 'a\\b.ext', src = chemin }. Exclut ai\WHK_AILineStudio (les
--- versions du tracé d'origine) et les fichiers temporaires de l'écriture atomique.
-local function listTree(root, out, rel, depth)
+-- Exclusions par défaut : ai\WHK_AILineStudio à la racine du tracé (ses versions) et fichiers temporaires.
+local function defaultSkip(r, n)
+  return r:lower() == ('ai\\' .. backup.DIR):lower() or n:find('%.whk%.') ~= nil
+end
+
+-- Fichiers d'un dossier, récursivement : out.dirs et out.files (chemins relatifs). skip(rel, nom) écarte une
+-- entrée (défaut : versions du tracé et fichiers temporaires de l'écriture atomique).
+local function listTree(root, out, rel, depth, skip, maxFiles)
+  skip = skip or defaultSkip
+  maxFiles = maxFiles or M.MAX_FILES
   if depth > M.MAX_DEPTH then
     return nil, 'dossiers trop imbriqués'
   end
@@ -209,23 +216,37 @@ local function listTree(root, out, rel, depth)
     if platform.isLink(p) then
       return nil, 'lien symbolique ou jonction refusé : ' .. p
     end
-    local skip = r:lower() == ('ai\\' .. backup.DIR):lower() or n:find('%.whk%.') ~= nil
-    if not skip then
+    if not skip(r, n) then
       if platform.dirExists(p) then
         out.dirs[#out.dirs + 1] = r
-        local ok, le = listTree(p, out, r, depth + 1)
+        local ok, le = listTree(p, out, r, depth + 1, skip, maxFiles)
         if not ok then
           return nil, le
         end
       else
         out.files[#out.files + 1] = r
-        if #out.files > M.MAX_FILES then
+        if #out.files > maxFiles then
           return nil, 'trop de fichiers'
         end
       end
     end
   end
   return true
+end
+
+---Inventaire récursif d'un dossier (voir listTree) : { dirs = {…}, files = {…} } ou nil + message.
+---@param root string
+---@param skip (fun(rel:string, name:string):boolean)?
+---@param maxFiles integer?
+---@return {dirs:string[], files:string[]}? tree
+---@return string? err
+function M.listTree(root, skip, maxFiles)
+  local tree = { dirs = {}, files = {} }
+  local ok, e = listTree(root, tree, '', 0, skip, maxFiles)
+  if not ok then
+    return nil, e
+  end
+  return tree
 end
 
 local function jsonEscape(s)
@@ -335,9 +356,23 @@ function M.create(layout, target)
     created = platform.now(),
   })
   ops[#ops + 1] = { write = target.marker, data = marker }
+  return M.run(ops, function(p)
+    return allowed(target, p)
+  end)
+end
+
+---Exécute une liste d'opérations de création ({ mk = dossier }, { src, dst } copie sans écrasement,
+---{ write, data } écriture relue) : toutes contrôlées par allowedFn avant la première, et tout ce qui a été
+---créé est retiré, dans l'ordre inverse, au premier échec. progress(q, op) est appelé après chaque opération.
+---@param ops table[]
+---@param allowedFn fun(path:string):boolean
+---@param progress (fun(q:integer, op:table))?
+---@return boolean ok
+---@return table? err   -- { key, params }
+function M.run(ops, allowedFn, progress)
   for _, op in ipairs(ops) do
     local p = op.mk or op.dst or op.write
-    if not p or not allowed(target, p) then
+    if not p or not allowedFn(p) then
       return false, { key = 'save.copy.err.outside', params = { path = tostring(p) } }
     end
   end
@@ -391,7 +426,10 @@ function M.create(layout, target)
           params = { message = tostring(oe), left = table.concat(left, ', ') },
         }
     end
-    if q % 50 == 0 then
+    if progress then
+      progress(q, op)
+    end
+    if q % 50 == 0 or op.src then
       platform.yield()
     end
   end

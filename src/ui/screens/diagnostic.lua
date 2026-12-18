@@ -65,6 +65,7 @@ M.METRICS = {
   D14 = {},
   D15 = { { 'length', 'm' }, { 'maxWidth', 'm' }, { 'medianWidth', 'm' } },
   D16 = { { 'speed', 'kmh' } },
+  D17 = { { 'fileWidth', 'm' }, { 'realWidth', 'm' }, { 'edgeGap', 'm' } },
 }
 
 local function ui_(app)

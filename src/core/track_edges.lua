@@ -10,8 +10,15 @@
 --    la hauteur est la plus proche de celle de la ligne (ponts, passages superposés), à MAX_DY_M au plus.
 -- 4. Les surfaces « route » diffèrent d'un circuit à l'autre (ROAD seul à Laguna Seca, ASPH* à Donington, vibreurs
 --    tantôt inclus tantôt non) : parmi les ensembles candidats, on retient celui qui reproduit le mieux les bords
---    du fichier d'origine sur la partie saine du tour. Les bords réels ne sont utilisables que si l'écart médian
---    reste sous QUALITY_MEDIAN_MAX_M.
+--    du fichier d'origine sur la partie saine du tour (base « fichier »), utilisable si l'écart médian reste sous
+--    QUALITY_MEDIAN_MAX_M.
+-- 5. Bords du fichier faux sur tout le tour (constants ou trop étroits, D17) : aucun ensemble ne les reproduit.
+--    Base « piste », indépendante du fichier : l'ensemble le plus strict (friction la plus haute, puis piste
+--    valide seule) qui porte la ligne (surface sous au moins OWN_MIN_SHARE des points) et donne une mesure des
+--    deux bords sur au moins COVER_MIN_SHARE des points. Calibrage (18/12/2026) sur 9 tracés aux bords sains
+--    (Nordschleife, Brands Hatch, Laguna Seca, Vallelunga, Red Bull Ring, Monza 66, Donington GP, Slovakiaring
+--    rallye 4 m, Trento-Bondone 6 m) : l'ensemble retenu ainsi reproduit les bords du fichier à 0,04–0,21 m près
+--    (médiane), comme le choix par le fichier.
 local ffi = require('ffi')
 local kn5 = require('src/core/kn5_io')
 local ini = require('src/core/ini_io')
@@ -30,6 +37,8 @@ M.FRICTIONS = { 0.85, 0.90, 0.95, 0.97 } -- seuils de friction des ensembles can
 M.SAMPLE_EVERY = 4 -- points : sous-échantillonnage pour le choix de l'ensemble
 M.QUALITY_MEDIAN_MAX_M = 0.5 -- m, écart médian maximal avec les bords du fichier sur la partie saine
 M.AGREE_M = 0.5 -- m, écart jugé concordant (part des points « à 0,5 m près »)
+M.OWN_MIN_SHARE = 0.97 -- part minimale des points de la ligne posés sur l'ensemble (base « piste »)
+M.COVER_MIN_SHARE = 0.95 -- part minimale des points où les deux bords sont mesurés (base « piste »)
 M.YIELD_EVERY = 8 -- points sondés entre deux points de reprise
 M.TRI_BATCH = 4000 -- triangles indexés entre deux points de reprise
 
@@ -405,8 +414,10 @@ function M.compute(opts, origin, excluded, job)
     end
   end
   local best
-  for _, c in ipairs(cands) do
+  local stats = {}
+  for ci, c in ipairs(cands) do
     local d = {}
+    local own, cover, total = 0, 0, 0
     for i = 0, n - 1, M.SAMPLE_EVERY do
       local fl, fr = e[i].v[F.sideLeft], e[i].v[F.sideRight]
       -- Bords du fichier non finis (NaN, infini) : point écarté, il ne peut rien départager.
@@ -417,6 +428,15 @@ function M.compute(opts, origin, excluded, job)
         local er = edgeFor(r.r, c.set)
         d[#d + 1] = el and math.abs(el - fl) or math.huge
         d[#d + 1] = er and math.abs(er - fr) or math.huge
+      end
+      -- Base « piste » : la ligne est-elle posée sur l'ensemble, et ses deux bords mesurables ?
+      local r = rays[i]
+      total = total + 1
+      if r.l.n > 0 and c.set[r.l[1]] then
+        own = own + 1
+      end
+      if edgeFor(r.l, c.set) and edgeFor(r.r, c.set) then
+        cover = cover + 1
       end
       if i % 2048 == 0 then
         platform.yield()
@@ -430,8 +450,26 @@ function M.compute(opts, origin, excluded, job)
     end
     local med = median(d)
     local share = #d > 0 and within / #d or 0
+    stats[ci] = {
+      cand = c,
+      median = med,
+      share = share,
+      own = total > 0 and own / total or 0,
+      cover = total > 0 and cover / total or 0,
+    }
     if med and (not best or med < best.median or (med == best.median and share > best.share)) then
-      best = { cand = c, median = med, share = share }
+      best = stats[ci]
+    end
+  end
+  local basis = 'file'
+  if not best or best.median > M.QUALITY_MEDIAN_MAX_M then
+    -- Le fichier ne départage rien : base « piste », l'ensemble le plus strict qui porte la ligne.
+    for ci = #cands, 1, -1 do
+      local s = stats[ci]
+      if s.own >= M.OWN_MIN_SHARE and s.cover >= M.COVER_MIN_SHARE then
+        best, basis = s, 'track'
+        break
+      end
     end
   end
   if not best then
@@ -460,7 +498,10 @@ function M.compute(opts, origin, excluded, job)
     surfaces = surfaces,
     median = best.median,
     share = best.share,
-    usable = best.median <= M.QUALITY_MEDIAN_MAX_M,
+    own = best.own,
+    cover = best.cover,
+    basis = basis,
+    usable = basis == 'track' or (best.median ~= nil and best.median <= M.QUALITY_MEDIAN_MAX_M),
     skippedModels = skipped,
     origin = origin,
     left = left,

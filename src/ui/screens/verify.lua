@@ -14,6 +14,7 @@ local selftest = require('src/core/selftest')
 local spline = require('src/core/spline_io')
 local theme = require('src/ui/theme')
 local versions = require('src/core/versions')
+local circuitCopy = require('src/core/circuit_copy')
 local widgets = require('src/ui/widgets')
 local workspace = require('src/core/workspace')
 local upper = require('src/i18n/init').upper
@@ -411,17 +412,24 @@ local function copyName(u)
   return u.name ~= '' and u.name or t('verify.newLayout.default')
 end
 
--- Cible du nouveau tracé et son état, recalculés seulement quand le nom change (accès disque).
-local function copyCheck(cur, u)
+-- Cible du nouveau tracé (ou du nouveau circuit) et son état, recalculés seulement quand le nom ou le mode
+-- change (accès disque).
+local function copyCheck(cur, u, tracksDir)
   local name = copyName(u)
   local chk = u.copyCheck
-  if chk and chk.name == name and chk.layout == cur.layout then
+  if chk and chk.name == name and chk.layout == cur.layout and chk.mode == u.mode then
     return chk
   end
-  local target, err = layoutCopy.target(cur.layout, name)
-  chk = { name = name, layout = cur.layout, target = target, err = err }
+  local isCircuit = u.mode == 'newCircuit'
+  local target, err
+  if isCircuit then
+    target, err = circuitCopy.target(cur.layout, tracksDir, name)
+  else
+    target, err = layoutCopy.target(cur.layout, name)
+  end
+  chk = { name = name, layout = cur.layout, mode = u.mode, target = target, err = err }
   if target then
-    chk.state = layoutCopy.state(target, cur.layout)
+    chk.state = isCircuit and circuitCopy.state(target, cur.layout) or layoutCopy.state(target, cur.layout)
     if chk.state == 'foreign' then
       chk.err = { key = 'save.copy.err.exists', params = { id = target.id } }
     end
@@ -461,14 +469,18 @@ function M.startCopy(app, cur, u, plan)
   local name = copyName(u)
   local resetSource = wantsReset(cur, u) and cur.backup or nil
   local layoutName = (cur.layout and cur.layout.name) or ''
+  local isCircuit = u.mode == 'newCircuit'
+  local tracksDir = app.state().session.tracksDir
   local job = jobs.start('saveCopy', function(j)
-    j:report(0.1, 'verify.saving')
-    return layoutCopy.save(
-      cur.layout,
-      name,
-      plan.contents,
-      { name = name, validate = plan.validate, resetSource = resetSource }
-    )
+    j:report(0.05, 'verify.saving')
+    local o = { name = name, validate = plan.validate, resetSource = resetSource }
+    if isCircuit then
+      o.progress = function(done, total)
+        j:report(0.05 + 0.85 * (total > 0 and done / total or 1), 'verify.newCircuit.copying')
+      end
+      return circuitCopy.save(cur.layout, tracksDir, name, plan.contents, o)
+    end
+    return layoutCopy.save(cur.layout, name, plan.contents, o)
   end)
   u.saveJob = job
   job.onDone = function(j)
@@ -480,8 +492,9 @@ function M.startCopy(app, cur, u, plan)
     local tg = res.target
     if res.ok then
       log.info('save.copy', { id = tg.id, created = res.created, files = table.concat(res.written or {}, ',') })
-      local body = t(resetSource and 'verify.newLayout.savedBodyReset' or 'verify.newLayout.savedBody', {
-        name = tg.displayName,
+      local pfx = isCircuit and 'verify.newCircuit.' or 'verify.newLayout.'
+      local body = t(pfx .. (resetSource and 'savedBodyReset' or 'savedBody'), {
+        name = tg.displayName or tg.name,
         id = tg.id,
         layout = layoutName,
       })
@@ -501,13 +514,13 @@ function M.startCopy(app, cur, u, plan)
         else
           local msg = rs.newOrigin and table.concat(rs.newOrigin, ', ') or tostring(rs.error)
           log.error('save.copy.reset.failed', { message = msg })
-          body = t('verify.newLayout.savedBody', { name = tg.displayName, id = tg.id })
+          body = t(pfx .. 'savedBody', { name = tg.displayName or tg.name, id = tg.id, layout = layoutName })
             .. '\n'
             .. t('verify.newLayout.resetFailed', { layout = layoutName, message = msg })
         end
       end
       app.dialog({
-        title = t(res.created and 'verify.newLayout.saved' or 'verify.newLayout.updated'),
+        title = t(pfx .. (res.created and 'saved' or 'updated')),
         body = body .. (res.warn and ('\n' .. res.warn) or ''),
         color = c.ok,
         buttons = { { label = t('common.ok'), style = 'gold' } },
@@ -539,7 +552,7 @@ local function startSave(app, ws, u)
   if not plan or not u.planKey or u.planKey:sub(1, #tostring(ws.version) + 1) ~= ws.version .. '|' then
     return
   end
-  if u.mode == 'newLayout' then
+  if u.mode == 'newLayout' or u.mode == 'newCircuit' then
     M.startCopy(app, cur, u, plan)
     return
   end
@@ -644,7 +657,7 @@ local function rightColumn(app, ws, u, x, y, w, h)
   local cy = y + 16
   draw.textBox(upper(t('verify.save')), 'title', 18, px0, cy, cw, 26, 'start', 'center', false, c.text)
   cy = cy + 34
-  for _, m in ipairs({ 'version', 'overwrite', 'newLayout' }) do
+  for _, m in ipairs({ 'version', 'overwrite', 'newLayout', 'newCircuit' }) do
     local on = u.mode == m
     local clicked, hovered = draw.hit('##vmode' .. m, px0, cy, cw, 52)
     draw.rect(px0, cy, cw, 52, on and c.bgSelected or (hovered and c.bgHover or c.bgWindow))
@@ -685,10 +698,11 @@ local function rightColumn(app, ws, u, x, y, w, h)
   local cur = app.state().session.current
   local plan0 = u.plan
   local nothing = plan0 and plan0.error and plan0.error.key == 'save.err.nothing'
-  if u.mode == 'version' or u.mode == 'newLayout' then
-    local isCopy = u.mode == 'newLayout'
+  if u.mode == 'version' or u.mode == 'newLayout' or u.mode == 'newCircuit' then
+    local isCopy = u.mode == 'newLayout' or u.mode == 'newCircuit'
+    local pfx = u.mode == 'newCircuit' and 'verify.newCircuit.' or 'verify.newLayout.'
     draw.textBox(
-      t(isCopy and 'verify.newLayout.name' or 'verify.name'),
+      t(isCopy and (pfx .. 'name') or 'verify.name'),
       'body',
       12,
       px0,
@@ -708,17 +722,18 @@ local function rightColumn(app, ws, u, x, y, w, h)
     end
     cy = cy + 40
     if isCopy and cur then
-      copy = copyCheck(cur, u)
+      copy = copyCheck(cur, u, app.state().session.tracksDir)
       local reset = wantsReset(cur, u)
-      local p = { name = copy.target and copy.target.displayName, id = copy.target and copy.target.id }
+      local tg = copy.target
+      local p = { name = tg and (tg.displayName or tg.name), id = tg and tg.id }
       p.layout = (cur.layout and cur.layout.name) or ''
       local msg, col
       if copy.err then
         msg, col = t(copy.err.key, copy.err.params), c.errorText
       elseif copy.state == 'ours' then
-        msg, col = t('verify.newLayout.update', p), c.text2
+        msg, col = t(pfx .. 'update', p), c.text2
       else
-        msg, col = t(reset and 'verify.newLayout.previewReset' or 'verify.newLayout.preview', p), c.text2
+        msg, col = t(pfx .. (reset and 'previewReset' or 'preview'), p), c.text2
         if nothing then
           msg = msg .. ' ' .. t('verify.newLayout.fromCurrent')
         end
@@ -789,7 +804,7 @@ local function rightColumn(app, ws, u, x, y, w, h)
   local plan = u.plan
   local msgs = {}
   if plan then
-    if plan.error and not (u.mode == 'newLayout' and nothing) then
+    if plan.error and not ((u.mode == 'newLayout' or u.mode == 'newCircuit') and nothing) then
       msgs[#msgs + 1] = { t(plan.error.key, plan.error.params), c.warnText }
     end
     for _, g in ipairs(plan.gates or {}) do
@@ -841,7 +856,11 @@ local function rightColumn(app, ws, u, x, y, w, h)
   local busy = u.saveJob ~= nil or u.planJob ~= nil or not workspace.fresh(ws)
   local blockers = plan and #(plan.blockers or {}) > 0
   -- Nouveau tracé sans modification en cours : la copie reprend les fichiers actuels (création seulement).
-  local fromCurrent = u.mode == 'newLayout' and nothing and copy and copy.state == 'new' and #plan.gates == 0
+  -- Nouveau circuit : aussi sur une copie existante (le tracé source y est envoyé tel qu'en jeu).
+  local fromCurrent = nothing
+    and copy
+    and #plan.gates == 0
+    and ((u.mode == 'newLayout' and copy.state == 'new') or (u.mode == 'newCircuit' and copy.state ~= 'foreign'))
   local canSave = plan and (savePlan.ready(plan, true) or fromCurrent) and not busy and not (copy and copy.err)
   local label = busy and t('verify.preparing') or (blockers and t('verify.saveAnyway') or t('verify.saveBtn'))
   if widgets.button('##vsave', upper(label), px0, by, cw, 38, blockers and 'amber' or 'gold', not canSave, 13) then

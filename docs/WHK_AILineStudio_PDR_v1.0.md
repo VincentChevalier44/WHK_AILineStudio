@@ -68,7 +68,7 @@ Importer → « Créer la ligne en roulant » (écran `EnPiste`) → tour valide
 | Dépendances | Aucune bibliothèque externe hors API CSP et LuaJIT `ffi` |
 | Coût de rendu | Fenêtre fermée : **< 0,05 ms/frame**. Fenêtre ouverte : **< 0,6 ms/frame**. Ligne 3D en piste : **< 0,4 ms/frame** |
 | Mémoire | (v1.1) Points et données par point en tableaux `ffi`, grille de fin gardée en octets bruts, jamais décodée en tables Lua. Budget mesuré à J8 sur Nordschleife (≈ 20 000 points) et Isle of Man (38 449 points, fichier de 150 Mo) ; refus au-delà de 200 000 points (§5.1) |
-| Fichiers | Écriture **uniquement** sous le dossier du tracé courant et sous `Documents/Assetto Corsa/cfg/apps/whk_ailinestudio/`. (v1.2) Seule exception : l'enregistrement « Nouveau tracé » (§14.1), qui **crée** un tracé frère dans le même dossier de circuit, sans jamais écraser un fichier qu'il n'a pas créé |
+| Fichiers | Écriture **uniquement** sous le dossier du tracé courant et sous `Documents/Assetto Corsa/cfg/apps/whk_ailinestudio/`. (v1.2) Exceptions : l'enregistrement « Nouveau tracé » (§14.1), qui **crée** un tracé frère dans le même dossier de circuit, et « Nouveau circuit » (§14.2), qui **crée** une copie complète du circuit dans `content/tracks/<circuit>_whk_<nom>/` ; jamais d'écrasement d'un fichier que l'app n'a pas créé |
 
 ---
 
@@ -257,6 +257,7 @@ Interface commune : `check(doc, ctx) → { id, severity, title, where = {sFrom, 
 | D14 | Fichier absent ou illisible | §5.1 | Bloquant | création en roulant |
 | D15 | (v1.2) Bords aberrants | `sideLeft + sideRight` > 80 m sur ≥ 100 m d'affilée ; passage étendu de part et d'autre tant que la largeur dépasse la médiane du tour + 10 m | Grave | F15 |
 | D16 | (v1.2) Données de pilotage non calculées | vitesse, gaz, frein et rayon : ≤ 2 valeurs différentes chacun sur tout le tour | Conseil | — |
+| D17 | (v1.2) Bords faux sur tout le tour | aucun ensemble de surfaces ne reproduit les bords du fichier (vrais bords en base « piste », §7.1) et écart médian fichier / vrais bords ≥ 1,0 m | Grave | F17 |
 
 - Note qualité : `100 − Σ poids` (Grave 12, À revoir 6, Conseil 3), bornée 0–100.
 - Filtre **voitures de référence** (F1·DRS / GT3 / Tourisme, multi-sélection) : D06, D07 et D10 sont évalués par catégorie ; un problème n'apparaît que pour les catégories cochées.
@@ -283,6 +284,7 @@ Interface : `apply(doc, problem, intensity=1.0) → newDoc, diff`. Toujours via 
 | F10 | Ouvrir les marges | `sideLeft/Right` = distance au bord − 0,4 m sur la zone DRS | fast_lane |
 | F12 | Réparer les consignes | fusion/découpe des zones, bornage | ai_hints |
 | F13 | Vitesse stands | vitesse visée = limite − 2 km/h dans toute la zone limitée | pit_lane |
+| F17 | (v1.2) Recalculer les bords sur tout le tour | `sideLeft/Right` de chaque point = vrais bords ; un point sans mesure garde ses bords (aucune interpolation) ; refus au-delà de 5 % de points sans mesure | fast_lane |
 | F15 | (v1.2) Recalculer les bords | `sideLeft/Right` du passage D15 = distances aux bords réels (§7.1) ; autres points identiques octet pour octet. **Indisponible** sans modèle physique lisible, ou si les bords réels s'écartent de ceux du fichier aux deux extrémités saines du passage (médiane \|Δ\| > 0,5 m sur 50 m de chaque côté) : aucune valeur inventée | fast_lane |
 
 ### 9.6 Modèle de vitesse
@@ -358,6 +360,15 @@ Troisième mode : *Nouveau tracé*, copie du tracé courant visible dans Content
 - (18/12/2026) **Sans modification en cours**, le mode reste possible à la création : la copie reprend les fichiers actuels du tracé (par exemple des corrections déjà enregistrées dans le tracé). Sur une copie existante, « rien à enregistrer ».
 - (18/12/2026) Option **« Remettre le tracé d'origine à son origine après la copie »**, cochée par défaut et proposée seulement si le tracé n'y est pas déjà : une fois la copie réussie, restauration R7 de l'origine (la plus récente), l'état actuel étant archivé avant (R5). Échec : la copie reste faite, le message renvoie à Réglages › Versions.
 - (18/12/2026) L'étape 04 affiche ce qui est en jeu dans le tracé : l'origine, la version enregistrée par l'app qui correspond (nom, date), ou des fichiers changés hors de l'app (comparaison par empreintes).
+
+### 14.2 Nouveau circuit (v1.2, 18/12/2026)
+Quatrième mode : *Nouveau circuit*, copie **complète** du circuit (tous les tracés, modèles compris) sous un nom choisi, visible comme un circuit à part dans Content Manager et dans le jeu ; décision de l'utilisateur, faute de moyen confirmé de partager les modèles entre deux circuits (Donington : 1,2 Go).
+- Identifiant : `<circuit>_whk_<nom>` (64 caractères au plus). Noms affichés : le nom choisi remplace la partie commune des noms des tracés (« Donington Park 2026 GP » → « <nom> GP ») ; tracé unique : le nom choisi.
+- Non copiés : versions de l'app (`ai/WHK_AILineStudio/` de chaque tracé), tracés et circuits créés par l'app (`_whk_`), fichiers temporaires.
+- Le tracé courant reçoit les fichiers modifiés (ou, sans modification en cours, ses fichiers actuels) ; la copie a ses propres sauvegardes (R1 sur la copie).
+- Marqueur `<copie>/whk_ailinestudio_circuit.json` ; refus si la cible existe sans lui. Avec lui : enregistrer depuis **un autre tracé** du circuit d'origine sous le même nom met à jour ce tracé dans la copie (sans rien recopier d'autre).
+- Échec en cours de copie : tout ce qui a été créé est retiré. Option « remettre le tracé d'origine à son origine » comme au §14.1.
+- Limite connue : les réglages CSP propres à l'identifiant du circuit d'origine (`extension/config/tracks/<circuit>.ini`) ne s'appliquent pas à la copie ; ceux du dossier du circuit (`extension/`) sont copiés.
 
 ---
 
@@ -459,7 +470,7 @@ Dialogues obligatoires (écran `Dialogues`) : import d'un autre dossier, enregis
 Fichier absent / corrompu / en lecture seule · circuit sans tracé ou tracé inversé partageant des fichiers · ligne > 20 km · ligne avec point de départ décalé · `ai_hints.ini` absent (créé à la première consigne) · disque plein pendant l'écriture · jeu fermé pendant l'écriture · session en ligne (lecture seule) · mod mis à jour pendant l'édition (R4) · deux instances de l'app · chemin avec accents/espaces · dossier « Autre dossier… » hors `content/tracks` (refusé si ce n'est pas un circuit valide).
 
 ## 18. Sécurité
-- **DOIT** : toutes les écritures passent par `paths.assertInside(trackLayoutDir)` ; refus des chemins contenant `..`, liens symboliques ou lecteurs différents. (v1.2) Exception unique : « Nouveau tracé » (§14.1), qui écrit sous `<circuit>/<nouveau>/`, `<circuit>/models_<nouveau>.ini` et `<circuit>/ui/<nouveau>/`, en création seulement.
+- **DOIT** : toutes les écritures passent par `paths.assertInside(trackLayoutDir)` ; refus des chemins contenant `..`, liens symboliques ou lecteurs différents. (v1.2) Exceptions : « Nouveau tracé » (§14.1), qui écrit sous `<circuit>/<nouveau>/`, `<circuit>/models_<nouveau>.ini` et `<circuit>/ui/<nouveau>/`, en création seulement ; « Nouveau circuit » (§14.2), qui écrit sous `<tracks>/<circuit>_whk_<nom>/` seulement.
 - **DOIT** : aucune exécution de code issu de fichiers lus (INI parsés en données, jamais `load`).
 - **DOIT** : packs de langue = tables de chaînes validées (clés connues, valeurs texte, taille max), jamais exécutés comme du Lua arbitraire ; téléchargement HTTPS depuis le dépôt officiel uniquement, empreinte SHA-256 vérifiée.
 - **DOIT** : bornes sur toutes les entrées numériques (UI et fichiers).
@@ -535,5 +546,7 @@ Prises avec l'utilisateur après l'enquête sur Donington GP (`docs/revues/J9.md
 | 3 | Données de pilotage non calculées | D16, Conseil, sans correction. Calibrage : seules les 4 lignes de Donington (sur 191) ont vitesse, gaz, frein et rayon tous constants. Le cache de CSP garde la vitesse du fichier telle quelle (28 m/s). |
 | 4 | Copie visible dans Content Manager | Mode « Nouveau tracé » (§14.1) ; la règle « aucune écriture hors du tracé » est levée pour ce seul mode, à la demande de l'utilisateur. |
 | 6 | Enregistrer un circuit corrigé à part, l'origine restant l'origine (18/12/2026) | « Nouveau tracé » sans modification en cours, remise à l'origine du tracé source, état en jeu affiché (§14.1). Libellé « Nouvelle version » → « Version dans ce tracé » (pris pour une copie). |
+| 7 | Circuit corrigé à part, avec plusieurs tracés (18/12/2026) | Mode « Nouveau circuit » (§14.2), copie complète (l'utilisateur accepte le volume). |
+| 8 | Bords faux sur tout le tour (18/12/2026, cas Overtake relayé par la session AdvancedIA) | D17 + F17 (§8, §9) ; vrais bords en base « piste » indépendante du fichier (§7.1). |
 | 5 | Vitesse sur une bosse en virage (Craner Curves) | Proposé, non réalisé : consigne `ai_hints.ini` et contrôle « bosse dans un virage rapide », après vérification en jeu de l'effet de `VALUE` (V-04). |
 

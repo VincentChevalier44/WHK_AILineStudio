@@ -280,6 +280,10 @@ return function(test)
         drawAll(app, st)
         t.eq(st.ui.verify.mode, 'newLayout')
         t.ok(st.ui.verify.copyCheck ~= nil, 'cible du nouveau tracé évaluée')
+        fakecsp.clicks['##vmodenewCircuit'] = true
+        drawAll(app, st)
+        t.eq(st.ui.verify.mode, 'newCircuit')
+        t.eq(st.ui.verify.copyCheck.mode, 'newCircuit', 'cible du nouveau circuit évaluée')
         fakecsp.clicks['##vmodeversion'] = true
         drawAll(app, st)
         t.eq(st.ui.verify.mode, 'version')

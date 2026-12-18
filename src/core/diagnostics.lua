@@ -1,4 +1,4 @@
--- Diagnostic (PDR §8, contrat docs/interfaces.md) : contexte, exécution des contrôles D01…D16, note.
+-- Diagnostic (PDR §8, contrat docs/interfaces.md) : contexte, exécution des contrôles D01…D17, note.
 -- Pur : aucune lecture ni écriture de fichier ; un contrôle qui échoue est signalé « non évalué », sans arrêter
 -- les autres.
 local geometry = require('src/core/geometry')
@@ -7,8 +7,25 @@ local spline = require('src/core/spline_io')
 local M = {}
 local F = spline.F
 
-M.IDS =
-  { 'D01', 'D02', 'D03', 'D04', 'D05', 'D06', 'D07', 'D08', 'D09', 'D10', 'D11', 'D12', 'D13', 'D14', 'D15', 'D16' }
+M.IDS = {
+  'D01',
+  'D02',
+  'D03',
+  'D04',
+  'D05',
+  'D06',
+  'D07',
+  'D08',
+  'D09',
+  'D10',
+  'D11',
+  'D12',
+  'D13',
+  'D14',
+  'D15',
+  'D16',
+  'D17',
+}
 M.WEIGHTS = { grave = 12, review = 6, advice = 3, block = 0, info = 0 } -- points retirés à la note (§8)
 M.SEVERITY_ORDER = { block = 1, grave = 2, review = 3, advice = 4, info = 5 }
 M.UID_ROUND_M = 10 -- m : l'identifiant stable d'un problème arrondit son abscisse (Ignorer survit aux retouches)

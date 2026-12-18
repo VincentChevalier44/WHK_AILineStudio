@@ -12,6 +12,8 @@ local diagnostics = require('src/core/diagnostics')
 local hints = require('src/core/hints_io')
 local kn5 = require('src/core/kn5_io')
 local te = require('src/core/track_edges')
+local d17 = require('src/core/diagnostics/d17')
+local f17 = require('src/core/fixes/f17')
 local d15 = require('src/core/diagnostics/d15')
 local f15 = require('src/core/fixes/f15')
 local platform = require('src/core/platform')
@@ -492,6 +494,99 @@ return function(test)
         rs.result.median,
         rs.result.share * 100,
         dt2
+      )
+    )
+  end)
+
+  test(
+    'D17 : bords de 1,5 m sur tout le tour, base « piste », F17 rend la vraie largeur ; fichier sain : rien',
+    function()
+      local doc = ringLine(function()
+        return 1.5
+      end)
+      local rs = measure(doc)
+      t.eq(rs.state, 'ready')
+      local re = rs.result
+      t.eq(re.basis, 'track')
+      t.ok(re.usable, 'utilisable sans le fichier')
+      t.ok(re.median >= 4, 'écart du fichier ' .. tostring(re.median))
+      local bundle, ctx = ctxFor(doc, rs)
+      local probs = d17.check(bundle, ctx)
+      t.eq(#probs, 1)
+      t.eq(probs[1].fixId, 'F17')
+      t.near(probs[1].metrics.fileWidth, 3, 1e-6)
+      t.near(probs[1].metrics.realWidth, 2 * HALF, 0.3)
+      local nb, diff = f17.apply(bundle, probs[1], ctx, 1)
+      t.ok(nb, diff and diff.key)
+      local n = doc.n
+      for i = 0, n - 1 do
+        local v, v0 = nb.fast.extra[i].v, doc.extra[i].v
+        t.near(v[F.sideLeft], HALF, 0.15)
+        t.near(v[F.sideRight], HALF, 0.15)
+        for f = 0, 17 do
+          if f ~= F.sideLeft and f ~= F.sideRight then
+            t.ok(v[f] == v0[f] or (v[f] ~= v[f] and v0[f] ~= v0[f]), 'champ inchangé ' .. f)
+          end
+        end
+        t.eq(nb.fast.points[i].x, doc.points[i].x)
+      end
+      -- Ligne corrigée : plus de D17 avec une mesure refaite.
+      local rs2 = measure(nb.fast)
+      t.eq(rs2.result.basis, 'file')
+      local b2, c2 = ctxFor(nb.fast, rs2)
+      t.eq(#d17.check(b2, c2), 0)
+      -- Fichier sain : base « fichier », rien à signaler ; mesure en cours : non évalué.
+      local good = ringLine(function()
+        return HALF
+      end)
+      local rs3 = measure(good)
+      local b3, c3 = ctxFor(good, rs3)
+      t.eq(#d17.check(b3, c3), 0)
+      local _, skip = d17.check(ctxFor(good, { state = 'loading' }))
+      t.eq(skip.key, 'diag.D17.skip.loading')
+    end
+  )
+
+  test('Nordschleife installée, bords mis à 1,5 m : D17 signalé, F17 retrouve les bords Kunos', function()
+    local base = 'D:\\SteamLibrary\\steamapps\\common\\assettocorsa\\content\\tracks'
+    local dir = base .. '\\ks_nordschleife\\nordschleife'
+    local data = platform.readFile(dir .. '\\ai\\fast_lane.ai')
+    if not data then
+      io.write('    (Nordschleife absente : test sauté)\n')
+      return
+    end
+    local good = assert(spline.read(data))
+    local doc = spline.clone(good)
+    for i = 0, doc.n - 1 do
+      doc.extra[i].v[F.sideLeft], doc.extra[i].v[F.sideRight] = 1.5, 1.5
+    end
+    local t0 = os.clock()
+    local rs = te.forLayout({ circuit = 'ks_nordschleife', layout = 'nordschleife', dir = dir }, base, doc)
+    local dt = os.clock() - t0
+    t.eq(rs.state, 'ready')
+    t.eq(rs.result.basis, 'track')
+    local bundle, ctx = ctxFor(doc, rs)
+    local probs = d17.check(bundle, ctx)
+    t.eq(#probs, 1)
+    local t1 = os.clock()
+    local nb, diff = f17.apply(bundle, probs[1], ctx, 1)
+    local dt2 = os.clock() - t1
+    t.ok(nb, diff and diff.key)
+    local d = {}
+    for i = 0, doc.n - 1 do
+      local v, g = nb.fast.extra[i].v, good.extra[i].v
+      d[#d + 1] = math.abs(v[F.sideLeft] - g[F.sideLeft])
+      d[#d + 1] = math.abs(v[F.sideRight] - g[F.sideRight])
+    end
+    table.sort(d)
+    local med = d[math.floor(#d / 2) + 1]
+    t.ok(med <= 0.2, 'écart médian aux bords Kunos ' .. med)
+    io.write(
+      ('    Nordschleife 1,5 m : mesure %.2f s, F17 %.2f s, écart aux bords Kunos %.2f m, %d gardé(s)\n'):format(
+        dt,
+        dt2,
+        med,
+        diff.kept
       )
     )
   end)
