@@ -6,6 +6,8 @@ Edit AI racing lines inside Assetto Corsa. Find where a car runs wide, redraw ju
 
 **For Windows PC · Offline sessions · English included · French available separately**
 
+<p align="center"><a href="https://www.patreon.com/cw/WHKRacing" target="_blank" rel="noopener noreferrer"><img src=".github/media/whk-ai-linestudio-patreon.gif" alt="Support WHK AI LineStudio on Patreon" width="70%"></a></p>
+
 ## Install
 
 1. Close Assetto Corsa. Download **WHK_AILineStudio-1.0.0-beta.zip** from the release assets. The automatically generated source archives are for developers.
