@@ -97,7 +97,8 @@ f:close()
 
 def build_app(version, repo):
     src = ROOT / "src"
-    names = ["manifest.ini", "icon.png", APP + ".lua"]
+    # La notice des licences tierces (licence MIT de Track Line Editor) accompagne le code repris.
+    names = ["manifest.ini", "icon.png", APP + ".lua", "THIRD_PARTY_NOTICES.txt"]
     # Keep temporary files, other translations and non-runtime material out of the app.
     names.append("src/i18n/init.lua")
     for folder in ("core", "game", "ui", "i18n/en"):

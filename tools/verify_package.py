@@ -25,7 +25,7 @@ def verify(path, language, repo, folder):
     verify_digest(path)
     verify_digest(language)
     prefix = f"apps/lua/{APP}/"
-    expected = {"manifest.ini", APP + ".lua", "icon.png"}
+    expected = {"manifest.ini", APP + ".lua", "icon.png", "THIRD_PARTY_NOTICES.txt"}
     for lua in (ROOT / "src").rglob("*.lua"):
         name = lua.relative_to(ROOT).as_posix()
         if not name.startswith("src/i18n/") or name.startswith("src/i18n/en/") or name == "src/i18n/init.lua":
@@ -75,7 +75,8 @@ def main():
         for name in ("src", "assets/fonts"):
             shutil.copytree(ROOT / name, stage / name)
         (stage / "tools").mkdir()
-        for name in ("tools/package.py", "tools/language.lua", "icon.png", "manifest.ini", APP + ".lua"):
+        for name in ("tools/package.py", "tools/language.lua", "icon.png", "manifest.ini", APP + ".lua",
+                     "THIRD_PARTY_NOTICES.txt"):
             shutil.copyfile(ROOT / name, stage / name)
         for repo in [args.languages_repo, "" if args.languages_repo else "example/test-languages"]:
             subprocess.run([sys.executable, "tools/package.py", "--languages-repo", repo,

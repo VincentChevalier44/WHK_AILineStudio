@@ -58,4 +58,4 @@ Remove personal information from screenshots or logs before sharing. Keep origin
 
 ## Credits
 
-WHK Racing · Barlow, Barlow Condensed and JetBrains Mono are bundled with their SIL Open Font License notices in `assets/fonts/`. The release contains the editor and its runtime assets. It includes no game, circuit, vehicle or AdvancedIA files.
+WHK Racing · Barlow, Barlow Condensed and JetBrains Mono are bundled with their SIL Open Font License notices in `assets/fonts/`. The release contains the editor and its runtime assets. It includes no game, circuit, vehicle or AdvancedIA files. The ideal line calculation is adapted from Track Line Editor by Rhino67 (MIT License): see `THIRD_PARTY_NOTICES.txt`.
