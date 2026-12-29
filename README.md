@@ -1,4 +1,4 @@
-<img src="icon.png" width="104" alt="WHK AI LineStudio emblem">
+<p align="center"><img src=".github/media/whk-ai-linestudio-banner.gif" alt="WHK AI LineStudio, AI line editor for Assetto Corsa" width="100%"></p>
 
 # WHK AI LineStudio · Beta 1.0.0
 
