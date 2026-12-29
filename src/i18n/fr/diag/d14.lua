@@ -1,5 +1,9 @@
 -- D14 Fichier absent ou illisible (français).
 return {
+  ['diag.D14.grid.ideal'] = 'La ligne idéale affichée utilise une grille périmée. Pour la remplacer par la trajectoire de course, cochez l’option ideal_line.ai dans les réglages avancés d’enregistrement d’une copie.',
+  ['diag.D14.grid.title'] = 'Grille spatiale périmée dans {file}',
+  ['diag.D14.grid.detail'] = 'La grille spatiale ne correspond pas à la ligne enregistrée. L’IA risque de choisir une mauvaise portion de piste.',
+  ['fix.F14.desc'] = 'Recalculer la grille à partir des points actuels lors du test ou de l’enregistrement. Choisissez un nouveau tracé ou circuit pour conserver l’original.',
   ['diag.D14.title'] = 'Fichier de ligne IA absent ou illisible',
   ['diag.D14.detail'] = 'Un fichier de ligne IA de ce tracé est inutilisable ({code}).',
   ['diag.D14.fast.absent.title'] = 'Pas de ligne de course : fast_lane.ai est absent',

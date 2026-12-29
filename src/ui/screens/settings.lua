@@ -42,12 +42,7 @@ end
 
 ---Mise à jour à chaque frame (onglets qui suivent une tâche ou le clavier).
 function M.update(app, dt)
-  for _, tab in ipairs(M.TABS) do
-    local m = loaded[tab.id]
-    if m and m.update then
-      m.update(app, dt)
-    end
-  end
+  if loaded.autotest then loaded.autotest.update(app,dt) end
 end
 
 ---Dessine l'écran.
@@ -109,7 +104,7 @@ function M.draw(app, x, y, w, h)
   local fy = y + h - 64
   draw.textBox(t('settings.savedIn'), 'body', 11, x + 22, fy, M.RAIL_W - 44, 34, 'start', 'start', true, c.text3)
   draw.textBox(
-    ('v%s · WHK Racing'):format(app_info.VERSION),
+    app_info.label(t) .. ' · ' .. app_info.PUBLISHER,
     'mono',
     10.5,
     x + 22,

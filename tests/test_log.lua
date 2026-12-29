@@ -123,6 +123,8 @@ return function(test)
     -- Dans l'intervalle : en tampon.
     log.warn('deux')
     log.error('trois')
+    log.update({})
+    log.update(0/0)
     t.eq(fs:get(APP), first, 'pas de vidage avant FLUSH_INTERVAL_S')
     t.eq(log.status().pending, 2)
     fs.clock = fs.clock + log.FLUSH_INTERVAL_S

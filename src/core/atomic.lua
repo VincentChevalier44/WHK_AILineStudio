@@ -25,6 +25,7 @@ function M.recover(base, target)
   end
   target = t
   local tmp, old = target .. M.TMP, target .. M.OLD
+  if platform.isLink(old) or platform.isLink(tmp) then return nil end
   local action
   if platform.exists(old) then
     if platform.exists(target) then
@@ -59,7 +60,7 @@ function M.write(base, target, data, validate)
   target = t
   local tmp, old = target .. M.TMP, target .. M.OLD
   M.recover(base, target)
-  if platform.exists(old) or platform.exists(tmp) then
+  if platform.isLink(tmp) or platform.isLink(old) or platform.exists(old) or platform.exists(tmp) then
     return false, 'fichiers temporaires impossibles à retirer près de ' .. target
   end
   local function cleanup()
@@ -78,8 +79,9 @@ function M.write(base, target, data, validate)
     return false, 'relecture du fichier temporaire différente (disque plein ?)'
   end
   if validate then
-    local v, ve = validate(back)
-    if not v then
+    local ran,v,ve=pcall(validate,back)
+    if not ran or not v then
+      if not ran then ve=v end
       cleanup()
       return false, 'validation refusée : ' .. tostring(ve)
     end
@@ -171,8 +173,8 @@ function M.create(base, target, data)
     return false, 'fichier déjà présent : ' .. target
   end
   local tmp = target .. M.TMP
-  if platform.exists(tmp) then
-    platform.deleteFile(tmp)
+  if platform.isLink(tmp) or (platform.exists(tmp) and not platform.deleteFile(tmp)) then
+    return false, 'fichier temporaire inaccessible'
   end
   local ok, e = platform.writeFile(tmp, data)
   if not ok or platform.readFile(tmp) ~= data then

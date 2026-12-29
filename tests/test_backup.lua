@@ -66,10 +66,80 @@ local function noOriginTouched(fs)
 end
 
 return function(test)
+  test('un changement de session pendant la validation annule les deux écritures',function()
+    local fs=layout()
+    local st=assert(backup.open(L))
+    local current=true
+    local result=versions.save(st,{fast_lane='A',pit_lane='B'},{
+      active=function() return current end,
+      validate={pit_lane=function() current=false;return true end},
+    })
+    t.eq(result.ok,false)
+    t.eq(fs:get(AI..'fast_lane.ai'),FAST)
+    t.eq(fs:get(AI..'pit_lane.ai'),PIT)
+  end)
+  test('une sauvegarde concurrente après archivage reste intacte',function()
+    local fs=layout()
+    local st=assert(backup.open(L))
+    local other=('X'):rep(#PIT)
+    local result=versions.save(st,{fast_lane='A',pit_lane='B'},{validate={
+      pit_lane=function() fs:put(AI..'pit_lane.ai',other);return true end,
+    }})
+    t.eq(result.ok,false)
+    t.eq(fs:get(AI..'fast_lane.ai'),FAST)
+    t.eq(fs:get(AI..'pit_lane.ai'),other)
+  end)
+  test('retour arrière, ne pas écraser une écriture tierce sur la première ligne',function()
+    local fs=layout()
+    local st=assert(backup.open(L))
+    local result=versions.save(st,{fast_lane='A',pit_lane='B'},{validate={
+      pit_lane=function() fs:put(AI..'fast_lane.ai','modifiée');return false end,
+    }})
+    t.eq(result.ok,false)
+    t.eq(fs:get(AI..'fast_lane.ai'),'modifiée')
+    t.eq(result.notRestored[1],'fast_lane')
+    t.ok(st.manifest.pending)
+  end)
+  test('grille, exception du lecteur KN5 et mise à jour concurrente du modèle',function()
+    local fs=layout()
+    local layouts=require('src/core/layout_versions')
+    local kn5=require('src/core/kn5_io')
+    local st={whk={root=L,m=L..'\\models.ini',u=L..'\\ui\\ui_track.json',oldm='old',oldu=false}}
+    fs:put(st.whk.m,'old')
+    local old=kn5.load
+    kn5.load=function() error('lecteur interrompu') end
+    local ok,res=pcall(layouts.write,st,{m='A',u=false,files={['whkgrid_test.kn5']='image'}},function() end)
+    kn5.load=old
+    t.ok(ok and not res.ok)
+    t.eq(fs:get(L..'\\whkgrid_test.kn5'),nil)
+    t.eq(fs:get(st.whk.m),'old')
+    res=layouts.write(st,{m='A',u=false},function()
+      fs:put(st.whk.m,'autre')
+      return {ok=false,error='interrompu'}
+    end)
+    t.eq(res.ok,false)
+    t.eq(fs:get(st.whk.m),'autre')
+    t.eq(res.notRestored[1],st.whk.m)
+  end)
+  test('validation interrompue au deuxième fichier, restitution complète',function()
+    local fs=layout()
+    local st=assert(backup.open(L))
+    local opts={mode='version',validate={pit_lane=function() error('lecture interrompue') end}}
+    local r=versions.save(st,{fast_lane='new',pit_lane='pit'},opts)
+    t.ok(not r.ok)
+    t.eq(fs:get(AI..'fast_lane.ai'),FAST)
+    t.eq(fs:get(AI..'pit_lane.ai'),PIT)
+    t.eq(fs:get(AI..'pit_lane.ai.whk.tmp'),nil)
+    t.eq(st.manifest.pending,nil)
+    thirdPartyIntact(fs)
+  end)
+
   test('R1 : première ouverture, origines identiques, absence notée, fichiers tiers intacts', function()
     local fs = layout({ noHints = true })
+    t.eq(backup.exists(L), false, 'aucune origine avant le premier import')
     local st, e = backup.open(L)
     t.ok(st, e and e.message)
+    t.eq(backup.exists(L), true, 'origine trouvée sur le disque (écran Importer après redémarrage)')
     originsIntact(fs)
     t.eq(fs:get(WHK .. 'ai_hints.original.ini'), nil)
     t.eq(fs:get(WHK .. 'ideal_line.original.ai'), nil)
@@ -579,5 +649,21 @@ return function(test)
       t.ok(#versions.list(st2) >= n, 'versions gardées')
       n = #versions.list(st2)
     end
+  end)
+
+  test('D21 : une ligne originale remplacée hors de l’application ne sert jamais de référence',function()
+    local fs = layout()
+    local s = require('tests/synth')
+    local a, b = s.ai({n=200,radius=80}), s.ai({n=200,radius=130})
+    local name = 'fast_lane.original.ai'
+    fs:put(WHK .. name, a)
+    local st = { ctx = {whk=WHK:sub(1,-2)}, current={},
+      manifest={files={fast_lane={origins={{file=name, size=#a, sha256=require('src/core/sha256').hex(a)}}}}} }
+    local ok1 = backup.pristineFast(st)
+    fs:put(WHK .. name, b)
+    local ok2 = backup.pristineFast(st)
+    mockfs.uninstall()
+    t.ok(ok1 ~= nil)
+    t.ok(ok2 == nil)
   end)
 end

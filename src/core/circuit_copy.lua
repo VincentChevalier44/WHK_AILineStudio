@@ -9,15 +9,14 @@
 --   * création seulement : copie avec échec si un fichier existe ; une cible existante sans le marqueur de l'app
 --     (<copie>\whk_ailinestudio_circuit.json, même circuit source) fait tout refuser avant la première écriture ;
 --   * échec en cours de copie : tout ce qui a été créé est retiré, dans l'ordre inverse ; marqueur écrit en dernier ;
---   * ni les versions de l'app (ai\WHK_AILineStudio de chaque tracé), ni les tracés et circuits déjà créés par
---     l'app (« _whk_ » dans le nom), ni les fichiers temporaires ne sont copiés.
+--   * seuls les historiques privés et les fichiers temporaires sont exclus.
 -- Noms affichés : le nom choisi remplace la partie commune des noms des tracés (« Donington Park 2026 GP » et
 -- « Donington Park 2026 National » avec « Donington WHK » → « Donington WHK GP », « Donington WHK National »).
 local paths = require('src/core/paths')
 local platform = require('src/core/platform')
 local json = require('src/core/json')
 local backup = require('src/core/backup')
-local versions = require('src/core/versions')
+local guard = require('src/core/copy_guard')
 local lc = require('src/core/layout_copy')
 local pitBoxes = require('src/core/pit_boxes')
 local app = require('src/core/app_info')
@@ -46,11 +45,11 @@ M.UI_NAME_MAX = 80 -- octets, nom affiché d'un tracé
 ---@param name string
 ---@return circuit_copy.Target? target
 ---@return table? err   -- { key, params }
-function M.target(layout, tracksDir, name)
+function M.target(layout, tracksDir, name, naming)
   if not layout or not layout.circuit or not tracksDir then
     return nil, { key = 'save.circuit.err.source' }
   end
-  local base = layout.circuit .. M.INFIX
+  local base = naming=='full' and '' or layout.circuit .. M.INFIX
   local room = M.ID_MAX - #base
   if room < 1 then
     return nil, { key = 'save.copy.err.long' }
@@ -60,6 +59,7 @@ function M.target(layout, tracksDir, name)
     return nil, { key = 'save.copy.err.name' }
   end
   local id = base .. slug
+  if id:lower()==layout.circuit:lower() then return nil,{key='save.copy.err.exists',params={id=id}} end
   if not paths.checkSegment(id) or not paths.checkSegment(layout.circuit) then
     return nil, { key = 'save.copy.err.name' }
   end
@@ -75,7 +75,7 @@ function M.target(layout, tracksDir, name)
     srcDir = paths.join(tracks, layout.circuit),
     dir = dir,
     layoutDir = layoutDir,
-    name = lc.cut((name:gsub('[%c]', '')), 60),
+    name = lc.cut((naming=='suffix' and ((layout.name or layout.circuit)..' – ') or '')..(name:gsub('[%c]', '')), 60),
     marker = paths.join(dir, M.MARKER),
   }
 end
@@ -145,33 +145,11 @@ function M.layoutNames(names, chosen)
   return out
 end
 
--- Valeur du champ "name" d'un ui_track.json (JSON non strict accepté), ou nil.
-local function uiName(text)
-  local a, b = text:find('"name"%s*:%s*"')
-  if not a then
-    return nil
-  end
-  local i, buf = b + 1, {}
-  while i <= #text do
-    local ch = text:sub(i, i)
-    if ch == '\\' then
-      local nx = text:sub(i + 1, i + 1)
-      buf[#buf + 1] = (nx == 'n' or nx == 't') and ' ' or nx
-      i = i + 2
-    elseif ch == '"' then
-      return table.concat(buf)
-    else
-      buf[#buf + 1] = ch
-      i = i + 1
-    end
-  end
-  return nil
-end
-
 -- Exclusions de la copie intégrale : versions de l'app dans chaque tracé, copies de l'app, fichiers temporaires.
+local isAIAux=require('src/core/track_scan').isAIAux
 local function skip(rel, name)
   local r = rel:lower()
-  if name:find('%.whk%.') or name:lower():find(M.INFIX, 1, true) then
+  if isAIAux(rel,name) or name:lower():find('%.whk%.') then
     return true
   end
   return r:match('^ai\\' .. backup.DIR:lower() .. '$') ~= nil
@@ -185,8 +163,26 @@ end
 ---@param onProgress (fun(done:number, total:number))?   -- octets copiés
 ---@return boolean ok
 ---@return table? err
-function M.create(layout, target, onProgress)
-  local tree, e = lc.listTree(target.srcDir, skip, M.MAX_FILES)
+function M.create(layout, target, onProgress, grid, beforeMarker)
+  -- Identifier les copies par leur marqueur, y compris les noms personnalisés.
+  -- Un nom contenant _whk_ peut aussi appartenir à un véritable tracé.
+  local excluded = {}
+  for _, id in ipairs(platform.listDir(target.srcDir) or {}) do
+    local folder = paths.join(target.srcDir, id)
+    if folder and id:lower() ~= layout.layout:lower() and platform.dirExists(folder)
+      and not platform.isLink(folder) then
+      local marker = paths.join(folder, 'ai', backup.DIR, lc.MARKER)
+      local raw = marker and platform.exists(marker) and platform.readFile(marker)
+      local m = raw and json.decode(raw)
+      if type(m) == 'table' and m.app == app.NAME and m.id == id and type(m.source) == 'string' then
+        local lower = id:lower()
+        excluded[lower], excluded['models_' .. lower .. '.ini'], excluded['ui\\' .. lower] = true, true, true
+      end
+    end
+  end
+  local tree, e = lc.listTree(target.srcDir, function(rel, name)
+    return excluded[rel:lower()] or skip(rel, name)
+  end, M.MAX_FILES)
   if not tree then
     return false, { key = 'save.copy.err.read', params = { message = tostring(e) } }
   end
@@ -196,7 +192,7 @@ function M.create(layout, target, onProgress)
     local lf = f:lower()
     if lf == 'ui\\ui_track.json' or lf:match('^ui\\[^\\]+\\ui_track%.json$') then
       local text = platform.readFile(paths.join(target.srcDir, f))
-      local n = text and uiName(text)
+      local n = text and json.trackName(text)
       if not n then
         return false, { key = 'save.copy.err.ui' }
       end
@@ -213,19 +209,37 @@ function M.create(layout, target, onProgress)
     ops[#ops + 1] = { mk = paths.join(target.dir, d) }
   end
   local total = 0
+  -- Preserve the implicit main model when changing the circuit identifier.
+  if not platform.exists(paths.join(target.srcDir,'models.ini'))
+      and platform.exists(paths.join(target.srcDir,layout.circuit..'.kn5'))
+      and not (grid and grid.models:lower()=='models.ini') then
+    ops[#ops+1]={write=paths.join(target.dir,'models.ini'),
+      data='[MODEL_0]\r\nFILE='..layout.circuit..'.kn5\r\nPOSITION=0,0,0\r\nROTATION=0,0,0\r\n'}
+  end
   for _, f in ipairs(tree.files) do
     local u = uis[f]
-    if u then
-      local renamed = lc.renameUi(u.text, map[u.name])
-      if not renamed then
-        return false, { key = 'save.copy.err.ui' }
+    -- The private models file is staged below, after the new model files.
+    if not grid or f:lower() ~= grid.models:lower() then
+      if u then
+        local renamed = lc.renameUi(u.text, map[u.name])
+        local selected=layout.layout~='' and 'ui\\'..layout.layout..'\\ui_track.json' or 'ui\\ui_track.json'
+        if grid and f:lower()==selected:lower() then
+          renamed=require('src/core/pit_boxes').withCount(renamed,grid.pitCount)
+        end
+        if not renamed then
+          return false, { key = 'save.copy.err.ui' }
+        end
+        ops[#ops + 1] = { write = paths.join(target.dir, f), data = renamed }
+      else
+        local src = paths.join(target.srcDir, f)
+        ops[#ops + 1] = { src = src, dst = paths.join(target.dir, f), size = platform.fileSize(src) or 0 }
+        total = total + ops[#ops].size
       end
-      ops[#ops + 1] = { write = paths.join(target.dir, f), data = renamed }
-    else
-      local src = paths.join(target.srcDir, f)
-      ops[#ops + 1] = { src = src, dst = paths.join(target.dir, f), size = platform.fileSize(src) or 0 }
-      total = total + ops[#ops].size
     end
+  end
+  if grid then
+    for name,data in pairs(grid.files) do ops[#ops+1]={write=paths.join(target.dir,name),data=data} end
+    ops[#ops+1]={write=paths.join(target.dir,grid.models),data=grid.ini}
   end
   ops[#ops + 1] = {
     write = target.marker,
@@ -250,26 +264,7 @@ function M.create(layout, target, onProgress)
       done = done + op.size
       onProgress(done, total)
     end
-  end)
-end
-
--- Contenus du tracé source tels qu'en jeu (enregistrement sans modification en cours dans une copie existante) :
--- seuls les fichiers qui diffèrent de ceux de la copie.
-local function sourceContents(srcLayoutDir, dstLayoutDir)
-  local sctx = backup.layout(srcLayoutDir)
-  local dctx = backup.layout(dstLayoutDir)
-  if not sctx or not dctx then
-    return {}
-  end
-  local out = {}
-  for _, f in ipairs(backup.FILES) do
-    local a = platform.readFile(sctx.path[f.key])
-    local b = platform.readFile(dctx.path[f.key])
-    if a ~= b then
-      out[f.key] = a or false
-    end
-  end
-  return out
+  end,beforeMarker,target.layoutDir)
 end
 
 ---@class circuit_copy.Result
@@ -298,55 +293,23 @@ end
 ---@param opts circuit_copy.Opts
 ---@return circuit_copy.Result
 function M.save(layout, tracksDir, name, contents, opts)
-  local target, te = M.target(layout, tracksDir, name)
+  local target, te = M.target(layout, tracksDir, name, opts and opts.naming)
   if not target then
     return { ok = false, error = te }
   end
+  opts=opts or {}
   local state = M.state(target, layout)
+  if opts.expectedState and opts.expectedState~=state then
+    return {ok=false,error={key='course.changed'},target=target}
+  end
   if state == 'foreign' then
     return { ok = false, error = { key = 'save.copy.err.exists', params = { id = target.id } }, target = target }
   end
-  local created = false
-  if state == 'new' then
-    local ok, ce = M.create(layout, target, opts.progress)
-    if not ok then
-      return { ok = false, error = ce, target = target }
-    end
-    created = true
-  elseif not platform.dirExists(target.layoutDir) then
-    return {
-      ok = false,
-      error = { key = 'save.circuit.err.noLayout', params = { id = target.id } },
-      target = target,
-    }
-  end
-  local st, be = backup.open(target.layoutDir)
-  if not st then
-    return {
-      ok = false,
-      created = created,
-      target = target,
-      error = { key = 'save.copy.err.backup', params = { message = tostring(be and be.message) } },
-    }
-  end
-  if next(contents) == nil and not created then
-    contents = sourceContents(layout.dir, target.layoutDir)
-    if next(contents) == nil then
-      return { ok = false, error = { key = 'save.err.nothing' }, target = target }
-    end
-  end
-  local res = { ok = true, written = {} }
-  if next(contents) ~= nil then
-    res = versions.save(st, contents, { mode = 'version', name = opts.name or name, validate = opts.validate })
-    if not res.ok then
-      return {
-        ok = false,
-        created = created,
-        target = target,
-        error = { key = 'save.copy.err.write', params = { message = tostring(res.error), left = '' } },
-      }
-    end
-  end
+  if opts.grid and state~='new' then return {ok=false,error={key='grid.newName'}} end
+  local res=guard.save(layout,target,true,state=='new',contents,opts,function(check)
+    return M.create(layout,target,opts.progress,opts.grid,check)
+  end)
+  if not res.ok then return res end
   -- Boxes manquants (PDR §14.3) : seulement dans la copie, fichiers créés par l'app. Un échec n'annule pas
   -- l'enregistrement : il est signalé.
   local pits
@@ -367,19 +330,8 @@ function M.save(layout, tracksDir, name, contents, opts)
     })
     pits = pr or { err = pe }
   end
-  local reset
-  if opts.resetSource then
-    reset = versions.restore(opts.resetSource, { origin = 'latest' })
-  end
-  return {
-    ok = true,
-    created = created,
-    target = target,
-    written = res.written,
-    warn = res.error,
-    reset = reset,
-    pits = pits,
-  }
+  res.pits=pits
+  return res
 end
 
 return M

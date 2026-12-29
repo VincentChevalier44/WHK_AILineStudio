@@ -92,7 +92,7 @@ function M.check(bundle, ctx)
     end
   end
   -- Fusion à travers la ligne de départ.
-  if #groups > 1 and line:forward(groups[#groups].s1, groups[1].s0) < M.MERGE_M then
+  if line.closed and #groups > 1 and line:forward(groups[#groups].s1, groups[1].s0) < M.MERGE_M then
     local first, last = table.remove(groups, 1), groups[#groups]
     last.s1, last.count = first.s1, last.count + first.count
     if first.dev > last.dev then

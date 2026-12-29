@@ -1,0 +1,30 @@
+[B]WHK AI LineStudio · Beta 1.0.0[/B]
+
+Edit an AI racing line while looking at the corner in Assetto Corsa. Pick a problem area, click along a new path and drag points into place. Save the result as a separate layout or track and compare it in a fresh session.
+
+[B]What you can do[/B]
+[LIST]
+[*]Inspect the racing line, pit lane and track edges with guided diagnostics.
+[*]Zoom into road surfaces, kerbs and a tiled view of the active track. Switch to 3D elevation to check slopes and bridges.
+[*]Correct a section by hand or review an automatic fix. Undo edits as needed.
+[*]Adjust pit entry and exit, AI hints, DRS zones, starting positions and pit capacity.
+[*]With the optional AdvancedIA v2 bridge, check which car is the Safety Car and confirm a pit bay.
+[/LIST]
+
+[B]Installation[/B]
+Assetto Corsa for Windows and Custom Shaders Patch with Lua apps enabled are required. English is included.
+
+[LIST=1]
+[*]Close the game. Extract the attached ZIP into your assettocorsa folder.
+[*]Check that apps/lua/WHK_AILineStudio/manifest.ini is present.
+[*]Start an offline session and open WHK AI LineStudio from the app bar.
+[*]Choose the active layout, wait for the analysis and open a warning or start editing.
+[/LIST]
+
+[B]First save[/B]
+Keep an independent backup. Select New layout or New circuit and use a fresh name. Advanced save options can change the active files. The app creates its working files inside the selected track and its own settings folder.
+
+[B]Beta notes[/B]
+The photographic view needs the current layout and compatible CSP capture functions. Allow the tiles to finish loading and use Retry if needed. The 3D view shows the line and track widths. Live AI testing requires a closed track, eligible AI cars and CSP permission. Use a grid without a Safety Car if the bridge cannot identify it.
+
+If you encounter a problem, please post your CSP version, track, layout, session type and exact steps in the discussion. For performance issues, open Settings → Guide and support → Copy performance report. Review any logs or screenshots before sharing them. Please keep game and track files private.

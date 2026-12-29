@@ -36,6 +36,7 @@ M.FILES = {
   { key = 'pit_lane', dir = 'ai', name = 'pit_lane.ai', stem = 'pit_lane', ext = '.ai' },
   { key = 'ideal_line', dir = 'data', name = 'ideal_line.ai', stem = 'ideal_line', ext = '.ai' },
   { key = 'ai_hints', dir = 'data', name = 'ai_hints.ini', stem = 'ai_hints', ext = '.ini' },
+  { key = 'drs_zones', dir = 'data', name = 'drs_zones.ini', stem = 'drs_zones', ext = '.ini' },
 }
 local SPEC = {}
 for _, f in ipairs(M.FILES) do
@@ -95,24 +96,27 @@ local function checkManifest(m)
   end
   for _, f in ipairs(M.FILES) do
     local e = m.files[f.key]
-    if type(e) ~= 'table' or type(e.origins) ~= 'table' or #e.origins == 0 or type(e.written) ~= 'table' then
-      return false
-    end
-    for _, o in ipairs(e.origins) do
-      if type(o) ~= 'table' or type(o.date) ~= 'number' then
+    -- Legacy manifests predate DRS editing.
+    if f.key ~= 'drs_zones' or e ~= nil then
+      if type(e) ~= 'table' or type(e.origins) ~= 'table' or #e.origins == 0 or type(e.written) ~= 'table' then
         return false
       end
-      if o.absent ~= true and (type(o.file) ~= 'string' or not isHex64(o.sha256) or type(o.size) ~= 'number') then
+      for _, o in ipairs(e.origins) do
+        if type(o) ~= 'table' or type(o.date) ~= 'number' then
+          return false
+        end
+        if o.absent ~= true and (type(o.file) ~= 'string' or not isHex64(o.sha256) or type(o.size) ~= 'number') then
+          return false
+        end
+      end
+      for _, w in ipairs(e.written) do
+        if type(w) ~= 'table' or (w.absent ~= true and not isHex64(w.sha256)) then
+          return false
+        end
+      end
+      if e.cache ~= nil and (type(e.cache) ~= 'table' or not isHex64(e.cache.sha256)) then
         return false
       end
-    end
-    for _, w in ipairs(e.written) do
-      if type(w) ~= 'table' or (w.absent ~= true and not isHex64(w.sha256)) then
-        return false
-      end
-    end
-    if e.cache ~= nil and (type(e.cache) ~= 'table' or not isHex64(e.cache.sha256)) then
-      return false
     end
   end
   return true
@@ -140,7 +144,7 @@ local function fileState(path, cache, needData)
     return { absent = false, sha256 = cache.sha256, size = attr.size, mtime = attr.mtime }
   end
   local data, e = platform.readFile(path)
-  if not data then
+  if not data or attr.size and #data~=attr.size then
     return nil, 'lecture impossible de ' .. paths.basename(path) .. ' (' .. tostring(e) .. ')'
   end
   platform.yield()
@@ -254,6 +258,40 @@ function M.isKnownAbsent(st, key)
   return false
 end
 
+---Ligne de course d'origine sauvegardée (origine courante de fast_lane), lue seulement si elle diffère du fichier
+---en jeu : référence de D21 (bords élargis), alors que le document de travail part du fichier en jeu.
+---@param st backup.State
+---@return table? doc   -- document spline_io, nil si identique, absente ou illisible
+function M.pristineFast(st)
+  local files = st and st.manifest and st.manifest.files
+  local entry = files and files.fast_lane
+  local o = entry and entry.origins and entry.origins[#entry.origins]
+  if not o or o.absent or type(o.file) ~= 'string' then
+    return nil
+  end
+  local cur = st.current and st.current.fast_lane
+  if cur and cur.sha256 and cur.sha256 == o.sha256 then
+    return nil
+  end
+  local path = M.resolve(st.ctx, o.file)
+  if not path or not isHex64(o.sha256) or not o.size or platform.fileSize(path) ~= o.size then return nil end
+  local data = platform.readFile(path)
+  if not data or #data ~= o.size or platform.sha256(data) ~= o.sha256 then
+    return nil
+  end
+  local ok, doc = pcall(require('src/core/spline_io').read, data)
+  return ok and doc or nil
+end
+
+---Une sauvegarde d'origine existe déjà pour ce tracé (manifeste présent, laissé par une session précédente
+---comprise). Lecture seule et sans contrôle de son contenu : l'import la vérifie.
+---@param layoutDir string
+---@return boolean
+function M.exists(layoutDir)
+  local ctx = M.layout(layoutDir)
+  return ctx ~= nil and platform.exists(ctx.manifest)
+end
+
 ---Origine courante (la plus récente) d'un fichier.
 ---@param st backup.State
 ---@param key string
@@ -365,6 +403,11 @@ end
 function M.firstImport(st)
   local ctx = st.ctx
   if not platform.dirExists(ctx.whk) then
+    local ai = paths.assertInside(ctx.base, paths.join(ctx.base,'ai'))
+    if not platform.dirExists(ai) then
+      local made, err = platform.createDir(ai)
+      if not made then return blocked('E_ORIGIN', tostring(err)) end
+    end
     local ok, e = platform.createDir(ctx.whk)
     if not ok then
       return blocked('E_ORIGIN', 'dossier de sauvegarde impossible à créer (' .. tostring(e) .. ')')
@@ -434,6 +477,14 @@ function M.reopen(st, force)
   local changed = false
   for _, f in ipairs(M.FILES) do
     local entry = st.manifest.files[f.key]
+    if not entry and f.key == 'drs_zones' then
+      local state, err = fileState(ctx.path[f.key], nil, true)
+      if not state then return blocked('E_READ', err) end
+      local origin = state.absent and { absent = true, date = platform.now(), reason = 'import' }
+        or makeOrigin(st, state, f.stem .. '.original' .. f.ext, 'import')
+      if not origin then return blocked('E_ORIGIN', 'DRS backup failed') end
+      entry = { origins = { origin }, written = {} }; st.manifest.files[f.key] = entry; changed = true
+    end
     local state, e = fileState(ctx.path[f.key], (not force) and entry.cache or nil, false)
     if not state then
       return blocked('E_READ', e)

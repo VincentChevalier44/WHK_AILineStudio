@@ -126,6 +126,65 @@ function M.layout(doc)
   return { maxX = maxX, maxZ = maxZ, minX = minX, minZ = minZ, nx = nx, nz = nz, bytes = bytes }
 end
 
+-- Contrôle rapide d'une grille source imbriquée à 10 voisins. Vérifier les bornes,
+-- puis les cellules traversées par les points. Si la cellule exclut son propre point
+-- au profit d'un voisin plus loin, elle ne correspond pas à cette trajectoire.
+-- Aucun classement arbitraire des égalités, ni hypothèse sur les grilles plates.
+local function probeGrid(doc, g)
+  local bytes = #doc.gridSrc - doc.gridOffset
+  if not g.nz or g.nx<1 or g.nz<1 or bytes~=36+g.nx*(4+44*g.nz) then return end
+  local layout = M.layout(doc)
+  if not layout then return end
+  for _, key in ipairs({'nx','nz','minX','minZ','maxX','maxZ'}) do
+    if g[key]~=layout[key] then return 'bounds' end
+  end
+  local raw = ffi.cast('const uint8_t*',doc.gridSrc) + doc.gridOffset
+  local index = ffi.cast('const int32_t*',raw)
+  local last = -1
+  local far, cx, cz
+  for i=0,doc.n-1 do
+    if i%1024==1023 then platform.yield() end
+    local p=doc.points[i]
+    local x,z=floor((p.x-g.minX)/M.STEP),floor((p.z-g.minZ)/M.STEP)
+    if x<0 or x>=g.nx or z<0 or z>=g.nz then return 'bounds' end
+    local row=9+x*(1+11*g.nz)
+    local cell=row+1+11*z
+    if cell~=last then
+      if index[row]~=g.nz or index[cell]~=M.K then return end
+      last=cell
+      cx,cz=f32(f32(g.minX+x*M.STEP)+M.STEP/2),f32(f32(g.minZ+z*M.STEP)+M.STEP/2)
+      far=-1
+      for j=1,M.K do
+        local k=index[cell+j]
+        if k<0 or k>=doc.n then return end
+        local q=doc.points[k]
+        local d=dist(q.x,q.z,cx,cz)
+        if d<far then return 'order' end
+        far=d
+      end
+    end
+    if dist(p.x,p.z,cx,cz)<far then
+      local found=false
+      for j=1,M.K do
+        if index[cell+j]==i then found=true; break end
+      end
+      if not found then return 'nearest' end
+    end
+  end
+end
+
+-- Le contenu d'origine est immuable. Une retouche géométrique force déjà
+-- la reconstruction à l'enregistrement, sans autre action de l'utilisateur.
+local checked=setmetatable({},{__mode='k'})
+function M.issue(doc)
+  local g=doc and doc.grid
+  if not g or g.variant~='nested' or g.k~=M.K or g.step~=M.STEP or not doc.gridOffset
+      or doc.gridOffset<0 or doc.gridOffset%4~=0 or type(doc.gridSrc)~='string' or doc.gridRaw or doc.hasGrid~=1
+      or not require('src/core/spline_io').gridStillValid(doc) then return end
+  if checked[doc]==nil then checked[doc]=probeGrid(doc,g) or false end
+  return checked[doc] or nil
+end
+
 -- kd-tree implicite (tas : enfants 2i+1, 2i+2) sur les coordonnées x, z des points. Chaque nœud garde la boîte
 -- serrée de ses points : la borne d'élagage ne dépend que de ces boîtes, pas de la qualité de la découpe.
 local function buildTree(px, pz, n)
@@ -428,7 +487,7 @@ function M.msvcSortPrefix(idx, d, n, k)
 end
 
 ---Construit les octets de la grille (tout ce qui suit le drapeau hasGrid), variante imbriquée.
----Pour un document lu sans modification, le résultat est identique à spline_io.gridBytes(doc).
+---Une grille d'origine périmée ou plate peut différer de la grille reconstruite.
 ---@param doc spline.Doc
 ---@return string?, grid.Error?
 function M.build(doc)

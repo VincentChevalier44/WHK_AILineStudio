@@ -63,6 +63,8 @@ end
 
 local function restore(app, st, row, u)
   local cur = app.state().session.current
+  local ws=app.state().ws
+  local version=ws and ws.version
   app.dialog({
     title = t('versions.restoreTitle'),
     body = t('versions.restoreBody', { name = row.name }),
@@ -80,7 +82,9 @@ local function restore(app, st, row, u)
           job.onDone = function(j)
             u.busy = false
             local res = j.ok and j.result or { ok = false, error = tostring(j.error) }
-            if res.ok then
+            if res.ok and (app.state().ws~=ws or (ws and ws.version~=version) or app.state().session.current~=cur) then
+              u.msg={key='studio.previous',color=c.warnText}
+            elseif res.ok then
               u.msg = { key = 'versions.restored', color = c.ok }
               require('src/ui/screens/import').startImport(app, cur.layout)
             elseif res.newOrigin then
@@ -119,7 +123,8 @@ local function detail(app, st, row, x, y, w, h, u, canWrite)
   draw.textBox(t('versions.col.version'), 'label', 10, c2, ty, cw * 0.3, 16, 'start', 'center', false, c.text3)
   draw.textBox(t('versions.col.game'), 'label', 10, c3, ty, cw * 0.28, 16, 'start', 'center', false, c.text3)
   ty = ty + 20
-  local same = true
+  local lv=require('src/core/layout_versions')
+  local same = lv.same(files.whk,lv.current(st))
   for _, f in ipairs(backup.FILES) do
     local a, b = files[f.key], st.current and st.current[f.key]
     local eq = a and b and ((a.absent and b.absent) or (not a.absent and not b.absent and a.sha256 == b.sha256))
@@ -189,9 +194,11 @@ local function detail(app, st, row, x, y, w, h, u, canWrite)
     end
   end
   if widgets.button('##vdel', upper(t('versions.delete')), cx + half + 8, ty, half, 30, 'red', u.busy, 11.5) then
+    local cap=require('src/core/layout_retention').estimate(st,e)
+    local info=cap>0 and ('\n'..t('studio.gridSize',{mb=('%.2f'):format(cap/1048576)})) or ''
     app.dialog({
       title = t('versions.delete'),
-      body = t('versions.deleteBody', { name = e.name }),
+      body = t('versions.deleteBody', { name = e.name })..info,
       color = c.error,
       buttons = {
         { label = t('common.cancel') },
@@ -201,7 +208,9 @@ local function detail(app, st, row, x, y, w, h, u, canWrite)
           action = function()
             local ok, err = versions.remove(st, e.id)
             u.sel = nil
-            u.msg = ok and { key = 'versions.deleted', color = c.ok }
+            u.msg = ok and ((st.reclaimedBytes or 0)>0 and
+              {key='studio.gridFreed',params={mb=('%.2f'):format(st.reclaimedBytes/1048576)},color=c.ok}
+              or {key='versions.deleted',color=c.ok})
               or { key = 'versions.error', params = { message = tostring(err) }, color = c.errorText }
           end,
         },

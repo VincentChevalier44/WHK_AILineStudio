@@ -1,5 +1,8 @@
 -- Textes de l'écran Langues et des packs de langue (français).
 return {
+  ['langs.offline'] = 'Anglais intégré. Placez les fichiers .json et .json.sha256 dans WHK_AILineStudio/languages, actualisez la liste puis choisissez Installer.',
+  ['langs.rescan'] = 'Actualiser la liste',
+  ['langs.found'] = 'Packs de langue détectés · {count}',
   ['langs.title'] = 'Langues',
   ['langs.builtin'] = 'Intégrée',
   ['langs.installed'] = 'Installée · v{version}',

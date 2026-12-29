@@ -112,9 +112,17 @@ function M.draw(app, x, y, w, h)
   -- Colonne 1 : général.
   local cy = section('01', t('settings.sec.general'), x1, y + 22, colW)
   cy = label(t('settings.language'), x1, cy, colW)
-  cy = chips(store, 'language', installedLanguages(st), function(v)
+  local langs=installedLanguages(st)
+  if #langs<2 or #langs>4 then
+    if widgets.button('##languageManage',t('settings.tab.langs')..'   ›',x1,cy,colW,28,'dark',false,12) then
+      st.screens.settings.open(app,'langs')
+    end
+    cy=cy+36
+  else
+  cy = chips(store, 'language', langs, function(v)
     return st.langpacks and langpacks.name(st.langpacks, v) or t('lang.name.' .. v)
   end, x1, cy)
+  end
   draw.textBox(t('settings.languageHint'), 'body', 11, x1, cy - 8, colW, 30, 'start', 'start', true, c.text3)
   cy = cy + 26
   cy = label(t('settings.units'), x1, cy, colW)
@@ -145,6 +153,7 @@ function M.draw(app, x, y, w, h)
   cy = always(t('settings.backup.export'), x1, cy, colW)
   cy = slider(store, 'retention', t('settings.retention'), 'int', 1, x1, cy + 6, colW)
   -- Fenêtre : échelle courante et retour à 100 %.
+  cy = slider(store, 'uiDensity', t('maj.density'), 'pct', 0.05, x1, cy, colW)
   cy = label(t('settings.window'), x1, cy, colW)
   local pct = math.floor(scale.k * 100 + 0.5)
   draw.textBox(

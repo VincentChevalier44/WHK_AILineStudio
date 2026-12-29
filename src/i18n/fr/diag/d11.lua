@@ -1,5 +1,6 @@
 -- D11 Boxes < places de grille (français).
 return {
+  ['diag.D11.autoFix'] = 'Préparer les boxes sur une copie',
   ['diag.D11.title'] = 'Moins de boxes que de places de grille',
   ['diag.D11.detail'] = 'Le modèle du circuit compte {boxes:int} boxes pour {starts:int} places de grille.',
   ['diag.D11.detail.declared'] = 'ui_track.json déclare {boxes:int} boxes pour {starts:int} places de grille dans le modèle du circuit.',

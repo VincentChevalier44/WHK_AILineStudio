@@ -35,6 +35,19 @@ M.MIN_UI_LENGTH_M = 200 -- m : en dessous, la longueur de ui_track.json n'est pa
 ---@field current table?        -- tracé importé : { layout, loaded, backup, backupError, events, readOnly }
 ---@field status table          -- cache des statuts du diagnostic, par tracé
 
+-- CSP can report a combined folder/layout ID. Normalize at import and matching.
+local function normalizedGame(g)
+  if not g or type(g.circuit)~='string' then return nil end
+  local id=g.circuit:gsub('\\','/')
+  local layout=type(g.layout)=='string' and g.layout or ''
+  local base,variant=id:match('^([^/]+)/([^/]+)$')
+  if base then
+    if layout~='' and layout:lower()~=variant:lower() then return nil end
+    id,layout=base,variant
+  end
+  return {circuit=id,layout=layout}
+end
+
 ---@param opts {tracksDir:string, settingsDir:string?, online:boolean?, inGame:table?, canWrite:(fun():boolean)?}
 ---@return session.State
 function M.new(opts)
@@ -42,7 +55,7 @@ function M.new(opts)
     tracksDir = opts.tracksDir,
     settingsDir = opts.settingsDir and paths.normalize(opts.settingsDir),
     online = opts.online == true,
-    inGame = opts.inGame,
+    inGame = normalizedGame(opts.inGame),
     canWrite = opts.canWrite or function()
       return true
     end,
@@ -117,18 +130,13 @@ end
 function M.scanLibrary(s)
   s.libraryJob = jobs.start('library', function(job)
     job:report(0, 'import.scanning')
-    local all = scan.listAll(s.tracksDir)
-    -- Inventaire vide ou presque : la cause est notée (dossier refusé, lecture impossible), sinon invisible.
+    local all,count,le = scan.listAll(s.tracksDir,job)
     local base, be = paths.normalize(s.tracksDir or '')
-    local names, le
-    if base then
-      names, le = platform.listDir(base)
-    end
     require('src/core/log').info('library', {
       tracksDir = tostring(s.tracksDir),
       normalized = base ~= nil,
       why = be or le,
-      entries = names and #names or -1,
+      entries = count or -1,
       layouts = #all,
     })
     -- Le tracé chargé dans le jeu est toujours proposé, même s'il n'est pas rangé comme AC l'attend.
@@ -163,9 +171,9 @@ end
 ---Le tracé est-il celui chargé dans le jeu ?
 ---@return boolean
 function M.isInGame(s, l)
-  return s.inGame ~= nil
-    and s.inGame.circuit:lower() == l.circuit:lower()
-    and (s.inGame.layout or ''):lower() == l.layout:lower()
+  local g=s and normalizedGame(s.inGame)
+  return g~=nil and l~=nil and type(l.circuit)=='string'
+    and g.circuit:lower()==l.circuit:lower() and g.layout:lower()==(l.layout or ''):lower()
 end
 
 ---Statut d'un tracé pour la bibliothèque : 'none' (pas de ligne), 'unknown' (pas encore analysé) ou le
@@ -213,6 +221,7 @@ end
 
 ---Enregistre le statut d'un tracé après diagnostic (non bloquant).
 function M.recordStatus(s, l, status)
+  s.statusRevision=(s.statusRevision or 0)+1
   status.size = l.files.fast_lane.size
   status.date = platform.now()
   s.status[M.key(l)] = status
@@ -263,6 +272,7 @@ function M.import(s, layout, game)
       r.readOnly = false
       job:report(0.1, 'import.step.backup')
       local st, e = backup.open(layout.dir)
+      if st then require('src/core/layout_versions').attach(st,layout) end
       r.backup, r.backupError = st, e
       r.events = st and st.events or {}
       if not st then
@@ -272,6 +282,10 @@ function M.import(s, layout, game)
     end
     job:report(0.5, 'import.step.load')
     r.loaded = scan.load(layout, game)
+    -- Ligne d'origine sauvegardée, si le fichier en jeu en diffère (référence de D21).
+    if r.backup and r.loaded.fast then
+      r.loaded.pristineFast = backup.pristineFast(r.backup)
+    end
     if r.loaded.hintsError and not r.readOnly then
       r.readOnly, r.readOnlyReason = true, 'hints'
     end

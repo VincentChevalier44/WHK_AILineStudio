@@ -11,7 +11,6 @@ local langpacks = require('src/core/langpacks')
 local log = require('src/core/log')
 local platform = require('src/core/platform')
 local settings = require('src/core/settings')
-local updater = require('src/core/updater')
 local shortcutsCore = require('src/core/shortcuts')
 local theme = require('src/ui/theme')
 local widgets = require('src/ui/widgets')
@@ -59,7 +58,12 @@ function M.init(opts)
   -- Packs de langue installés chargés avant d'appliquer la langue réglée (sinon retour silencieux à l'anglais).
   local packs = langpacks.new(opts.settingsDir)
   langpacks.scan(packs)
-  i18n.setLanguage(settings.get(store, 'language'))
+  local preferred=settings.get(store,'language')
+  langpacks.localCatalog(packs,opts.appDir,preferred)
+  if not i18n.setLanguage(preferred) then
+    i18n.setLanguage('en')
+    settings.set(store,'language','en')
+  end
   i18n.setUnits(settings.get(store, 'units'))
   if not opts.tracksDir then
     error(t('common.noTracks'), 0)
@@ -87,17 +91,17 @@ function M.init(opts)
     game = opts.game,
     sim = opts.sim, -- src/game/sim.lua en jeu ; nil hors jeu
     window = opts.window, -- src/game/window.lua en jeu
+    appDir = opts.appDir,
     appsDir = opts.appsDir, -- apps/lua (autres apps WHK Racing)
     controlsPath = opts.controlsPath,
     perf = opts.perf, -- coût par frame mesuré par le point d'entrée (ms)
     actions = { restartSession = opts.sim and opts.sim.restartSession or nil },
+    documentsDir = opts.documentsDir, -- Documents/Assetto Corsa (marqueurs de la suite)
+    suite = require('src/core/suite').new(require('src/core/app_info').VERSION),
   }
+  state.suite.onApp = function(name, release) log.info('suite.ack', { app = name, release = release }) end
+  state.suite.onPublish = log.info
   state.langpacks = packs
-  -- Mise à jour de l'app : seulement si les deux dossiers sont connus (en jeu).
-  if opts.appDir and opts.stateDir then
-    local ok, u = pcall(updater.new, { appDir = opts.appDir, stateDir = opts.stateDir })
-    state.updater = ok and u or nil
-  end
   if opts.recovered then
     local r = opts.recovered
     log.warn('update.recover', { outcome = r.outcome, from = r.from, to = r.to })
@@ -122,11 +126,10 @@ function M.shortcuts()
   local text = settings.get(st.settings, 'shortcuts')
   local p15 = selftest.passed(st.selftest, 'T-15', st.env)
   local p16 = selftest.passed(st.selftest, 'T-16', st.env)
-  local key = text .. '|' .. tostring(p15) .. tostring(p16)
-  if st.shortcutsKey ~= key then
+  if st.shortcutsKey~=text or st.localKeys~=p15 or st.globalKeys~=p16 or not st.shortcutsState then
     local user = shortcutsCore.decodeUser(text)
     st.shortcutsState = shortcutsCore.resolve(nil, user, st.taken, { ['T-15'] = p15, ['T-16'] = p16 })
-    st.shortcutsKey = key
+    st.shortcutsKey,st.localKeys,st.globalKeys=text,p15,p16
   end
   return st.shortcutsState
 end
@@ -140,6 +143,7 @@ M.WINDOW_KEYS = {
     return ui.keyboardButtonPressed(k, false)
   end,
 }
+local GLOBAL_SCOPE = {global=true}
 local GLOBAL_KEYS = {
   down = function(k)
     return ac.isKeyDown(k)
@@ -264,8 +268,9 @@ autosaveTick = function()
     end)
   end
   if as.job then
-    jobs.stepAll({ as.job })
-  elseif as.phase == 'active' and autosave.due(as.sess, platform.now(), ws) then
+    jobs.stepAll({ as.job },nil,0.001)
+  elseif as.phase == 'active' and as.sess and as.sess.savedVersion ~= ws.version
+      and autosave.due(as.sess, platform.now(), ws) then
     local sess = as.sess
     autosaveJob(as, 'autosave', function()
       return { autosave.save(sess, ws) }
@@ -298,6 +303,13 @@ function M.release()
   if not state then
     return
   end
+  if state.screens.ontrack then state.screens.ontrack.release(M) end
+  if state.ui.autotest then
+    local autotestScreen=require('src/ui/screens/settings_autotest')
+    if state.ui.autotest.loaded then autotestScreen.reset(M) end
+    autotestScreen.release(M)
+  end
+  if state.ui.editor and state.ui.editor.build then require('src/ui/rebuild').checkpoint(M,true) end
   local as = state.autosave
   if as and as.phase == 'active' and as.sess and as.ws == state.ws and as.sess.savedVersion ~= as.ws.version then
     local ok, e = autosave.save(as.sess, as.ws)
@@ -307,6 +319,7 @@ function M.release()
   end
   require('src/ui/surface_map').reset()
   require('src/ui/real_view').reset()
+  require('src/core/suite').release(state.suite,state.sim)
   log.info('stop')
   log.close()
 end
@@ -316,8 +329,12 @@ function M.update(dt)
   if not state then
     return
   end
+  state.frameDt=dt
+  state.jobsUpdated=true
   -- Un seul budget de temps pour toutes les tâches de la frame.
-  state.jobs = jobs.stepAll(state.jobs)
+  if #state.jobs>0 then
+    state.jobs = jobs.stepAll(state.jobs,nil,(dt or 0)>0.020 and 0.001 or 0.0025)
+  end
   -- Réglages modifiés : écrits une seconde après la dernière modification (pas d'écriture à chaque frame).
   local store = state.settings
   if store.dirty then
@@ -334,14 +351,13 @@ function M.update(dt)
     end
   end
   autosaveTick()
-  log.update(platform.now())
-  -- Mise à jour : la sauvegarde de la version actuelle avance de quelques fichiers par frame.
-  if state.updater and state.updater.phase == 'backingUp' then
-    updater.step(state.updater)
-  end
+  if state.ui.editor and state.ui.editor.build then require('src/ui/rebuild').checkpoint(M,false) end
+  log.update()
   -- Raccourcis globaux Ctrl+Alt (en jeu seulement, actifs après T-16), même fenêtre fermée.
-  if state.sim and ac and ac.isKeyDown and not state.capturingKeys then
-    for _, id in ipairs(shortcutsCore.pressed(M.shortcuts(), GLOBAL_KEYS, { global = true })) do
+  local observing=state.screen=='settings' and state.ui.settings and state.ui.settings.tab=='autotest'
+  if state.sim and ac and ac.isKeyDown and not state.capturingKeys and not observing
+      and selftest.passed(state.selftest,'T-16',state.env) and shortcutsCore.globalHeld(GLOBAL_KEYS) then
+    for _, id in ipairs(shortcutsCore.pressed(M.shortcuts(), GLOBAL_KEYS, GLOBAL_SCOPE)) do
       if id == 'toggleApp' then
         if state.window then
           state.window.toggle()
@@ -351,24 +367,24 @@ function M.update(dt)
       end
     end
   end
-  -- Écrans qui suivent la simulation (enregistrement, test en piste), même fenêtre fermée.
-  for _, s in pairs(state.screens) do
-    if s.update then
-      s.update(M, dt or 0)
-    end
+  -- Apps de la suite (bonjour, réponses) et marqueurs du circuit en jeu, même fenêtre fermée.
+  if state.sim then
+    require('src/core/suite').tick(state.suite,state.sim,dt)
+    require('src/core/lines_key').retry(state.sim,dt or 0)
+    require('src/ui/markers_panel').publishOnLaunch(M)
   end
+  -- Écrans qui suivent la simulation (enregistrement, test en piste), même fenêtre fermée.
+  state.screens.ontrack.update(M,dt or 0)
+  state.screens.settings.update(M,dt or 0)
 end
 
----Rendu 3D (callback de rendu transparent de CSP).
+function M.wants3D()
+  local u=state and state.ui.ontrack
+  return u and (u.show3D or u.edgeL or u.edgeR) and state.ws~=nil
+end
+
 function M.draw3D()
-  if not state then
-    return
-  end
-  for _, s in pairs(state.screens) do
-    if s.draw3D then
-      s.draw3D(M)
-    end
-  end
+  if state then state.screens.ontrack.draw3D(M) end
 end
 
 ---Ouvre un dialogue modal : { title, body, buttons = { {label, style, action} } }.
@@ -377,9 +393,37 @@ function M.dialog(d)
 end
 
 ---Change d'écran (l'écran quitté est retenu pour « Retour »).
+local function planDraft()
+  local u=state.ui.editor
+  local a=u and u.build
+  if a and a.ws==state.ws and a.draft then return a end
+end
+local function history(ws,redo)
+  local a=planDraft()
+  if a then
+    if state.screen=='editor' and state.ui.editor.mode=='build' then require('src/ui/rebuild').history(a,redo) end
+    return
+  end
+  local op=require('src/core/workspace')
+  if redo then op.redo(ws) else op.undo(ws) end
+end
 function M.go(screen)
+  if screen~='editor' and state.screen=='editor' and planDraft() then
+    state.ui.editor.mode='build';state.ui.editor.leftPage='tools'
+    M.dialog({title=t('rebuild.title'),body=t('studio.resolveDraft'),color=c.warn,
+      buttons={{label=t('common.ok'),style='dark'}}})
+    return
+  end
   if state.screens[screen] then
     if state.screen ~= screen then
+      if screen=='verify' and state.ui.verify and not state.ui.verify.saveJob then
+        state.ui.verify.reopen=true
+      end
+      if state.screen=='editor' and state.ui.editor then
+        local u=state.ui.editor
+        u.stroke,u.deleteB,u.drsDrag,u.drsDraft=nil,nil,nil,nil
+        if u.pits then u.pits.stroke=nil end
+      end
       state.previous = state.screen
       state.capturingKeys = nil -- une saisie de raccourci ne survit pas au changement d'écran
       if state.ui.shortcuts then
@@ -407,7 +451,7 @@ local function header(w)
     end
   end
   draw.rect(44, 0, 1, h, c.line)
-  draw.image(theme.ASSETS.helmet, 62, 8, 28, 28)
+  draw.image(theme.ASSETS.emblem, 62, 8, 28, 28)
   draw.text('WHK', 'title', 18, 96, 12, c.text)
   local wx = draw.measure('WHK ', 'title', 18)
   draw.text('AI LINE', 'title', 18, 96 + wx, 12, c.accentText)
@@ -416,7 +460,8 @@ local function header(w)
   draw.textBox('STUDIO', 'title', 12, lx, 13, 62, 19, 'center', 'center', false, c.onAccent)
   local sx = lx + 62 + 18
   draw.rect(sx, 0, 1, h, c.line)
-  local cur = 1
+  -- Hors des 4 étapes (réglages, en piste), aucune n'est allumée : toutes restent cliquables.
+  local cur
   for i, id in ipairs(STEP_SCREENS) do
     if state.screen == id then
       cur = i
@@ -485,16 +530,15 @@ end
 ---@param x1 number   -- fin de la zone libre (avant le bouton Fermer)
 ---@param h number
 function M.docBar(x0, x1, h)
-  local ws = state.ws
-  if not ws then
-    return
-  end
+  local a=planDraft()
+  local ws=a and a.draft or state.ws
+  if not ws then return end
   local workspace = require('src/core/workspace')
   -- Enregistrer (étape 04) : actif quand l'écran existe et que le document a changé.
   local saveLabel = upper(t('header.save'))
   local sw = widgets.buttonWidth(saveLabel, 13, 36)
   local bx = x1 - 12 - sw
-  local canSave = state.screens.verify ~= nil and workspace.dirty(ws) and not ws.readOnly
+  local canSave = not a and state.screens.verify ~= nil and workspace.dirty(ws) and not ws.readOnly
   if widgets.button('##save', saveLabel, bx, 7, sw, 30, 'green', not canSave, 13) then
     M.go('verify')
   end
@@ -507,9 +551,9 @@ function M.docBar(x0, x1, h)
     undoIcon(b[1], 8, b[2], b[3] and c.text or c.text3)
     if hit and b[3] then
       if b[2] < 0 then
-        workspace.undo(ws)
+        history(ws,false)
       else
-        workspace.redo(ws)
+        history(ws,true)
       end
     end
     if hov then
@@ -525,17 +569,20 @@ function M.docBar(x0, x1, h)
   local files = workspace.changedFiles(ws)
   local names = {}
   for _, f in ipairs(files) do
-    names[#names + 1] = f .. (f == 'ai_hints' and '.ini' or '.ai')
+    names[#names + 1] = f=='KN5' and 'KN5' or f=='AC_START' and 'AC_START · KN5' or f
+      .. ((f == 'ai_hints' or f == 'drs_zones') and '.ini' or '.ai')
   end
   local n = #ws.stack.undoList
-  local label = #names > 0 and table.concat(names, ' · ') or t('header.noChange')
+  local label = a and t('studio.planDraft') or (#names > 0 and table.concat(names, ' · ') or t('header.noChange'))
   local edits = n > 0 and (' · ' .. (n == 1 and t('header.edits1') or t('header.edits', { n = n }))) or ''
   local ew = draw.measure(edits, 'mono', 11.5)
   draw.textBox(edits, 'mono', 11.5, tx1 - ew, 0, ew, h, 'end', 'center', false, c.warn)
   local lw = math.max(0, tx1 - ew - x0 - 24)
   draw.textBox(label, 'mono', 11.5, x0 + 24, 0, lw, h, 'end', 'center', false, c.text)
   if #names > 0 then
-    local mw = math.min(lw, draw.measure(label, 'mono', 11.5))
+    -- draw.measure rend largeur et hauteur : parenthèses, sinon math.min prend aussi la hauteur et le carré
+    -- tombe sur le nom du fichier (essai en jeu du 29/12/2026).
+    local mw = math.min(lw, (draw.measure(label, 'mono', 11.5)))
     draw.rect(tx1 - ew - mw - 16, h / 2 - 3, 6, 6, c.accent)
   end
 end
@@ -543,7 +590,9 @@ end
 local function dialogLayer(w, h)
   local d = state.dialog
   draw.rect(0, 0, w, h, c.shade)
-  local dw, dh = 520, 220
+  local dw=math.min(w-32,d.width or 520)
+  local _,bh=draw.measure(d.body or '','body',13.5,dw-48)
+  local dh=math.min(h-24,math.max(220,math.ceil(bh or 0)+134))
   local x, y = (w - dw) / 2, (h - dh) / 2
   draw.rect(x, y, dw, dh, c.bgPanel)
   draw.frame(x, y, dw, dh, c.line2)
@@ -553,9 +602,10 @@ local function dialogLayer(w, h)
   local bx = x + dw - 24
   for i = #(d.buttons or {}), 1, -1 do
     local b = d.buttons[i]
-    local bw = widgets.buttonWidth(b.label, 12.5, 40)
+    local label = upper(b.label)
+    local bw = widgets.buttonWidth(label, 12.5, 40)
     bx = bx - bw
-    if widgets.button('##dlg' .. i, upper(b.label), bx, y + dh - 58, bw, 36, b.style or 'dark', false, 12.5) then
+    if widgets.button('##dlg' .. i, label, bx, y + dh - 58, bw, 36, b.style or 'dark', false, 12.5) then
       state.dialog = nil
       if b.action then
         b.action()
@@ -606,9 +656,9 @@ local function windowKeys()
   local workspace = require('src/core/workspace')
   for _, id in ipairs(shortcutsCore.pressed(M.shortcuts(), M.WINDOW_KEYS, { window = true })) do
     if ws and id == 'undo' then
-      workspace.undo(ws)
+      history(ws,false)
     elseif ws and id == 'redo' then
-      workspace.redo(ws)
+      history(ws,true)
     elseif ws and id == 'save' and state.screens.verify and workspace.dirty(ws) and not ws.readOnly then
       M.go('verify')
     end
@@ -617,9 +667,14 @@ end
 
 ---Dessine la fenêtre principale. w, h : taille en pixels.
 function M.draw(wpx, hpx)
+  -- CSP can stop script.update while the setup screen is paused.
+  if not state.jobsUpdated and #state.jobs>0 then state.jobs=jobs.stepAll(state.jobs,nil,0.002) end
+  state.jobsUpdated=false
   scale.set(wpx, hpx)
+  scale.k = scale.k * settings.get(state.settings, 'uiDensity')
   draw.navLocked = state.capturingKeys == true
   draw.beginFrame()
+  require('src/ui/surface_map').beginFrame(state.frameDt)
   local w, h = wpx / scale.k, hpx / scale.k
   draw.rect(0, 0, w, h, c.bgWindow)
   draw.inert = state.dialog ~= nil

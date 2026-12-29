@@ -3,12 +3,13 @@
 -- document ou modifie une copie fournie par l'appelant ; jamais le document courant.
 local edit = require('src/core/edit')
 local ffi = require('ffi')
+local platform = require('src/core/platform')
 local spline = require('src/core/spline_io')
 
 local M = {}
 local F = spline.F
 
-M.MAX_POINTS = 200000 -- refus au-delà (PDR §5.1)
+M.MAX_POINTS = spline.MAX_POINTS
 M.MIN_PATH_POINTS = 2
 M.PATH_SMOOTH_ITERS = 4 -- itérations du lissage du tracé libre
 M.MAX_MARGIN_M = 15 -- m : marge latérale maximale écrite
@@ -53,7 +54,7 @@ function M.move(doc, line, anchors, dx, dz, r, mode, edges)
   for _, a in ipairs(anchors) do
     local sa = line.s[a]
     for _, i in ipairs(edit.window(line, sa, sa, r)) do
-      local d = math.min(line:forward(sa, line.s[i]), line:forward(line.s[i], sa))
+      local d = line:separation(sa, line.s[i])
       local k = M.weight(d, r, mode)
       if k > (w[i] or 0) then
         w[i] = k
@@ -97,17 +98,20 @@ local function smoothPath(pts, k, iters)
 end
 
 -- Rééchantillonne une polyligne à pas constant (au moins un point intérieur si elle est plus longue qu'un pas).
-local function resample(pts, step)
+local function resample(pts, step, capacity)
   local total = 0
   local cum = { 0 }
   for j = 2, #pts do
     total = total + math.sqrt((pts[j].x - pts[j - 1].x) ^ 2 + (pts[j].z - pts[j - 1].z) ^ 2)
     cum[j] = total
   end
+  if total <= 0 or total ~= total then return nil, 'editor.draw.short' end
   local m = math.max(1, math.floor(total / step + 0.5))
+  if m - 1 > capacity then return nil, 'editor.draw.tooMany' end
   local out = {}
   local j = 2
   for k = 1, m - 1 do
+    if k % 512 == 0 then platform.yield() end
     local target = total * k / m
     while j < #pts and cum[j] < target do
       j = j + 1
@@ -145,7 +149,7 @@ M.medianStep = medianStep
 ---@return table? doc, string? reasonKey
 function M.replaceSpan(line, iA, iB, path, opts)
   opts = opts or {}
-  if iA >= iB then
+  if iA < 0 or iB >= line.n or iA % 1 ~= 0 or iB % 1 ~= 0 or iA >= iB then
     return nil, 'editor.draw.order'
   end
   if #path < M.MIN_PATH_POINTS then
@@ -161,12 +165,11 @@ function M.replaceSpan(line, iA, iB, path, opts)
   if (opts.smooth or 0) > 0 then
     smoothPath(pts, math.min(0.9, opts.smooth), M.PATH_SMOOTH_ITERS)
   end
-  local mid = resample(pts, medianStep(line))
-  local m = #mid
-  local n = src.n - (iB - iA - 1) + m
-  if n > M.MAX_POINTS then
-    return nil, 'editor.draw.tooMany'
-  end
+  local keep = src.n - (iB - iA - 1)
+  local mid, reason = resample(pts, medianStep(line), M.MAX_POINTS - keep)
+  if not mid then return nil, reason end
+  local m, n = #mid, keep + #mid
+  if n < spline.MIN_POINTS then return nil, 'editor.draw.short' end
   local doc = {}
   for k, v in pairs(src) do
     doc[k] = v
@@ -181,6 +184,7 @@ function M.replaceSpan(line, iA, iB, path, opts)
   ffi.copy(doc.extra + iA + 1 + m, src.extra + iB, tail * spline.EXTRA_SIZE)
   local sA, sB = line.s[iA], line.s[iB]
   for k, q in ipairs(mid) do
+    if k % 256 == 0 then platform.yield() end
     local f = k / (m + 1)
     local s = sA + (sB - sA) * f
     local i, u = line:locate(s)
@@ -223,7 +227,7 @@ function M.keepInside(doc, closed, i0, i1, edges, guard)
   local moved = false
   for i = i0, i1 do
     local pt = doc.points[i]
-    local s, mL, mR = edges.margin(pt.x, pt.z)
+    local s, mL, mR = edges.margin(pt.x, pt.z, pt.y)
     if s then
       local shift = 0
       if mL < guard then
@@ -262,7 +266,7 @@ function M.setMargins(doc, line, idx, a, b, edges, guard, origin)
     local ev = doc.extra[i].v
     local la, lb = a, b
     if edges and edges.source ~= 'sides' then
-      local s, mL, mR = edges.margin(line.doc.points[i].x, line.doc.points[i].z)
+      local s, mL, mR = edges.margin(line.doc.points[i].x, line.doc.points[i].z, line.doc.points[i].y)
       if s then
         la, lb = math.min(la, math.max(0, mL - guard)), math.min(lb, math.max(0, mR - guard))
       end

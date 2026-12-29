@@ -77,11 +77,17 @@ function M.validate(raw)
   if type(raw) ~= 'table' or raw.schema ~= M.SCHEMA then
     return prefs
   end
+  if type(raw.idealStamp)=='string' and #raw.idealStamp==64 and raw.idealStamp:match('^%x+$') then
+    prefs.idealStamp=raw.idealStamp
+  end
   if type(raw.whiteLines) == 'table' then
     local wl = { entry = cleanPoly(raw.whiteLines.entry), exit = cleanPoly(raw.whiteLines.exit) }
     if wl.entry or wl.exit then
       prefs.whiteLines = wl
     end
+  end
+  if finite(raw.localPitLimit) and raw.localPitLimit>=40 and raw.localPitLimit<=150 then
+    prefs.localPitLimit=math.floor(raw.localPitLimit+0.5)
   end
   local lim = raw.pitLimiter
   if type(lim) == 'table' and finite(lim.sFrom) and finite(lim.sTo) and lim.sFrom >= 0 and lim.sTo > lim.sFrom then
@@ -176,8 +182,9 @@ function M.save(settingsDir, circuit, layout, prefs)
   end
   local data = {
     schema = M.SCHEMA,
+    idealStamp=prefs.idealStamp,
     whiteLines = prefs.whiteLines,
-    pitLimiter = prefs.pitLimiter,
+    pitLimiter = prefs.pitLimiter,localPitLimit=prefs.localPitLimit,
     respectWhite = prefs.respectWhite ~= false,
     refBox = prefs.refBox,
     pitTarget = prefs.pitTarget,

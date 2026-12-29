@@ -129,6 +129,226 @@ local function uninstall()
 end
 
 return function(test)
+  test('grande carte clairsemée, hauteurs et bordures identiques à un parcours intégral',function()
+    local surface=require('src/core/track_surfaces')
+    fakecsp.install()
+    local rv=require('src/ui/real_view')
+    fakecsp.uninstall()
+    package.loaded['src/ui/real_view']=nil
+    local h={cell=32,any={},lo={},hi={}}
+    local map={n=1,heights=h}
+    for i=-250,250 do
+      local k=surface.cellKey(i,(83*i)%317-158)
+      h.any[k],h.lo[k]=2*i+6,2*i-1
+      if i%5~=0 then h.hi[k]=2*i+2 end
+    end
+    for _,mpp in ipairs({4.125,8,19.7}) do
+      local x,z=-4200,-3333
+      local tiles=rv.tiles(map,x,z,2029,1647,mpp,200)
+      t.eq(#tiles,11*9)
+      for _,tile in ipairs(tiles) do
+        local a,b=x+tile.tx*mpp,z+tile.ty*mpp
+        local top,low=surface.heightRange(map,a,b,a+tile.tw*mpp,b+tile.th*mpp)
+        t.eq(tile.surf,top~=nil)
+        t.eq(tile.top,top or map.range[2])
+        t.eq(tile.bot,low or map.range[1])
+      end
+    end
+    local huge=rv.tiles(map,-999936,-999936,2048,2048,976.5,80)
+    t.eq(#huge,26*26)
+    t.eq(huge[1].surf,false)
+    t.ok(huge[12*26+13].surf)
+  end)
+  for _, vectors in ipairs({false, true}) do
+  test('projection orthographique avec origine décalée, vecteurs disponibles='..tostring(vectors),function()
+    local rec={canvases={},quads={},refs={},shots={},shotObjs={}}
+    install(rec)
+    local api=rawget(_G,'ac')
+    local make=api.GeometryShot
+    api.GeometryShot=function(...)
+      local shot=make(...)
+      if vectors then
+        local projection=shot.projectionMatrix
+        function shot:projectionMatrix()
+          local m=projection(self)
+          m.transformVector=m.transformPoint
+          return m
+        end
+      end
+      local original=shot.viewMatrix
+      function shot:viewMatrix()
+        local m=original(self)
+        if vectors then
+          function m.transformVector(_, v) return vec3(-v.x, v.z, -v.y) end
+        end
+        local project=m.transformPoint
+        function m.transformPoint(matrix,v)
+          local w=project(matrix,v)
+          w.x,w.y=w.x+2800,w.y-3200
+          return w
+        end
+        return m
+      end
+      return shot
+    end
+    package.loaded['src/ui/real_view']=nil
+    local rv=require('src/ui/real_view')
+    local ok,err=xpcall(function()
+      local map=buildMap()
+      local v=view2d.new()
+      v:frame(0,0,800,500)
+      v:fit({-10,-10,210,70},10)
+      for _=1,200 do
+        require('src/ui/map_canvas').beginFrame(0.016)
+        rv.draw(v,map,false)
+        if rv.state(map)=='ready' then break end
+      end
+      t.eq(rv.state(map),'ready')
+      local count=0
+      for _,q in ipairs(rec.quads) do
+        if q.img==rec.shotObjs[1] then
+          t.ok(q.uv[1].x>q.uv[2].x and q.uv[1].y>q.uv[4].y,'axes inversés par le décalage')
+          t.near(q.uv[1].x+q.uv[2].x,1,1e-5)
+          t.near(q.uv[1].y+q.uv[4].y,1,1e-5)
+          count=count+1
+        end
+      end
+      t.eq(count,rv.progress(map))
+    end,debug.traceback)
+    rv.reset()
+    package.loaded['src/ui/real_view']=nil
+    uninstall()
+    assert(ok,err)
+  end)
+  end
+  test('couverture de chaque pixel, y compris les bandes résiduelles et le champ intérieur',function()
+    fakecsp.install()
+    local rv=require('src/ui/real_view')
+    fakecsp.uninstall()
+    local map=buildMap()
+    for _,size in ipairs({1,7,31,64,256}) do
+      local count,area,seen=0,0,{}
+      for _,tile in ipairs(rv.tiles(map,-47,-30,237,131,1,size)) do
+        t.ok(not seen[tile.i])
+        seen[tile.i]=true
+        t.eq(tile.tx,(tile.i%math.ceil(237/size))*size)
+        t.eq(tile.ty,math.floor(tile.i/math.ceil(237/size))*size)
+        t.eq(tile.tw,math.min(size,237-tile.tx))
+        t.eq(tile.th,math.min(size,131-tile.ty))
+        area=area+tile.tw*tile.th
+        count=count+1
+      end
+      t.eq(count,math.ceil(237/size)*math.ceil(131/size))
+      t.eq(area,237*131)
+    end
+  end)
+  test('série de plus de douze captures absentes, toutes les autres restent disponibles',function()
+    local rec={canvases={},quads={},refs={},shots={},shotObjs={}}
+    install(rec)
+    local api=rawget(_G,'ac')
+    local make=api.GeometryShot
+    local broken,seen,blocked=true,{},0
+    api.GeometryShot=function(...)
+      local shot=make(...)
+      local update=shot.update
+      function shot:update(pos,...)
+        update(self,pos,...)
+        local k=pos.x..'/'..pos.z
+        if not seen[k] and blocked<28 then seen[k]=true;blocked=blocked+1 end
+        if seen[k] and broken then return false end
+      end
+      return shot
+    end
+    package.loaded['src/ui/real_view']=nil
+    local rv=require('src/ui/real_view')
+    local ok,err=xpcall(function()
+      local map,v=buildMap(),view2d.new()
+      map.x1,map.z1=520,520
+      v:frame(0,0,800,500)
+      v:fit({-10,-10,540,540},10)
+      local raster=require('src/ui/map_canvas')
+      local function paint()
+        for _=1,800 do
+          raster.beginFrame(0.030)
+          rv.draw(v,map,false)
+          if rv.state(map)~='loading' then break end
+        end
+      end
+      paint()
+      t.eq(rv.state(map),'partial')
+      local done,total,missing=rv.progress(map)
+      t.eq(missing,28)
+      t.eq(done+missing,total)
+      t.ok(done>0)
+      local before=#rec.shots
+      broken=false
+      rv.retry(map)
+      paint()
+      t.eq(rv.state(map),'ready')
+      t.eq(#rec.shots-before,28)
+      t.eq(rv.progress(map),total)
+      t.eq(#rec.canvases,1)
+    end,debug.traceback)
+    rv.reset()
+    package.loaded['src/ui/real_view']=nil
+    uninstall()
+    assert(ok,err)
+  end)
+  test('tuile indisponible, reprise sélective et plafond de capture sur image lente',function()
+    local rec={canvases={},quads={},refs={},shots={},shotObjs={}}
+    install(rec)
+    local api=rawget(_G,'ac')
+    local make=api.GeometryShot
+    local broken,attempts=true,0
+    local lost
+    api.GeometryShot=function(...)
+      local shot=make(...)
+      local update=shot.update
+      function shot:update(pos,...)
+        update(self,pos,...)
+        lost=lost or pos
+        if lost.x==pos.x and lost.z==pos.z then
+          attempts=attempts+1
+          if broken then return false end
+        end
+      end
+      return shot
+    end
+    package.loaded['src/ui/real_view']=nil
+    local rv=require('src/ui/real_view')
+    local ok,err=xpcall(function()
+      local map=buildMap()
+      local v=view2d.new()
+      v:frame(0,0,800,500)
+      v:fit({-10,-10,210,70},10)
+      local raster=require('src/ui/map_canvas')
+      for _=1,300 do
+        local before=#rec.shots
+        raster.beginFrame(0.030)
+        rv.draw(v,map,false)
+        t.ok(#rec.shots-before<=1)
+        if rv.state(map)~='loading' then break end
+      end
+      t.eq(rv.state(map),'partial')
+      local count,total,missing=rv.progress(map)
+      t.eq(attempts,3)
+      t.eq(missing,1)
+      t.eq(count+missing,total)
+      local before=#rec.shots
+      broken=false
+      rv.retry(map)
+      raster.beginFrame(0.016)
+      rv.draw(v,map,false)
+      t.eq(rv.state(map),'ready')
+      t.eq(rv.progress(map),total)
+      t.eq(#rec.shots,before+1)
+      t.eq(#rec.canvases,1)
+    end,debug.traceback)
+    rv.reset()
+    package.loaded['src/ui/real_view']=nil
+    uninstall()
+    assert(ok,err)
+  end)
   test(
     'vue réelle : tuiles sur la piste, image replacée d’après les matrices, arbres retirés, coupe, libération',
     function()
@@ -143,6 +363,7 @@ return function(test)
         view:fit({ -10, -10, 210, 70 }, 10)
         t.eq(rv.state(map), 'loading')
         for _ = 1, 200 do
+          require('src/ui/map_canvas').beginFrame(0.016)
           rv.draw(view, map, false)
           if rv.state(map) == 'ready' then
             break
@@ -154,13 +375,13 @@ return function(test)
         t.eq(scene.filter, '?')
         t.eq(#scene.subtracted, #rv.TREE_FILTERS)
         t.eq(scene.subtracted[1], 'shader:ksTree')
-        -- Tuiles : seulement autour des deux lignes droites (surfaces à z ≈ 0 et z ≈ 60), pas au milieu vide.
+        -- Tuiles : les surfaces et les zones intermédiaires sont toutes capturées.
         t.ok(#rec.shots > 0, 'prises')
         for _, s in ipairs(rec.shots) do
           t.eq(s.fov, 0, 'orthogonale')
           t.eq(s.look.y, -1, 'verticale')
-          -- Coupe : caméra à 3 m (+0,5) au-dessus des surfaces (y = 10).
-          t.near(s.pos.y, 10 + rv.CLEAR_M + rv.NEAR_M, 1e-6)
+          local margin=s.pos.y-10-rv.NEAR_M
+          t.ok(math.abs(margin-rv.CLEAR_M)<1e-6 or math.abs(margin-25)<1e-6)
           t.near(s.near, rv.NEAR_M, 1e-6)
         end
         -- Fausse prise retournée dans les deux sens (x caméra = −x, haut de l'image = +z) : sur chaque tuile posée,
@@ -181,11 +402,14 @@ return function(test)
         -- Arbres affichés : nouvelle texture, scène entière, coupe haute.
         local before = #rec.shotObjs
         for _ = 1, 200 do
+          require('src/ui/map_canvas').beginFrame(0.016)
           rv.draw(view, map, true)
           if rv.state(map) == 'ready' then
             break
           end
         end
+        require('src/ui/map_canvas').beginFrame(0.016)
+        rv.draw(view,map,true) -- libération après la dernière image affichée
         t.eq(rec.canvases[1].disposed, true, 'ancienne texture libérée')
         local sc = rec.shotObjs[before + 1].ref
         t.eq(sc.filter, '?', 'maillages du circuit')
@@ -249,6 +473,7 @@ return function(test)
       view:frame(0, 0, 800, 500)
       view:fit({ -10, -10, 210, 70 }, 10)
       for _ = 1, 400 do
+        require('src/ui/map_canvas').beginFrame(0.016)
         rv.draw(view, map, false)
         for _, f in ipairs(pending) do
           f()
@@ -266,7 +491,9 @@ return function(test)
       t.near(gain, (y / (1 - y)) / 0.1, 1e-6)
       -- Toutes les tuiles posées avec la courbe, sur la texture, rectangle et uv dans la prise.
       t.ok(#rec.shaded > 0, 'pose avec courbe')
-      t.eq(#rec.quads, 0, 'aucune pose sans courbe')
+      for _,q in ipairs(rec.quads) do
+        t.eq(q.img,rec.canvases[1],'seule la mosaïque est affichée sans courbe supplémentaire')
+      end
       local surf, fill = 0, 0
       for _, q in ipairs(rec.shaded) do
         local prm = q.prm
@@ -321,6 +548,7 @@ return function(test)
         view:fit({ -10, -10, 210, 70 }, 10)
         local function run()
           for _ = 1, 400 do
+            require('src/ui/map_canvas').beginFrame(0.016)
             rv.draw(view, map, false)
             if rv.state(map) == 'ready' then
               break
@@ -372,9 +600,11 @@ return function(test)
       view:frame(0, 0, 800, 500)
       view:fit({ -10, -10, 210, 70 }, 10)
       -- Même appel protégé que map2d.draw.
-      local okd, e = pcall(rv.draw, view, map, false)
-      t.eq(okd, false, 'erreur remontée')
-      rv.fail(e)
+      for _=1,100 do
+        require('src/ui/map_canvas').beginFrame(0.016)
+        t.ok(pcall(rv.draw,view,map,false),'erreur de tuile isolée')
+        if rv.state(map)=='none' then break end
+      end
       t.eq(rv.state(map), 'none', 'calque arrêté')
       for _, cv in ipairs(rec.canvases) do
         t.eq(cv.disposed, true, 'texture libérée')
@@ -382,6 +612,14 @@ return function(test)
       local n = #rec.shots
       t.eq(pcall(rv.draw, view, map, false), true, 'plus d’erreur ensuite')
       t.eq(#rec.shots, n, 'plus de prise')
+      rawset(uiT,'ExtraCanvas',make)
+      rv.retry(map)
+      for _=1,100 do
+        require('src/ui/map_canvas').beginFrame(0.016)
+        rv.draw(view,map,false)
+        if rv.state(map)=='ready' then break end
+      end
+      t.eq(rv.state(map),'ready','reprise explicite après réparation du rendu')
     end)
     rv.reset()
     package.loaded['src/ui/real_view'] = nil
@@ -398,11 +636,103 @@ return function(test)
       local view = view2d.new()
       view:frame(0, 0, 800, 500)
       t.eq(rv.available(), false)
+      require('src/ui/map_canvas').beginFrame(0.016)
       rv.draw(view, map, false)
       t.eq(rv.state(map), 'none')
     end)
     package.loaded['src/ui/real_view'] = nil
     fakecsp.uninstall()
     assert(ok, err)
+  end)
+  test('Vue réelle, la texture retournée sans appel de dessin ne valide aucune tuile',function()
+    local rec={canvases={},quads={},refs={},shots={},shotObjs={}}
+    install(rec)
+    local api=rawget(_G,'ui')
+    local make=api.ExtraCanvas
+    local skipped,drawn=0,0
+    api.ExtraCanvas=function(...)
+      local cv=make(...)
+      function cv:update(fn)
+        if skipped<2 then skipped=skipped+1;return self end
+        fn(0)
+        drawn=drawn+1
+        return self
+      end
+      return cv
+    end
+    package.loaded['src/ui/real_view']=nil
+    local rv=require('src/ui/real_view')
+    local ok,err=xpcall(function()
+      local map,v=buildMap(),view2d.new()
+      v:frame(0,0,800,500)
+      v:fit({-10,-10,210,70},10)
+      local raster=require('src/ui/map_canvas')
+      for _=1,300 do
+        raster.beginFrame(0.030)
+        rv.draw(v,map,false)
+        t.eq(rv.progress(map),drawn,'seules les poses effectives comptent')
+        if rv.state(map)~='loading' then break end
+      end
+      local count,total,missing=rv.progress(map)
+      t.eq(rv.state(map),'ready')
+      t.eq(count,total)
+      t.eq(missing,0)
+      t.eq(#rec.shots,total+2)
+      t.eq(#rec.canvases,1)
+    end,debug.traceback)
+    rv.reset()
+    package.loaded['src/ui/real_view']=nil
+    uninstall()
+    assert(ok,err)
+  end)
+
+  test('le modèle physique agrandit la première photo une fois, sans perdre les stands',function()
+    local rec={canvases={},quads={},refs={},shots={},shotObjs={}}
+    install(rec)
+    package.loaded['src/ui/real_view']=nil
+    local rv=require('src/ui/real_view')
+    local ok,err=xpcall(function()
+      -- Segments de 60 points : une ligne de 2 points est refusée (minimum de points d'une ligne lue).
+      local function seg(a,b,n)
+        local r={}
+        for i=0,n-1 do local f=i/(n-1) r[#r+1]={x=a.x+(b.x-a.x)*f,z=a.z+(b.z-a.z)*f} end
+        return r
+      end
+      local fast=geometry.line(synth.doc(seg({x=0,z=0},{x=100,z=0},60)),false)
+      local pit=geometry.line(synth.doc(seg({x=-140,z=20},{x=0,z=10},60)),false)
+      local v=view2d.new()
+      v:frame(0,0,800,500)
+      v:fit({-200,-100,480,100},10)
+      local map=rv.photoMap(nil,nil,fast,pit)
+      local function paint()
+        for _=1,300 do
+          require('src/ui/map_canvas').beginFrame(0.016)
+          rv.draw(v,map,false)
+          if rv.state(map)=='ready' then return end
+        end
+        error('vue incomplète')
+      end
+      paint()
+      local first=#rec.shots
+      t.ok(first>0)
+      local physical=buildMap()
+      physical.x1=460
+      t.eq(rv.photoMap(map,physical),map)
+      t.ok(map.x0<=-140 and map.x1>=460)
+      t.eq(map.heights,physical.heights)
+      t.eq(rv.state(map),'loading')
+      paint()
+      local ready,total,missing=rv.progress(map)
+      t.eq(ready,total)
+      t.eq(missing,0)
+      local count=#rec.shots
+      t.ok(count>first)
+      rv.photoMap(map,physical)
+      paint()
+      t.eq(#rec.shots,count)
+    end,debug.traceback)
+    rv.reset()
+    uninstall()
+    assert(ok,err)
   end)
 end

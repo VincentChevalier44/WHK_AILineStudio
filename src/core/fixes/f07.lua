@@ -24,7 +24,6 @@
 -- Hors de ce cas, aucune consigne n'est ajoutée : la réduction compterait deux fois (si VALUE multiplie la vitesse).
 local spline = require('src/core/spline_io')
 local speed = require('src/core/speed_model')
-local drs = require('src/core/drs_io')
 local d06 = require('src/core/diagnostics/d06')
 local d07 = require('src/core/diagnostics/d07')
 local d12 = require('src/core/diagnostics/d12')
@@ -40,17 +39,6 @@ local F = spline.F
 M.REJOIN_MAX_M = 140 -- m
 M.REDUCE_EPS_MS = 1e-3 -- m/s, en dessous un point n'est pas ralenti
 M.YIELD_EVERY = 2000 -- itérations entre deux points de reprise
-
--- Le point i suit-il une zone DRS (dans la zone ou à moins de d07.DRS_UPSTREAM_M après) ? Règle de D07.
-local function afterDrs(line, zones, i)
-  local s = line.s[i]
-  for _, z in ipairs(zones) do
-    if drs.contains(z, s / line.total) or line:forward(z.finish * line.total, s) <= d07.DRS_UPSTREAM_M then
-      return true
-    end
-  end
-  return false
-end
 
 ---Profil de freinage visé sur idx (passe arrière, voir l'en-tête). Renvoie les vitesses par position.
 ---@param line geometry.Line
@@ -81,7 +69,7 @@ function M.target(line, idx, v, cats, zones, calib)
     for _, c in ipairs(cats) do
       lim = math.min(lim, math.sqrt(vt[k + 1] * vt[k + 1] + 2 * speed.params(c, calib).dMax * ds))
     end
-    if f1 and bonus > 0 and afterDrs(line, zones, i) then
+    if f1 and bonus > 0 and d07.afterDrs(line, zones, i) then
       local j, dist = d06.window(line, i, d07.WINDOW_M)
       if dist > 1e-6 then
         local vj = pos[j] and pos[j] > k and vt[pos[j]] or v[j]

@@ -86,7 +86,7 @@ end
 
 ---Bandeau des 4 étapes (en-tête). Renvoie l'étape cliquée (ou nil) et l'abscisse de fin du bandeau.
 ---@param steps {label:string, enabled:boolean}[]
----@param current integer
+---@param current integer? -- nil hors des 4 étapes : aucune allumée
 ---@return integer?, number
 function M.steps(steps, current, x, y, h)
   local clicked

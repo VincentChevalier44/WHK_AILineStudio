@@ -17,6 +17,82 @@ local function byKey(list)
 end
 
 return function(test)
+  test('métadonnées AC et CM, séparateurs, unités, tracés ouverts et noms Unicode',function()
+    local fs=mockfs.new():install()
+    local dir='D:\\AC\\content\\tracks\\units'
+    local function metadata(length,run)
+      local data='{"nested":{"name":"ignore","length":"20"},"name":"Montr\\u00e9al \\uD83C\\uDFC1",'
+        ..'"run":"'..(run or 'clockwise')..'","length":'..length..',"pitboxes": 36,}'
+      fs:put(dir..'\\ui\\ui_track.json',data)
+      return scan.layouts(dir)[1].ui
+    end
+    local ui=metadata('"5.543m"')
+    t.eq(ui.length,5543)
+    t.eq(ui.name,'Montréal 🏁')
+    t.eq(ui.pitboxes,36)
+    t.eq(ui.pointToPoint,false)
+    t.eq(metadata('"60,720m"').length,60720)
+    t.eq(metadata('"3.602"').length,3602)
+    t.eq(metadata('"4 233 m"').length,4233)
+    t.eq(metadata('"4,75 km"').length,4750)
+    t.eq(metadata('"3.5 mi"').length,3.5*1609.344)
+    t.eq(metadata('"42.5 m"').length,42.5)
+    t.eq(metadata('800').length,800)
+    t.eq(metadata('"300 kmh"').length,nil)
+    for _,run in ipairs({'point-to-point','A to B','hillclimb','downhill'}) do
+      t.ok(metadata('2000',run).pointToPoint)
+    end
+    t.eq(scan.jsonField('{"name":"caf\233 \150 piste"}','name'),'café – piste')
+    t.eq(scan.jsonField('{"name":"'..('é'):rep(70)..'"}','name'),('é'):rep(60))
+  end)
+  test('A2B et drag sans raccord fictif, Tourist en boucle, tracé endommagé toujours bloquant', function()
+    local synth = require('tests/synth')
+    local geometry = require('src/core/geometry')
+    local diagnostics = require('src/core/diagnostics')
+    local d01 = require('src/core/diagnostics/d01')
+    local spline = require('src/core/spline_io')
+    local fs = mockfs.new():install()
+    local base = 'D:\\AC\\content\\tracks\\sprint'
+    local pts = {}
+    for i = 1, 200 do pts[i] = { x = (i - 1) * 2, z = 0, speed = 20 } end
+    local fast = synth.fromXZ(pts)
+    local function loadRoute(ui, data)
+      fs:put(base .. '\\ui\\ui_track.json', ui)
+      fs:put(base .. '\\ai\\fast_lane.ai', data)
+      local l = scan.load(scan.layouts(base)[1])
+      local b = { fast = l.fast, hints = l.hints }
+      local c = diagnostics.context(b, l)
+      return c.fast, d01.check(b, c)
+    end
+    local open = '{"tags": ["road", "A2B"], "run":"clockwise"}'
+    for _, meta in ipairs({ open, '{"tags":["p2p"]}', '{"run":"dragstrip"}' }) do
+      local line, problems = loadRoute(meta, fast)
+      t.ok(not line.closed)
+      t.near(line.total, 398, 1e-6)
+      t.eq(line:wrapS(500), 398)
+      t.eq(line:separation(0, 396), 396)
+      t.eq(#problems, 0)
+      t.eq(spline.write(line.doc), fast)
+      t.ok(not geometry.line(spline.clone(line.doc), true).closed)
+      t.near(require('src/core/corner_ops').lapTime(line), 398 / 20, 1e-5)
+      local where = { { sStart = 30, sEnd = 50 }, { sStart = 300, sEnd = 320 } }
+      t.eq(line:turnAt(where, 51), where[1])
+      local after = require('src/core/diagnostics/d07').afterDrs
+      t.ok(not after(line, { { start = 0.6, finish = 0.8 } }, 2))
+      local target = require('src/core/fixes/f06').span(line, 390, 396, 140)
+      t.eq(target[1], 195)
+      t.eq(target[#target], 199)
+      local measured = require('src/core/diagnostics/d10').measure(line, { start = 0.9, finish = 0.2 })
+      t.near(measured.zoneLen, 39.8, 1e-6)
+    end
+    local loop, closedProblems = loadRoute(open, synth.ai({ n = 400, radius = 150 }))
+    t.ok(loop.closed)
+    t.eq(#closedProblems, 0)
+    local damaged, issues = loadRoute('{"name":"Circuit", "tags":["race"]}', fast)
+    t.ok(damaged.closed and not issues[1].safe and not issues[1].fixId)
+    mockfs.uninstall()
+  end)
+
   test('inventaire des fixtures : tracés, noms, fichiers', function()
     realfs.install()
     local all = scan.listAll(fixturesDir())
@@ -62,8 +138,12 @@ return function(test)
     t.eq(nb.fastError.code, 'E_TRUNCATED')
     local sil = scan.load(m['ks_silverstone/gp'])
     t.ok(sil.fast)
-    t.eq(sil.ideal, nil)
-    t.eq(sil.idealError.code, 'E_VERSION')
+    t.ok(sil.ideal and sil.ideal.legacy)
+    t.eq(sil.ideal.version, 2)
+    t.eq(sil.idealError, nil)
+    local preview = scan.load(m['ks_silverstone/gp'], nil, true)
+    t.eq(preview.ideal.n, sil.ideal.n)
+    t.ok(preview.ideal.legacy)
     local game = scan.load(m['ks_brands_hatch/indy'], { pitSpeedKmh = 60 })
     t.eq(game.pitSpeedKmh, 60)
     t.ok(game.pitSpeedKnown)

@@ -1,5 +1,6 @@
 -- D11 Boxes < places de grille (anglais, référence).
 return {
+  ['diag.D11.autoFix'] = 'Prepare pit boxes on a copy',
   ['diag.D11.title'] = 'Fewer pit boxes than grid slots',
   ['diag.D11.detail'] = 'The track model has {boxes:int} pit boxes for {starts:int} grid slots.',
   ['diag.D11.detail.declared'] = 'ui_track.json declares {boxes:int} pit boxes for {starts:int} grid slots in the track model.',

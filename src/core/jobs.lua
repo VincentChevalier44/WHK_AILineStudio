@@ -61,7 +61,7 @@ function Job:step(clock, budget)
   if self.done then
     return true
   end
-  clock = clock or os.clock
+  clock = clock or rawget(os,'preciseClock') or os.clock
   budget = budget or M.FRAME_BUDGET_S
   local t0 = clock()
   repeat
@@ -89,14 +89,17 @@ end
 ---@param budget number?
 ---@return jobs.Job[] remaining
 function M.stepAll(list, clock, budget)
-  clock = clock or os.clock
+  clock = clock or rawget(os,'preciseClock') or os.clock
   local deadline = clock() + (budget or M.FRAME_BUDGET_S)
   local keep = {}
+  local count=#list
   for _, job in ipairs(list) do
     local left = deadline - clock()
     local finished = job.done
     if not finished and left > 0 then
-      finished = job:step(clock, left)
+      -- Reserve part of the frame for preview and analysis while KN5 loads.
+      local slice=count>1 and math.min(left,math.max(0.00025,(budget or M.FRAME_BUDGET_S)/count)) or left
+      finished = job:step(clock, slice)
     end
     if finished then
       if job.onDone and not job.cancelled then
@@ -106,6 +109,7 @@ function M.stepAll(list, clock, budget)
       keep[#keep + 1] = job
     end
   end
+  if #keep>1 then local first=table.remove(keep,1); keep[#keep+1]=first end
   return keep
 end
 

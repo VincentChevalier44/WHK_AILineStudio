@@ -1,5 +1,8 @@
 -- Diagnostic : textes communs (anglais, référence).
 return {
+  ['diag.ui.reviewNote'] = "Compare your changes and choose where to save a copy.",
+  ['diag.ui.manual'] = "Open editor",
+  ['diag.ui.review'] = "Review and save",
   ['diag.common.unavailable'] = 'Check not available in this version.',
   ['diag.common.error'] = 'This check stopped on an error and was skipped: {message}',
   ['diag.common.notEvaluated'] = 'Not evaluated.',
@@ -39,9 +42,9 @@ return {
   ['diag.ui.st.ignored'] = 'Ignored',
   ['diag.ui.st.safe'] = 'Safe',
   ['diag.ui.st.validate'] = 'To validate',
-  ['diag.ui.applySafe'] = 'Apply the {n:int} safe fixes',
-  ['diag.ui.safeNone'] = 'No safe fix to apply',
-  ['diag.ui.safeNote'] = 'Fixes that change AI behaviour (overtaking) must be validated one by one, then tested on track.',
+  ['diag.ui.applySafe'] = "Auto-fix ({n:int})",
+  ['diag.ui.safeNone'] = "Explore the map and adjust nodes, limits or pits.",
+  ['diag.ui.safeNote'] = "Undo the entire batch in one step. Review AI behaviour changes separately.",
   ['diag.ui.where'] = '{turn} · {s:m}',
   ['diag.ui.whereS'] = '{s:m} from the start line',
   ['diag.ui.wherePit'] = 'Pit lane · {s:m}',
@@ -81,6 +84,7 @@ return {
   ['diag.metric.shift'] = 'Average shift',
   ['diag.metric.length'] = 'Length concerned',
   ['diag.metric.maxWidth'] = 'Largest width',
+  ['diag.metric.excess'] = 'Extra room',
   ['diag.metric.medianWidth'] = 'Usual width on the lap',
   ['diag.metric.fileWidth'] = 'Width in the file',
   ['diag.metric.realWidth'] = 'Real width',
@@ -114,5 +118,7 @@ return {
   ['edges.job.done'] = 'Real edges measured',
   ['edges.err.noSurfaces'] = 'No surface declared (surfaces.ini missing or empty): real edges unavailable.',
   ['edges.err.noPhysics'] = 'No physics mesh found in the track’s models: real edges unavailable.',
+  ['edges.err.indexLimit'] = 'Track model exceeds the indexing limit. Use an existing AI line or a smaller layout.',
+  ['edges.err.overlap'] = 'Too many overlapping surfaces in this model. Physical measurements are unavailable. Use a valid AI line or a different layout.',
   ['edges.err.noComparison'] = 'The line has no edges to compare with: the real edges cannot be checked.',
 }

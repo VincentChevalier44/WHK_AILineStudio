@@ -1,5 +1,9 @@
 -- D14 Fichier absent ou illisible (anglais, référence).
 return {
+  ['diag.D14.grid.ideal'] = 'The displayed ideal line uses an outdated spatial grid. To replace it with the racing line, select the ideal_line.ai option in the advanced save settings for a copy.',
+  ['diag.D14.grid.title'] = 'Outdated spatial grid in {file}',
+  ['diag.D14.grid.detail'] = 'The spatial grid does not match the recorded line. AI can pick the wrong part of the track.',
+  ['fix.F14.desc'] = 'Rebuild the grid from the current points when testing or saving. Select a new layout or circuit to keep the original file.',
   ['diag.D14.title'] = 'AI line file missing or unreadable',
   ['diag.D14.detail'] = 'An AI line file of this layout cannot be used ({code}).',
   ['diag.D14.fast.absent.title'] = 'No racing line: fast_lane.ai is missing',

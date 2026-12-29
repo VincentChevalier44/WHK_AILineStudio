@@ -86,7 +86,7 @@ end
 ---detail une donnée technique (chemin, taille, date, erreur système) ou nil.
 ---@param layoutDir string
 ---@return boolean ok, table[] steps
-function M.t01(layoutDir)
+function M.t01(layoutDir, allowNewAI)
   local steps = {}
   local function step(name, ok, detail)
     steps[#steps + 1] = { name = name, ok = ok and true or false, detail = type(detail) == 'string' and detail or nil }
@@ -96,11 +96,16 @@ function M.t01(layoutDir)
   local ai = paths.join(base, 'ai')
   local whk = paths.join(ai, 'WHK_AILineStudio')
   local dir = paths.join(whk, 'selftest')
+  local seq=0
+  while platform.dirExists(dir) or platform.exists(dir) do
+    seq=seq+1
+    if seq>100 then return step('mkdir',false),steps end
+    dir=paths.join(whk,'selftest_'..seq)
+  end
   local a, b = paths.join(dir, 'a.bin'), paths.join(dir, 'b.bin')
   local sub = paths.join(dir, 'vide')
-  if not platform.dirExists(ai) then
-    return step('ai', false), steps
-  end
+  local createAI=not platform.dirExists(ai)
+  if createAI and not allowNewAI then return step('ai',false),steps end
   if platform.isLink(ai) or (platform.dirExists(whk) and platform.isLink(whk)) then
     return step('links', false), steps
   end
@@ -111,6 +116,7 @@ function M.t01(layoutDir)
       return step('paths', false, e), steps
     end
   end
+  if createAI and not step('ai',platform.createDir(ai)) then return false,steps end
   local beforeAi = names(ai)
   local beforeWhk = platform.dirExists(whk) and names(whk) or {}
   local createdWhk = not platform.dirExists(whk)
@@ -134,9 +140,7 @@ function M.t01(layoutDir)
     if createdWhk and not step('mkdirWhk', platform.createDir(whk)) then
       return false
     end
-    if platform.dirExists(dir) then
-      cleanup()
-    end
+
     if not step('mkdir', platform.createDir(dir)) then
       return false
     end
@@ -159,8 +163,9 @@ function M.t01(layoutDir)
       return false
     end
     -- La date doit changer après une nouvelle écriture (résolution d'une seconde).
-    local t0 = os.clock()
-    while platform.now() <= at.mtime and os.clock() - t0 < M.WAIT_MTIME_S do
+    local clock=rawget(os,'preciseClock') or os.clock
+    local t0,wall=clock(),platform.now()
+    while platform.now() <= at.mtime and clock()-t0<M.WAIT_MTIME_S and platform.now()-wall<M.WAIT_MTIME_S do
       platform.yield()
     end
     if not step('rewrite', platform.writeFile(a, M.SAMPLE .. 'x')) then
@@ -180,9 +185,10 @@ function M.t01(layoutDir)
     if not step('move', platform.moveFile(a, b, false) and platform.exists(b) and not platform.exists(a)) then
       return false
     end
-    platform.writeFile(a, 'autre')
+    if not step('write',platform.writeFile(a,'autre') and platform.readFile(a)=='autre') then return false end
     local refused = not platform.moveFile(a, b, false)
-    if not step('moveRefused', refused and platform.readFile(b) == M.SAMPLE .. 'x') then
+    if not step('moveRefused', refused and platform.readFile(a)=='autre'
+      and platform.readFile(b) == M.SAMPLE .. 'x') then
       return false
     end
     -- 3. Suppression, dossier vide créé puis retiré.
@@ -216,7 +222,8 @@ function M.t01(layoutDir)
     end
   end
   table.sort(extra)
-  local clean = step('extra', #extra == 0, table.concat(extra, ', '))
+  local clean = step('extra', not platform.dirExists(dir) and #extra == 0, table.concat(extra, ', '))
+  if createAI and next(names(ai))==nil then platform.deleteDir(ai) end
   return ok and clean, steps
 end
 

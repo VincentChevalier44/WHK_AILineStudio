@@ -45,7 +45,7 @@ Line.__index = Line
 ---@param closed boolean
 ---@return geometry.Line
 function M.line(doc, closed)
-  local L = setmetatable({ doc = doc, closed = closed and true or false }, Line)
+  local L = setmetatable({ doc = doc, closed = closed and not doc.pointToPoint or false }, Line)
   L:update()
   return L
 end
@@ -69,8 +69,9 @@ function Line:update()
   end
   self.s[n] = acc
   self.total = acc
-  self.grid = nil
+  self.grid, self.horizontal = nil, nil
   self.kCache = nil
+  self.speedCurvature = nil
 end
 
 ---Indice ramené dans [0, n) pour une boucle, borné pour une ligne ouverte.
@@ -188,7 +189,7 @@ end
 ---@return number
 function Line:wrapS(s)
   if self.closed then
-    return s % self.total
+    return self.total > 0 and s % self.total or 0
   end
   return math.max(0, math.min(self.s[self.n - 1], s))
 end
@@ -197,7 +198,7 @@ end
 ---@return number
 function Line:forward(s1, s2)
   if self.closed then
-    return (s2 - s1) % self.total
+    return self.total > 0 and (s2 - s1) % self.total or 0
   end
   return s2 - s1
 end
@@ -222,6 +223,28 @@ function Line:locate(s)
   return lo, math.max(0, math.min(1, t))
 end
 
+---Premier segment et nombre de segments à parcourir sans matérialiser une liste par image.
+---Le segment sous la voiture compte, la fermeture ne doit apparaître qu'une fois.
+---@return integer first, integer count
+function Line:segmentsAhead(s0, distance)
+  if self.n < 2 or self.total <= 0 or distance <= 0 or distance ~= distance
+      or s0 ~= s0 or math.abs(s0) == math.huge then
+    return 0, 0
+  end
+  local start = self:wrapS(s0)
+  local first = self:locate(start)
+  local finish = start + distance
+  if self.closed then
+    if distance >= self.total then return first, self.n end
+  else
+    if start >= self.total then return first, 0 end
+    if finish >= self.total then return first, self.n - 1 - first end
+  end
+  local last, t = self:locate(finish)
+  if finish >= self.total then last = last + self.n end
+  return first, math.min(self.n, last - first + (t > 0 and 1 or 0))
+end
+
 ---Point interpolé à l'abscisse s.
 ---@return number x, number y, number z
 function Line:pointAt(s)
@@ -241,16 +264,37 @@ function Line:extraAt(s, field)
   return a + (b - a) * t
 end
 
+-- Distance la plus courte le long de la trajectoire, sans retour fictif sur les parcours A2B.
+function Line:separation(a, b)
+  local d = math.abs(b - a)
+  if not self.closed then return d end
+  if self.total <= 0 then return 0 end
+  d = d % self.total
+  return math.min(d, self.total - d)
+end
+
+-- Oriente un geste de souris dans le sens de la ligne. Le tracé ouvert n'a
+-- qu'un seul parcours possible, même lorsque celui-ci dépasse la demi-longueur.
+function Line:selection(a, b)
+  local d = self:forward(a, b)
+  if d < 0 then return b, a, -d end
+  if self.closed and d > self.total * 0.5 then return b, a, self.total - d end
+  return a, b, d
+end
+
 ---Indices des points dont l'abscisse est dans [s1, s2] (sens de marche, boucle gérée).
 ---@return integer[]
 function Line:indicesBetween(s1, s2)
   local out = {}
   if self.closed then
-    local span = (s2 - s1) % self.total
-    local i0 = self:locate(s1)
+    if self.total <= 0 then return out end
+    local delta = s2 - s1
+    local span = delta >= self.total - 1e-9 and self.total or delta % self.total
+    local i0, t = self:locate(s1)
+    if t > 0 then i0 = (i0 + 1) % self.n end
     for j = 0, self.n - 1 do
       local i = (i0 + j) % self.n
-      local d = (self.s[i] - s1) % self.total
+      local d = self:forward(s1, self.s[i])
       if d <= span + 1e-9 then
         out[#out + 1] = i
       elseif j > 0 then
@@ -258,10 +302,15 @@ function Line:indicesBetween(s1, s2)
       end
     end
   else
-    for i = 0, self.n - 1 do
-      if self.s[i] >= s1 and self.s[i] <= s2 then
-        out[#out + 1] = i
-      end
+    -- Recherche du premier sommet inclus, même si plusieurs ont la même abscisse.
+    local lo, hi = 0, self.n
+    while lo < hi do
+      local mid = math.floor((lo + hi) / 2)
+      if self.s[mid] < s1 then lo = mid + 1 else hi = mid end
+    end
+    for i = lo, self.n - 1 do
+      if self.s[i] > s2 then break end
+      out[#out + 1] = i
     end
   end
   return out
@@ -271,14 +320,42 @@ end
 -- cellules (point aberrant d'un .ai abîmé, à des km ou à 1e30 m) n'est pas indexé : il va dans L.long, toujours
 -- parcourue. Sans cela, coût et mémoire croissent comme le carré de la distance, et au-delà de 2e17 m le
 -- compteur de boucle cesse d'avancer (x + 1 == x).
-local function buildGrid(L)
+-- Dans les cellules denses, borner chaque groupe de segments par ses vrais sommets.
+-- Un segment qui traverse la frontière d'une cellule conserve ses deux extrémités.
+local GROUP = 8
+local function groupBounds(list, h)
+  local boxes = {}
+  for first = 1, #list, GROUP do
+    local x0, z0, x1, z1 = math.huge, math.huge, -math.huge, -math.huge
+    for k = first, math.min(first + GROUP - 1, #list) do
+      local j = list[k] * 2 + 1
+      x0, x1 = math.min(x0, h[j], h[j+2]), math.max(x1, h[j], h[j+2])
+      z0, z1 = math.min(z0, h[j+1], h[j+3]), math.max(z1, h[j+1], h[j+3])
+    end
+    local n = #boxes
+    boxes[n+1], boxes[n+2], boxes[n+3], boxes[n+4] = x0, z0, x1, z1
+  end
+  list.bounds = boxes
+  return boxes
+end
+
+local function buildGrid(L, yieldPoint)
   local cell = M.GRID_CELL_M
-  local g, long = {}, {}
+  local g, long, horizontal = {}, {}, {}
+  -- Coordonnées consécutives, fermeture comprise. Une projection du fond de
+  -- carte visite souvent le même segment plusieurs milliers de fois.
+  if L.n > 0 then
+    local p = L.doc.points[0]
+    horizontal[1], horizontal[2] = p.x, p.z
+  end
   local gx0, gx1, gz0, gz1 = math.huge, -math.huge, math.huge, -math.huge
   local segs = L.closed and L.n or L.n - 1
   for i = 0, segs - 1 do
-    local ax, _, az = L:pos(i)
+    if yieldPoint and i % 256 == 255 then yieldPoint() end
+    local j = i * 2 + 1
+    local ax, az = horizontal[j], horizontal[j + 1]
     local bx, _, bz = L:pos(i + 1)
+    horizontal[j + 2], horizontal[j + 3] = bx, bz
     local x0, x1 = math.floor(math.min(ax, bx) / cell), math.floor(math.max(ax, bx) / cell)
     local z0, z1 = math.floor(math.min(az, bz) / cell), math.floor(math.max(az, bz) / cell)
     local lim = M.GRID_COORD_MAX
@@ -303,20 +380,59 @@ local function buildGrid(L)
       end
     end
   end
-  L.grid, L.long = g, long
+  L.grid, L.long, L.horizontal = g, long, horizontal
   L.gridBox = { gx0, gx1, gz0, gz1 }
 end
 
-local function projectOnSeg(L, i, x, z)
-  local ax, _, az = L:pos(i)
-  local bx, _, bz = L:pos(i + 1)
-  local ux, uz = bx - ax, bz - az
+-- La préparation en tâche de fond peut rendre la main avant la première projection.
+function Line:prepareProjection(yieldPoint)
+  if not self.grid then buildGrid(self, yieldPoint) end
+end
+
+local function projectOnSeg(L, i, x, z, y)
+  local h, j = L.horizontal, i * 2 + 1
+  local ax, az = h[j], h[j + 1]
+  local ux, uz = h[j + 2] - ax, h[j + 3] - az
   local l2 = ux * ux + uz * uz
   local t = l2 > 0 and ((x - ax) * ux + (z - az) * uz) / l2 or 0
-  t = math.max(0, math.min(1, t))
+  if t < 0 then t = 0 elseif t > 1 then t = 1 end
   local px, pz = ax + ux * t, az + uz * t
   local dx, dz = x - px, z - pz
+  -- Le décalage gauche/droite reste horizontal. La hauteur départage les
+  -- chaussées qui se superposent sans décaler le point sur une pente.
+  if y then
+    local p = L.doc.points
+    local ay, by = p[i].y, p[i + 1 < L.n and i + 1 or 0].y
+    local dy = y - (ay + (by - ay) * t)
+    return t, dx * dx + dz * dz + dy * dy
+  end
   return t, dx * dx + dz * dz
+end
+
+local function visit(line,x,z,ix,iz,best,bestT,bestD,y)
+  local list = line.grid[ix * 1000003 + iz]
+  if not list then return best,bestT,bestD end
+  local n = #list
+  local boxes = n > GROUP and (list.bounds or groupBounds(list, line.horizontal))
+  local q = 1
+  for first = 1, n, GROUP do
+    local keep = true
+    if boxes and best then
+      local dx = math.max(0, boxes[q]-x, x-boxes[q+2])
+      local dz = math.max(0, boxes[q+1]-z, z-boxes[q+3])
+      -- L'altitude ne peut qu'augmenter la distance. Conserver l'ordre des ex æquo.
+      keep = dx*dx + dz*dz <= bestD + 1e-9
+    end
+    if keep then
+      for k = first, math.min(first + GROUP - 1, n) do
+        local i = list[k]
+        local t,d2 = projectOnSeg(line,i,x,z,y)
+        if d2 < bestD then best,bestT,bestD=i,t,d2 end
+      end
+    end
+    q = q + 4
+  end
+  return best,bestT,bestD
 end
 
 ---@class geometry.Projection
@@ -329,8 +445,12 @@ end
 ---Projection horizontale du point (x, z) sur la ligne (plus proche segment).
 ---@param x number
 ---@param z number
----@return geometry.Projection
-function Line:project(x, z)
+---@param radius number? -- Pas de recherche exhaustive au-delà de cette distance.
+---@param y number? -- Altitude connue pour distinguer les ponts et les croisements.
+---@param out geometry.Projection? -- tampon facultatif, réutilisable par le seul appelant
+---@return geometry.Projection?
+function Line:project(x, z, radius, y, out)
+  if radius and (radius < 0 or radius ~= radius) then return nil end
   if not self.grid then
     buildGrid(self)
   end
@@ -338,58 +458,53 @@ function Line:project(x, z)
   local gx, gz = math.floor(x / cell), math.floor(z / cell)
   local best, bestT, bestD = nil, 0, math.huge
   for _, i in ipairs(self.long) do
-    local t, d2 = projectOnSeg(self, i, x, z)
+    local t, d2 = projectOnSeg(self, i, x, z, y)
     if d2 < bestD then
       best, bestT, bestD = i, t, d2
     end
   end
   local box = self.gridBox
-  local function visit(ix, iz)
-    local list = self.grid[ix * 1000003 + iz]
-    if list then
-      for _, i in ipairs(list) do
-        local t, d2 = projectOnSeg(self, i, x, z)
-        if d2 < bestD then
-          best, bestT, bestD = i, t, d2
-        end
-      end
-    end
-  end
   -- Recherche en anneaux croissants (bords seulement, limités à l'emprise de la grille) ; on s'arrête quand
   -- l'anneau ne peut plus contenir mieux. Point loin de l'emprise : recherche exhaustive plus bas.
   local lim = M.GRID_COORD_MAX
-  local near = gx >= box[1] - M.GRID_RINGS_MAX
-    and gx <= box[2] + M.GRID_RINGS_MAX
-    and gz >= box[3] - M.GRID_RINGS_MAX
-    and gz <= box[4] + M.GRID_RINGS_MAX
+  local rings = radius and math.min(M.GRID_RINGS_MAX, math.ceil(radius/cell)) or M.GRID_RINGS_MAX
+  local near = gx >= box[1] - rings
+    and gx <= box[2] + rings
+    and gz >= box[3] - rings
+    and gz <= box[4] + rings
     and math.abs(gx) <= lim
     and math.abs(gz) <= lim
   local found = false
   if near then
-    for r = 0, M.GRID_RINGS_MAX do
+    -- Plus courte distance aux limites du carré déjà parcouru. Une cellule
+    -- voisine ne peut améliorer une projection strictement à l'intérieur.
+    local u, v = x - gx * cell, z - gz * cell
+    local margin = math.min(u, v, cell - u, cell - v)
+    for r = 0, rings do
       local xa, xb = math.max(gx - r, box[1]), math.min(gx + r, box[2])
       local za, zb = math.max(gz - r, box[3]), math.min(gz + r, box[4])
       if gz - r >= box[3] then
         for ix = xa, xb do
-          visit(ix, gz - r)
+          best,bestT,bestD=visit(self,x,z,ix, gz - r,best,bestT,bestD,y)
         end
       end
       if r > 0 and gz + r <= box[4] then
         for ix = xa, xb do
-          visit(ix, gz + r)
+          best,bestT,bestD=visit(self,x,z,ix, gz + r,best,bestT,bestD,y)
         end
       end
       if gx - r >= box[1] then
         for iz = math.max(za, gz - r + 1), math.min(zb, gz + r - 1) do
-          visit(gx - r, iz)
+          best,bestT,bestD=visit(self,x,z,gx - r, iz,best,bestT,bestD,y)
         end
       end
       if r > 0 and gx + r <= box[2] then
         for iz = math.max(za, gz - r + 1), math.min(zb, gz + r - 1) do
-          visit(gx + r, iz)
+          best,bestT,bestD=visit(self,x,z,gx + r, iz,best,bestT,bestD,y)
         end
       end
-      if best and math.sqrt(bestD) <= r * cell then
+      local reach = r * cell + margin
+      if best and bestD <= reach * reach then
         found = true
         break
       end
@@ -400,6 +515,7 @@ function Line:project(x, z)
       end
     end
   end
+  if radius and rings*cell>=radius and (not best or bestD>radius*radius) then return nil end
   if not found then
     best, bestT, bestD = nil, 0, math.huge
   end
@@ -407,20 +523,24 @@ function Line:project(x, z)
     -- Hors de portée de la grille : recherche exhaustive.
     local segs = self.closed and self.n or self.n - 1
     for i = 0, segs - 1 do
-      local t, d2 = projectOnSeg(self, i, x, z)
+      local t, d2 = projectOnSeg(self, i, x, z, y)
       if d2 < bestD then
         best, bestT, bestD = i, t, d2
       end
     end
   end
-  local ax, _, az = self:pos(best)
-  local bx, _, bz = self:pos(best + 1)
-  local ux, uz = bx - ax, bz - az
+  if not best or (radius and bestD>radius*radius) then return nil end
+  local h, j = self.horizontal, best * 2 + 1
+  local ax, az = h[j], h[j + 1]
+  local ux, uz = h[j + 2] - ax, h[j + 3] - az
   local px, pz = ax + ux * bestT, az + uz * bestT
   local cross = ux * (z - pz) - uz * (x - px)
   local side = cross >= 0 and 1 or -1
   local s = self.s[best] + (self.s[best + 1] - self.s[best]) * bestT
-  return { i = best, t = bestT, s = s, dist = math.sqrt(bestD), lateral = M.SIDE_SIGN * side * math.sqrt(bestD) }
+  local dist = math.sqrt((x - px)^2 + (z - pz)^2)
+  out = out or {}
+  out.i, out.t, out.s, out.dist, out.lateral = best, bestT, s, dist, M.SIDE_SIGN * side * dist
+  return out
 end
 
 ---@class geometry.Turn
@@ -478,8 +598,7 @@ function Line:turns()
   end
   local raw = {}
   local cur
-  local last = self.closed and n or n
-  for j = 0, last - 1 do
+  for j = 0, n - 1 do
     local i = self:wrap(start + j)
     local v = ks[i]
     local dir = v > 0 and 1 or -1
@@ -543,7 +662,8 @@ end
 function Line:turnAt(turns, s)
   local best, bestD = nil, math.huge
   for _, t in ipairs(turns) do
-    local inside = self:forward(t.sStart, s) <= self:forward(t.sStart, t.sEnd)
+    local offset = self:forward(t.sStart, s)
+    local inside = offset >= 0 and offset <= self:forward(t.sStart, t.sEnd)
     if inside then
       return t
     end

@@ -40,6 +40,146 @@ local function drive(line, opts)
 end
 
 return function(test)
+  test('ancrages éloignés, indices invalides et tracé démesuré rejetés avant rééchantillonnage',function()
+    local line=geometry.line(synth.doc(synth.stadium(300,60,2.5)),true)
+    local far=drive(line,{dz=1500})
+    local doc=rec.toDoc(far.result.samples,line)
+    local _,why=rec.mergeSpan(line,doc,100,200,10)
+    t.eq(why,'ontrack.mergeFar')
+    local replace=require('src/core/redraw').replaceSpan
+    local points={{x=5,z=0},{x=1e9,z=0}}
+    t.eq(select(2,replace(line,5,45,points)),'editor.draw.tooMany')
+    t.eq(select(2,replace(line,-1,45,points)),'editor.draw.order')
+    t.eq(select(2,replace(line,5,line.n,points)),'editor.draw.order')
+    t.eq(select(2,replace(line,0,line.n-1,{{x=0,z=-60},{x=0,z=-60}})),'editor.draw.short')
+  end)
+  test('garder un tour en différé, annulation et refus des résultats périmés',function()
+    local fake=require('tests/fakecsp')
+    fake.install()
+    local ok,err=xpcall(function()
+      local screen=require('src/ui/screens/ontrack')
+      local workspace=require('src/core/workspace')
+      local doc=synth.doc(synth.stadium(300,60,2.5))
+      local source={layout={circuit='ring',layout='gp'},loaded={fast=doc}}
+      local ws,info=workspace.new(source),{isOnlineRace=false,isReplayActive=false}
+      local st={ui={},session={inGame=source.layout,current=source},ws=ws,settings={values={pointStep=2.5}},
+        sim={sim=function() return info end}}
+      local nextJob
+      local app={state=function() return st end,run=function(j) nextJob=j end}
+      local function record()
+        screen.globalShortcut(app,'record')
+        return st.ui.ontrack.rec
+      end
+      info.isReplayActive=true
+      t.eq(record(),nil)
+      info.isReplayActive=nil
+      t.eq(record(),nil)
+      info.isReplayActive=false
+      info.isAltOnlineRace=true
+      t.eq(record(),nil)
+      info.isAltOnlineRace=false
+      st.session.online=true
+      t.eq(record(),nil)
+      st.session.online=false
+      ws.readOnly=true
+      t.eq(record(),nil)
+      ws.readOnly=false
+      doc.pointToPoint=true
+      t.eq(record(),nil)
+      doc.pointToPoint=nil
+      local function queue()
+        local r=record()
+        r.result=drive(geometry.line(doc,true),{dz=1}).result
+        r.phase='done'
+        t.ok(screen.keepLap(app))
+        t.ok(not screen.keepLap(app))
+        t.eq(ws.bundle.fast,doc)
+        return nextJob
+      end
+      local job=queue()
+      screen.globalShortcut(app,'dropLap')
+      t.ok(job.cancelled)
+      t.eq(st.ui.ontrack.rec,nil)
+      job=queue()
+      ws.version=ws.version+1
+      t.ok(job:finish())
+      job.onDone(job)
+      t.eq(ws.bundle.fast,doc)
+      t.ok(st.ui.ontrack.lapFail)
+      job=queue()
+      st.session.current={}
+      t.ok(job:finish())
+      job.onDone(job)
+      t.eq(ws.bundle.fast,doc)
+      st.session.current=source
+      job=queue()
+      t.ok(job:finish())
+      job.onDone(job)
+      t.ok(ws.bundle.fast~=doc)
+      t.eq(st.ui.ontrack.rec,nil)
+      t.ok(workspace.undo(ws))
+      t.eq(ws.bundle.fast,doc)
+      local r=record()
+      r.result=drive(geometry.line(doc,true),{dz=1}).result
+      r.phase='done'
+      t.ok(screen.keepLap(app,{sStart=100,name='V1'},{sEnd=200,name='V2'}))
+      t.ok(nextJob:finish())
+      nextJob.onDone(nextJob)
+      t.ok(ws.bundle.fast~=doc)
+      t.eq(st.ui.ontrack.rec,nil)
+    end,debug.traceback)
+    fake.uninstall()
+    if not ok then error(err,0) end
+  end)
+  test('la frame de départ et les mesures de pédales impossibles sont contrôlées', function()
+    local r = rec.new()
+    local f = { x=0, y=0, z=0, speed=40, gas=1, brake=0, steer=0, lap=0, cuts=0, outside=0 }
+    rec.feed(r,f)
+    f.lap, f.outside, f.cuts, f.valid = 1,4,1,false
+    rec.feed(r,f)
+    t.ok(r.reasons.cut and r.reasons.off and r.reasons.invalid)
+    f.gas=1.5
+    t.eq(rec.feed(r,f),'done')
+    t.ok(not r.result.valid)
+  end)
+  test('chaussées superposées, hauteur et marges du bon étage', function()
+    local pts = {}
+    for i=0,49 do pts[#pts+1]={ x=i*2, y=1, z=0 } end
+    for i=49,0,-1 do pts[#pts+1]={ x=i*2, y=11, z=0 } end
+    local source=synth.doc(pts)
+    for i=0,99 do
+      source.points[i].y = i < 50 and 1 or 11
+      source.extra[i].v[F.sideLeft] = i < 50 and 2 or 6
+      source.extra[i].v[F.sideRight] = i < 50 and 3 or 7
+    end
+    local ref=geometry.line(source,true)
+    local edges=require('src/core/diagnostics').edgesFromSides(ref)
+    local high=ref:project(40,0,nil,11.4)
+    t.near(high.dist,0,1e-8)
+    t.ok(high.i >= 50 and ref:project(40,0,nil,1.4).i < 50)
+    local samples={}
+    for i=0,49 do samples[i+1]={x=98-2*i,y=11.4,z=0,speed=40,gas=1,brake=0} end
+    local doc=rec.toDoc(samples,ref,edges)
+    t.near(doc.points[30].y,11,1e-6)
+    t.near(doc.extra[30].v[F.sideLeft],6,1e-6)
+    t.near(doc.extra[30].v[F.sideRight],7,1e-6)
+  end)
+  test('télémétrie non finie, téléportation et saut de tour rendent la capture invalide',function()
+    for _,pair in ipairs({{4,20},{2,0/0},{2,5000},{0,10}}) do
+      local capture=rec.new(0)
+      t.ok(capture.step>0)
+      local function frame(lap,x)
+        rec.feed(capture,{lap=lap,x=x,y=10,z=0,speed=40,valid=true,cuts=0,outside=0,
+          steer=0,brake=0,gas=1,dt=0.016})
+      end
+      frame(0,0)
+      frame(1,1)
+      frame(pair[1],pair[2])
+      t.eq(capture.phase,'done')
+      t.ok(capture.result.reasons.invalid and not capture.result.valid)
+      t.eq(#capture.samples,1)
+    end
+  end)
   test('tour valide : échantillons au pas, document reconstruit', function()
     local doc = synth.doc(synth.stadium(300, 60, 1.0))
     local line = geometry.line(doc, true)

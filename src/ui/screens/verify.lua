@@ -3,6 +3,7 @@
 -- actuel (R5), puis écriture atomique avec relecture (R6) ; l'origine n'est jamais touchée (R2).
 local log = require('src/core/log')
 local corner = require('src/core/corner_ops')
+local d06 = require('src/core/diagnostics/d06')
 local diagnosticScreen = require('src/ui/screens/diagnostic')
 local diagnostics = require('src/core/diagnostics')
 local draw = require('src/ui/draw')
@@ -29,16 +30,35 @@ M.RIGHT_W = 380
 M.FOOTER_H = 28
 M.NAME_MAX = 40 -- caractères du nom de version (versions.NAME_MAX octets dans le dossier)
 
+local function guided(u,ws)
+  local mode=(ws.layout.layout or '')=='' and 'newCircuit' or 'newLayout'
+  if u.mode~=mode or u.owner~=ws.layout or u.naming=='full' then u.name='' end
+  u.mode,u.owner,u.expanded,u.naming,u.copyCheck=mode,ws.layout,false,'suffix',nil
+  u.opts={ideal=false,reload=false,resetSource=false}
+end
+
 local function ui_(app)
   local st = app.state()
   st.ui.verify = st.ui.verify
     or {
-      mode = 'version',
+      mode = 'newLayout',
       name = '',
-      opts = { ideal = false, reload = false, resetSource = true, addPits = true },
+      opts = { ideal = false, reload = false, resetSource = false },
       stamp = 0,
     }
-  return st.ui.verify
+  local u=st.ui.verify
+  if st.ws and not u.saveJob and (u.owner~=st.ws.layout or u.reopen) then
+    guided(u,st.ws)
+    u.reopen=nil
+  end
+  return u
+end
+
+-- Inspect the measured positions before including them in a copy.
+function M.prepareBoxes(app)
+  if ui_(app).saveJob then return end
+  app.state().ui.pendingGarage=true
+  app.go('editor')
 end
 
 local function lapText(sec)
@@ -47,6 +67,13 @@ local function lapText(sec)
   end
   local m = math.floor(sec / 60)
   return ('%d:%05.2f'):format(m, sec - m * 60)
+end
+
+-- Temps du tour avec les vitesses nettoyées des trous d'enregistrement sur un circuit fermé, comme le profil de
+-- l'éditeur (corner.profile) : le « tour estimé » de l'étape 04 est le même que celui de l'étape 03.
+local function lapTime(line)
+  local cleaned = line.closed and (d06.cleanSpeeds(line)) or nil
+  return corner.lapTime(line, cleaned)
 end
 
 -- Comparaison origine / modifiée, recalculée à chaque version du document.
@@ -59,8 +86,8 @@ local function compare(ws, u)
   local ctx = workspace.context(ws)
   local cur, orig = ctx.fast, ctx.origin.fast
   if cur and orig then
-    local lapC, cumC = corner.lapTime(cur)
-    local lapO, cumO = corner.lapTime(orig)
+    local lapC, cumC = lapTime(cur)
+    local lapO, cumO = lapTime(orig)
     cache.lapC, cache.lapO = lapC, lapO
     local function vmax(line)
       local v = 0
@@ -73,27 +100,9 @@ local function compare(ws, u)
     local turns = cur:turns()
     cache.nTurns = #turns
     cache.rows = {}
-    local function timeAt(line, cum, s)
-      local i, f = line:locate(line:wrapS(s))
-      local i2 = math.min(line.n - 1, i + 1)
-      return cum[i] + (cum[i2] - cum[i]) * f
-    end
     for _, tr in ipairs(turns) do
       if corner.modified(cur.doc, orig.doc, cur, tr) then
-        local ic, io = corner.info(cur, tr), corner.info(orig, tr)
-        local a = math.min(ic.brakeS or tr.sStart, io.brakeS or tr.sStart)
-        local function span(line, cum, lap)
-          local d = timeAt(line, cum, tr.sEnd) - timeAt(line, cum, a)
-          return d < 0 and line.closed and d + lap or d
-        end
-        cache.rows[#cache.rows + 1] = {
-          name = tr.name,
-          brakeO = io.brakeDist,
-          brakeC = ic.brakeDist,
-          apexO = io.vApex,
-          apexC = ic.vApex,
-          gain = span(cur, cumC, lapC) - span(orig, cumO, lapO),
-        }
+        cache.rows[#cache.rows+1] = corner.compareTurn(cur,orig,tr,lapC,cumC,lapO,cumO)
       end
     end
     if cur.n == orig.n then
@@ -190,7 +199,7 @@ local function leftColumn(app, ws, u, x, y, w, h)
   cy = cy + 30
   local listH = y + h - cy - 64
   draw.clip(px0, cy, cw, listH)
-  u.scroll = u.scroll or 0
+  u.scroll = math.min(u.scroll or 0, math.max(0,#rows*44-listH))
   if draw.hovered(px0, cy, cw, listH) and not draw.inert then
     u.scroll = math.max(0, math.min(math.max(0, #rows * 44 - listH), u.scroll - ui.mouseWheel() * 30))
   end
@@ -348,9 +357,17 @@ local function centre(app, ws, u, x, y, w, h)
   if #rows == 0 then
     draw.textBox(t('verify.noCorner'), 'body', 12, px0, cy, cw, 24, 'start', 'center', false, c.text3)
   end
+  local visible = math.max(1,math.floor(tableH/26))
+  local overflow = math.max(0,#rows-visible)
+  if overflow>0 and draw.hovered(px0,cy,cw,tableH) and not draw.inert then
+    cmp.scroll = (cmp.scroll or 0) - ui.mouseWheel()*2
+  end
+  cmp.scroll = math.min(overflow,math.max(0,cmp.scroll or 0))
+  local first = math.floor(cmp.scroll)+1
   draw.clip(px0, cy, cw, tableH)
-  for k, r in ipairs(rows) do
-    local ry = cy + (k - 1) * 26
+  for k=first,math.min(#rows,first+visible-1) do
+    local r=rows[k]
+    local ry = cy + (k - first) * 26
     draw.rect(px0, ry, cw, 24, k % 2 == 0 and c.bgPanel or c.bgWindow)
     local function pair(a, b, fmt)
       if not a and not b then
@@ -385,6 +402,11 @@ local function centre(app, ws, u, x, y, w, h)
     end
   end
   draw.unclip()
+  if overflow>0 then
+    local thumb=math.max(14,tableH*visible/#rows)
+    draw.rect(px0+cw-3,cy,3,tableH,c.line)
+    draw.rect(px0+cw-3,cy+(tableH-thumb)*(first-1)/overflow,3,thumb,c.accentText)
+  end
   cy = cy + tableH + 14
   -- Test en piste (§13).
   local st = app.state()
@@ -421,18 +443,19 @@ end
 -- change (accès disque).
 local function copyCheck(cur, u, tracksDir)
   local name = copyName(u)
+  local naming=u.naming or 'suffix'
   local chk = u.copyCheck
-  if chk and chk.name == name and chk.layout == cur.layout and chk.mode == u.mode then
+  if chk and chk.name == name and chk.layout == cur.layout and chk.mode == u.mode and chk.naming==naming then
     return chk
   end
   local isCircuit = u.mode == 'newCircuit'
   local target, err
   if isCircuit then
-    target, err = circuitCopy.target(cur.layout, tracksDir, name)
+    target, err = circuitCopy.target(cur.layout, tracksDir, name,naming)
   else
-    target, err = layoutCopy.target(cur.layout, name)
+    target, err = layoutCopy.target(cur.layout, name,naming)
   end
-  chk = { name = name, layout = cur.layout, mode = u.mode, target = target, err = err }
+  chk = { naming=naming,name = name, layout = cur.layout, mode = u.mode, target = target, err = err }
   if target then
     chk.state = isCircuit and circuitCopy.state(target, cur.layout) or layoutCopy.state(target, cur.layout)
     if chk.state == 'foreign' then
@@ -470,23 +493,78 @@ end
 ---@param cur table
 ---@param u table
 ---@param plan save_plan.Plan
-function M.startCopy(app, cur, u, plan)
+local function revision(app,cur,ws)
+  local version=ws.version
+  local session=app.state().autosave
+  local result=ws.result
+  return function()
+    local st=app.state()
+    return st.ws==ws and ws.version==version and st.session.current==cur
+      and st.autosave==session and not ws.readOnly and ws.result==result
+      and not st.session.online and selftest.passed(st.selftest,'T-01',st.env)
+  end
+end
+local function previous(app)
+  app.dialog({title=t('verify.saved'),body=t('studio.previous'),color=c.warn,
+    buttons={{label=t('common.ok'),style='dark'}}})
+end
+function M.startCopy(app, cur, u, plan, removeExtra, confirmedState)
   local name = copyName(u)
-  local resetSource = wantsReset(cur, u) and cur.backup or nil
+  local resetSource = not (plan.starts or plan.objects) and wantsReset(cur, u) and cur.backup or nil
   local layoutName = (cur.layout and cur.layout.name) or ''
   local isCircuit = u.mode == 'newCircuit'
   local tracksDir = app.state().session.tracksDir
+  local edgeState=cur.loaded.realEdges
+  local expected=confirmedState or (u.copyCheck and u.copyCheck.state)
+  local existing=expected=='ours'
+  local physical=edgeState and edgeState.result
+  local ws=app.state().ws
+  local bundle=ws.bundle
+  local active=revision(app,cur,ws)
+  local pref=require('src/core/track_prefs')
+  local raw={schema=pref.SCHEMA}
+  for k,v in pairs(ws.prefs or {}) do if k~='ignored' then raw[k]=v end end
+  local game=ws.result and ws.result.ctx and ws.result.ctx.game or ws.game
+  if game and game.pitSpeedKnown then raw.localPitLimit=game.pitSpeedKmh end
+  local cfg=pref.validate(raw)
+  local settingsDir=app.state().settings.dir
+  local naming=u.naming or 'suffix'
   local job = jobs.start('saveCopy', function(j)
     j:report(0.05, 'verify.saving')
-    local o = { name = name, validate = plan.validate, resetSource = resetSource }
+    if not active() then return {ok=false,error={key='course.changed'}} end
+    local o={naming=naming,name=name,validate=plan.validate,resetSource=resetSource,
+      active=active,bundle=bundle,removeExtra=removeExtra,expectedState=expected}
+    if plan.starts or plan.objects then
+      local target,err
+      if isCircuit then target,err=circuitCopy.target(cur.layout,tracksDir,name,naming)
+      else target,err=layoutCopy.target(cur.layout,name,naming) end
+      if not target then return {ok=false,error=err} end
+      o.grid,err=require('src/core/start_grid').prepare(cur.layout,target.id,plan.starts,physical,plan.objects)
+      if not o.grid then return {ok=false,error=err} end
+      o.resetSource=nil
+    end
+    local data=plan.contents
+    if existing and next(data) then
+      data=savePlan.copyLines(plan,bundle)
+    end
+    if not data then return {ok=false,error={key='garage.mismatch'}} end
+    local res
     if isCircuit then
-      o.addPits = u.opts.addPits == true
+      o.addPits = false
       o.progress = function(done, total)
         j:report(0.05 + 0.85 * (total > 0 and done / total or 1), 'verify.newCircuit.copying')
       end
-      return circuitCopy.save(cur.layout, tracksDir, name, plan.contents, o)
+      res=circuitCopy.save(cur.layout,tracksDir,name,data,o)
+    else
+      res=layoutCopy.save(cur.layout,name,data,o)
     end
-    return layoutCopy.save(cur.layout, name, plan.contents, o)
+    if res.ok then
+      local tg=res.target
+      local worked,written=pcall(pref.save,settingsDir,isCircuit and tg.id or cur.layout.circuit,
+        isCircuit and cur.layout.layout or tg.id,cfg)
+      res.prefWarning=not worked or not written
+    end
+    return res
   end)
   u.saveJob = job
   job.onDone = function(j)
@@ -496,6 +574,19 @@ function M.startCopy(app, cur, u, plan)
     local res = j.ok and j.result
       or { ok = false, error = { key = 'common.error', params = { message = tostring(j.error) } } }
     local tg = res.target
+    if res.extra and active() then
+      app.dialog({title=t('verify.saveAnyway'),body=t(res.error.key,res.error.params),color=c.warn,
+        buttons={{label=t('common.cancel'),style='dark'},
+          {label=t('studio.archiveRemove'),style='amber',action=function()
+            local sameMode=u.mode==(isCircuit and 'newCircuit' or 'newLayout')
+            if active() and sameMode and not u.saveJob and u.plan==plan and copyName(u)==name
+                and (u.naming or 'suffix')==naming then
+              M.startCopy(app,cur,u,plan,res.extra,expected)
+            end
+          end}}})
+      return
+    end
+    if res.ok and not active() then previous(app);return end
     if res.ok then
       log.info('save.copy', { id = tg.id, created = res.created, files = table.concat(res.written or {}, ',') })
       local pfx = isCircuit and 'verify.newCircuit.' or 'verify.newLayout.'
@@ -524,6 +615,10 @@ function M.startCopy(app, cur, u, plan)
             .. '\n'
             .. t('verify.newLayout.resetFailed', { layout = layoutName, message = msg })
         end
+      end
+      if res.prefWarning then body=body..'\n'..t('garage.prefWarning') end
+      for _,n in ipairs(plan.notes or {}) do
+        if n.key=='garage.remaining' or n.key=='gate.deleted' then body=body..'\n'..t(n.key,n.params) end
       end
       local pr = res.pits
       if pr and pr.err then
@@ -556,15 +651,21 @@ end
 
 -- Lance l'enregistrement dans une tâche (la grille d'une ligne modifiée est reconstruite, ce qui peut prendre
 -- un moment sur un long circuit).
+local function planKey(ws,u)
+  return table.concat({ws.version,tostring(u.opts.ideal),tostring(ws.resultVersion),
+    tostring(ws.analysisRevision),tostring(ws.readOnly)},'|')
+end
 local function startSave(app, ws, u)
   local st = app.state()
   local cur = st.session.current
-  if not cur or not cur.backup then
+  if not cur or not cur.backup or u.saveJob then
     return
   end
   local plan = u.plan
   -- Le plan doit porter sur la version affichée du document (jamais sur un état antérieur).
-  if not plan or not u.planKey or u.planKey:sub(1, #tostring(ws.version) + 1) ~= ws.version .. '|' then
+  if not plan or #plan.gates > 0 or st.session.online or not selftest.passed(st.selftest, 'T-01', st.env)
+      or u.planWs~=ws or st.ws~=ws or ws.readOnly or u.planKey~=planKey(ws,u)
+      or not workspace.fresh(ws) or u.planResult~=ws.result or cur.layout~=ws.layout then
     return
   end
   if u.mode == 'newLayout' or u.mode == 'newCircuit' then
@@ -572,15 +673,26 @@ local function startSave(app, ws, u)
     return
   end
   local name = u.name ~= '' and u.name or t('verify.defaultName')
+  local active=revision(app,cur,ws)
+  local mode=u.mode=='overwrite' and 'overwrite' or 'version'
+  local reload=u.opts.reload
   local job = jobs.start('save', function(j)
     j:report(0.1, 'verify.saving')
-    local mode = u.mode == 'overwrite' and 'overwrite' or 'version'
-    return versions.save(cur.backup, plan.contents, { mode = mode, name = name, validate = plan.validate })
+    local update,why
+    if plan.starts or plan.objects then
+      local rs=ws.loaded.realEdges
+      update,why=require('src/core/layout_versions').prepare(cur.backup,plan,rs and rs.result)
+      if not update then return {ok=false,error=why} end
+    end
+    if not active() then return {ok=false,error=t('course.changed')} end
+    return versions.save(cur.backup,plan.contents,
+      {mode=mode,name=name,validate=plan.validate,layoutUpdate=update,active=active})
   end)
   u.saveJob = job
   job.onDone = function(j)
     u.saveJob = nil
     local res = j.ok and j.result or { ok = false, error = tostring(j.error) }
+    if res.ok and not active() then previous(app);return end
     if res.ok then
       u.saved = { files = res.written, warn = res.error }
       log.info('save', { mode = u.mode, files = table.concat(res.written, ',') })
@@ -590,7 +702,7 @@ local function startSave(app, ws, u)
       end
       -- Relance de session demandée (T-11 validé, hors ligne).
       local restart = st.actions and st.actions.restartSession
-      if u.opts.reload and restart and selftest.passed(st.selftest, 'T-11', st.env) and not st.session.online then
+      if reload and restart and selftest.passed(st.selftest, 'T-11', st.env) and not st.session.online then
         restart()
       end
       -- Relecture des fichiers écrits : le document de travail repart de l'état enregistré.
@@ -636,19 +748,29 @@ end
 -- Plan d'enregistrement, préparé en tâche (grille), refait à chaque version ou changement d'option.
 local function ensurePlan(app, ws, u)
   local st = app.state()
-  local key = ws.version .. '|' .. tostring(u.opts.ideal) .. '|' .. tostring(ws.resultVersion)
-  if u.planKey == key or (u.planJob and not u.planJob.done) then
-    return
+  local tests=st.selftest.results
+  if u.prev01~=tests['T-01'] or u.prev02~=tests['T-02'] then
+    u.prev01,u.prev02,u.planKey=tests['T-01'],tests['T-02'],nil
   end
+  local key=planKey(ws,u)
+  local result=ws.result
+  if u.planWs==ws and u.planKey==key and u.planResult==result then return end
+  local cachedPlan=u.planWs==ws and u.planResult==result and u.plan or nil
+  u.plan,u.planKey=nil,nil
+  if not workspace.fresh(ws) or (u.planJob and not u.planJob.done) then return end
+  local ideal=u.opts.ideal
   local passed = function(id)
     return selftest.passed(st.selftest, id, st.env)
   end
   local job = jobs.start('savePlan', function()
-    return savePlan.plan(ws, { ideal = u.opts.ideal, passed = passed })
+    return savePlan.plan(ws, { ideal = ideal, passed = passed, previous = cachedPlan })
   end)
   u.planJob = job
   job.onDone = function(j)
-    u.planJob = nil
+    if u.planJob~=j then return end
+    u.planJob=nil
+    if st.ws~=ws or key~=planKey(ws,u) or ws.result~=result then return end
+    u.planWs,u.planResult=ws,result
     if j.ok then
       u.plan, u.planKey = j.result, key
     else
@@ -670,66 +792,54 @@ local function rightColumn(app, ws, u, x, y, w, h)
   draw.rect(x, y, 1, h, c.line)
   local px0, cw = x + 18, w - 36
   local cy = y + 16
-  draw.textBox(upper(t('verify.save')), 'title', 18, px0, cy, cw, 26, 'start', 'center', false, c.text)
-  cy = cy + 34
-  for _, m in ipairs({ 'version', 'overwrite', 'newLayout', 'newCircuit' }) do
-    local on = u.mode == m
-    local clicked, hovered = draw.hit('##vmode' .. m, px0, cy, cw, 52)
-    draw.rect(px0, cy, cw, 52, on and c.bgSelected or (hovered and c.bgHover or c.bgWindow))
-    draw.frame(px0, cy, cw, 52, on and c.accent or c.line2)
-    draw.circle(px0 + 16, cy + 18, 6, on and c.accent or c.line2)
-    draw.textBox(
-      t('verify.mode.' .. m),
-      'bodySemi',
-      13,
-      px0 + 30,
-      cy + 6,
-      cw - 40,
-      20,
-      'start',
-      'center',
-      false,
-      c.text
-    )
-    draw.textBox(
-      t('verify.mode.' .. m .. '.desc'),
-      'body',
-      11,
-      px0 + 30,
-      cy + 26,
-      cw - 40,
-      20,
-      'start',
-      'center',
-      false,
-      c.text3
-    )
-    if clicked then
-      u.mode = m
-    end
-    cy = cy + 58
+  draw.textBox(upper(t('verify.save')),'title',17,px0,cy,cw-145,26,'start','center',false,c.text)
+  if widgets.button('##saveOptions',t(u.expanded and 'verify.guided' or 'verify.advanced'),
+      px0+cw-144,cy,144,26,'dark',u.saveJob~=nil,11.5) then
+    if u.expanded then guided(u,ws) else u.expanded=true end
   end
+  cy=cy+36
+  local root=(ws.layout.layout or '')==''
+  local modes=root and {'newCircuit'} or {'newLayout','newCircuit'}
+  if u.expanded then
+    modes[#modes+1]='version'
+    modes[#modes+1]='overwrite'
+  end
+  for i,m in ipairs(modes) do
+    local bw=#modes==1 and cw or (cw-6)/2
+    local bx=px0+((i-1)%2)*(bw+6)
+    local by=cy+math.floor((i-1)/2)*33
+    if widgets.button('##vmode'..m,t('verify.mode.'..m),bx,by,bw,28,
+        u.mode==m and 'gold' or 'dark',u.saveJob~=nil,11.5) and m~=u.mode then
+      u.mode,u.name,u.copyCheck=m,'',nil
+      u.opts.resetSource=false
+    end
+  end
+  cy=cy+math.ceil(#modes/2)*33
+  local replacing=u.mode=='version' or u.mode=='overwrite'
+  draw.textBox(t('verify.mode.'..u.mode..'.desc'),'body',11.5,px0,cy,cw,34,'start','center',true,
+    replacing and c.warnText or c.text2)
+  cy=cy+38
   local copy
-  local cur = app.state().session.current
-  local plan0 = u.plan
-  local nothing = plan0 and plan0.error and plan0.error.key == 'save.err.nothing'
+  local st = app.state()
+  local cur = st.session.current
+  ensurePlan(app,ws,u)
+  local plan=u.plan
+  local nothing=plan and plan.error and plan.error.key=='save.err.nothing'
   if u.mode == 'version' or u.mode == 'newLayout' or u.mode == 'newCircuit' then
     local isCopy = u.mode == 'newLayout' or u.mode == 'newCircuit'
     local pfx = u.mode == 'newCircuit' and 'verify.newCircuit.' or 'verify.newLayout.'
-    draw.textBox(
-      t(isCopy and (pfx .. 'name') or 'verify.name'),
-      'body',
-      12,
-      px0,
-      cy,
-      cw,
-      18,
-      'start',
-      'center',
-      false,
-      c.text2
-    )
-    cy = cy + 20
+    if isCopy then
+      for i,k in ipairs({'suffix','full'}) do
+        if widgets.button('##copyName'..k,t('studio.'..k),px0+(i-1)*cw/2,cy,cw/2-3,23,
+            (u.naming or 'suffix')==k and 'gold' or 'dark',u.saveJob~=nil,11) then
+          u.naming=k;u.copyCheck=nil
+        end
+      end
+      cy=cy+27
+    else
+      draw.textBox(t('verify.name'),'body',12,px0,cy,cw,18,'start','center',false,c.text2)
+      cy=cy+20
+    end
     local hint = t(isCopy and 'verify.newLayout.default' or 'verify.defaultName')
     local nv = widgets.input('##vname', u.name, hint, px0, cy, cw, 30)
     if nv and nv ~= u.name then
@@ -738,7 +848,7 @@ local function rightColumn(app, ws, u, x, y, w, h)
     cy = cy + 40
     if isCopy and cur then
       copy = copyCheck(cur, u, app.state().session.tracksDir)
-      local reset = wantsReset(cur, u)
+      local reset = not (ws.bundle.starts or ws.bundle.objects) and wantsReset(cur, u)
       local tg = copy.target
       local p = { name = tg and (tg.displayName or tg.name), id = tg and tg.id }
       p.layout = (cur.layout and cur.layout.name) or ''
@@ -756,17 +866,16 @@ local function rightColumn(app, ws, u, x, y, w, h)
       local mh = draw.wrapHeight(msg, 'body', 11, cw, 4)
       draw.textBox(msg, 'body', 11, px0, cy - 4, cw, mh, 'start', 'start', true, col)
       cy = cy + mh + 6
-      -- Nouveau circuit : boxes manquants ajoutés dans la copie (PDR §14.3).
-      if u.mode == 'newCircuit' then
-        draw.textBox(t('verify.opt.addPits'), 'body', 12, px0, cy, cw - 48, 34, 'start', 'center', true, c.text)
-        if widgets.toggle('##vaddpits', u.opts.addPits, px0 + cw - 34, cy + 8, false) then
-          u.opts.addPits = not u.opts.addPits
-        end
-        cy = cy + 38
+      local adds=ws.bundle.objects and ws.bundle.objects.add or 0
+      local manual=ws.bundle.objects and ws.bundle.objects.manual
+      if widgets.button('##vaddpits',manual and t('move.total',{n=#manual}) or t('garage.review',
+        {n=adds}),px0,cy,cw,30,'dark',u.saveJob~=nil,12) then
+        M.prepareBoxes(app)
       end
+      cy=cy+36
       -- Remise à l'origine du tracé source, proposée seulement s'il n'y est pas déjà.
       local sd = srcState(cur, u)
-      if sd and sd.kind ~= 'origin' then
+      if u.expanded and not (ws.bundle.starts or ws.bundle.objects) and sd and sd.kind ~= 'origin' then
         draw.textBox(t('verify.opt.resetSource', p), 'body', 12, px0, cy, cw - 48, 34, 'start', 'center', true, c.text)
         if widgets.toggle('##vresetsrc', u.opts.resetSource, px0 + cw - 34, cy + 8, false) then
           u.opts.resetSource = not u.opts.resetSource
@@ -775,8 +884,7 @@ local function rightColumn(app, ws, u, x, y, w, h)
       end
     end
   end
-  -- Options.
-  local st = app.state()
+  if u.expanded then
   local reloadOk = selftest.passed(st.selftest, 'T-11', st.env) and st.actions and st.actions.restartSession ~= nil
   local opts = {
     { 'ideal', u.opts.ideal, false },
@@ -805,26 +913,17 @@ local function rightColumn(app, ws, u, x, y, w, h)
     draw.textBox(t('verify.reloadGate'), 'body', 10.5, px0, cy - 6, cw, 28, 'start', 'start', true, c.text3)
     cy = cy + 24
   end
-  draw.textBox(t('verify.cacheNote'), 'body', 10.5, px0, cy, cw, 42, 'start', 'start', true, c.text3)
-  cy = cy + 48
-  -- Ce qui est en jeu dans ce tracé (origine, version de l'app, autre), puis la garantie sur l'origine.
-  local sd = srcState(cur, u)
-  local stateText = t('verify.originKept')
-  if sd and sd.kind == 'origin' then
-    stateText = t('verify.state.origin')
-  elseif sd and sd.kind == 'version' then
-    stateText =
-      t('verify.state.version', { name = sd.entry.name, date = os.date('%d/%m/%Y %H:%M', sd.entry.date or 0) })
-  elseif sd then
-    stateText = t('verify.state.other')
   end
-  local noteText = stateText .. ' ' .. t('verify.originKeptBody')
-  local nh = draw.wrapHeight(noteText, 'body', 12.5, cw - 22, 4) + 16
-  widgets.note(px0, cy, cw, nh, c.ok, stateText, t('verify.originKeptBody'))
-  cy = cy + nh + 10
+  if cy+110<y+h-118 then
+    draw.textBox(t('verify.cacheNote'),'body',11,px0,cy,cw,40,'start','start',true,c.text3)
+    cy=cy+44
+    if not u.expanded then
+      widgets.note(px0,cy,cw,60,c.ok,t('verify.originKept'),t('verify.originKeptBody'))
+      cy=cy+66
+    end
+  end
   -- État du plan.
-  ensurePlan(app, ws, u)
-  local plan = u.plan
+  if plan and u.planKey~=planKey(ws,u) then plan,nothing=nil,false end
   local msgs = {}
   if plan then
     if plan.error and not ((u.mode == 'newLayout' or u.mode == 'newCircuit') and nothing) then
@@ -840,6 +939,9 @@ local function rightColumn(app, ws, u, x, y, w, h)
       msgs[#msgs + 1] = { t('verify.blockers', { n = #plan.blockers }), c.errorText }
     end
   end
+  local needNew = (u.mode=='newLayout' or u.mode=='newCircuit') and (ws.bundle.starts or ws.bundle.objects)
+    and (not copy or copy.state~='new')
+  if needNew then msgs[#msgs+1]={t('grid.newName'),c.warnText} end
   local by = y + h - 18 - 38
   -- Messages empilés au-dessus des boutons Retour / Abandonner (ils les chevauchaient), hauteur mesurée.
   local my = by - 44 - 8
@@ -876,7 +978,7 @@ local function rightColumn(app, ws, u, x, y, w, h)
       },
     })
   end
-  local busy = u.saveJob ~= nil or u.planJob ~= nil or not workspace.fresh(ws)
+  local busy = u.saveJob ~= nil or u.planJob ~= nil or not plan or not workspace.fresh(ws)
   local blockers = plan and #(plan.blockers or {}) > 0
   -- Nouveau tracé sans modification en cours : la copie reprend les fichiers actuels (création seulement).
   -- Nouveau circuit : aussi sur une copie existante (le tracé source y est envoyé tel qu'en jeu).
@@ -885,6 +987,7 @@ local function rightColumn(app, ws, u, x, y, w, h)
     and #plan.gates == 0
     and ((u.mode == 'newLayout' and copy.state == 'new') or (u.mode == 'newCircuit' and copy.state ~= 'foreign'))
   local canSave = plan and (savePlan.ready(plan, true) or fromCurrent) and not busy and not (copy and copy.err)
+  if needNew or ws.readOnly or not cur or not cur.backup or st.session.online then canSave=false end
   local label = busy and t('verify.preparing') or (blockers and t('verify.saveAnyway') or t('verify.saveBtn'))
   if widgets.button('##vsave', upper(label), px0, by, cw, 38, blockers and 'amber' or 'gold', not canSave, 13) then
     if blockers then

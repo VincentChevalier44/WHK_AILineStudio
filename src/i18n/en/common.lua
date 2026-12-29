@@ -2,7 +2,7 @@
 return {
   ['app.name'] = 'WHK AI LineStudio',
   ['app.tagline'] = 'AI Line & Track Flow Studio',
-  ['app.version'] = 'v{version} · Assetto Corsa · CSP · Content Manager',
+  ['app.version'] = 'Beta {version}',
   ['step.import'] = 'Import',
   ['step.diagnostic'] = 'Diagnostic',
   ['step.edit'] = 'Edit',
@@ -19,6 +19,7 @@ return {
   ['common.km'] = '{value} km',
   ['common.mi'] = '{value} mi',
   ['common.points'] = '{n} points',
+  ['common.zone'] = '1 zone',
   ['common.zones'] = '{n} zones',
   ['common.none'] = 'none',
   ['common.found'] = 'found',

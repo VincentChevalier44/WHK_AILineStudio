@@ -1,28 +1,7 @@
--- F06 Vitesses réalistes (PDR §9, problème D06) : consigne de zone dans ai_hints.ini. Estimation : le test en
--- piste fait foi (§9.6).
---
--- Profil visé : passe avant puis passe arrière du modèle de vitesse (§9.6) sur la fenêtre du problème prolongée
--- de EXTEND_M, à partir de la vitesse enregistrée nettoyée de D06 (d06.cleanSpeeds : les trous d'enregistrement
--- que D06 ignore ne sont pas « corrigés »).
---   passe avant   : v'[k] = min(v[k], sqrt(v'[k−1]² + 2 · a_long · ds)), v'[premier] = v[premier] ;
---   passe arrière : v'[k] = min(v'[k], sqrt(v'[k+1]² + 2 · d_max · ds)).
--- a_long et d_max sont ceux de la catégorie la plus contraignante parmi les catégories du problème (le plus petit),
--- sans la tolérance ×1,10 de D06 : la marge absorbe les arrondis.
---
--- Choix de VALUE : la zone couvre les points où le profil visé est sous la vitesse enregistrée (du premier au
--- dernier, dans la fenêtre). VALUE est le plus petit rapport v' / v de la zone, arrondi vers le bas à 3 décimales :
--- si le jeu multiplie la vitesse par VALUE (portée non confirmée, T-04), aucun point de la zone ne reste au-dessus
--- du profil visé. Ce rapport est atteint en fin d'accélération ; en début de zone la consigne ralentit donc un peu
--- plus que nécessaire, ce qui est le côté prudent. Intensité k : VALUE = 1 − k · (1 − rapport). VALUE est ensuite
--- bornée à 0,80–1,10 (PDR §5.2) ; si la borne 0,80 empêche d'atteindre le profil, diff.clamped le signale.
--- La consigne ne chevauche jamais une autre zone (hints_edit.paint : la valeur la plus basse l'emporte).
---
--- Écart connu (contrat) : D06 ne lit que le champ speed de fast_lane, pas ai_hints. Relancé après F06, il signale
--- donc toujours le passage. Le PDR (§9) limite F06 à ai_hints ; abaisser aussi speed compterait la réduction deux
--- fois si VALUE multiplie la vitesse. À trancher : D06 tenant compte des consignes, ou F06 modifiant speed.
+-- Limit the speed samples of the affected passages directly in fast_lane.ai.
+-- One cleaned profile and a single clone for an entire automatic batch.
 local speed = require('src/core/speed_model')
 local d06 = require('src/core/diagnostics/d06')
-local d12 = require('src/core/diagnostics/d12')
 local platform = require('src/core/platform')
 local hedit = require('src/core/fixes/hints_edit')
 
@@ -53,7 +32,7 @@ end
 ---@return integer[]
 function M.span(line, sFrom, sTo, extra)
   local len = line:forward(sFrom, sTo) + extra
-  if len >= line.total then
+  if line.closed and len >= line.total then
     local i0 = line:locate(sFrom)
     local all = {}
     for j = 0, line.n - 1 do
@@ -87,77 +66,85 @@ function M.target(line, idx, v, aLong, dMax)
   return vt
 end
 
----Applique F06 (contrat docs/interfaces.md).
----@param bundle table
----@param p table        -- problème D06
----@param ctx table
----@param intensity number?
----@return table? newBundle, table diffOrError
-function M.apply(bundle, p, ctx, intensity)
-  local line = ctx.fast
-  if not bundle.fast or not line or line.total <= 0 then
-    return nil, { key = 'fix.F06.noFast' }
+function M.batch(bundle,problems,ctx,intensity)
+  local line=ctx.fast
+  if not bundle.fast or not line or line.total<=0 or line.doc~=bundle.fast then
+    return nil,{key='fix.F06.noFast'}
   end
-  local cats = M.categories(p)
-  if not cats or not p.where then
-    return nil, { key = 'fix.F06.nothing' }
+  local v=d06.cleanSpeeds(line)
+  if not v then return nil,{key='fix.F06.noSpeed'} end
+  local spline=require('src/core/spline_io')
+  local field=spline.F.speed
+  local doc=spline.clone(bundle.fast)
+  local k=math.max(0,math.min(1,intensity or 1))
+  local first,last,done=nil,nil,{}
+  local acc,dec=math.huge,math.huge
+  if k<=0 then return nil,{key='fix.F06.nothing'} end
+  for _,p in ipairs(problems) do
+    local cats=M.categories(p)
+    if cats and p.where and p.where.sFrom and p.where.sTo then
+      local aLong,dMax=math.huge,math.huge
+      for _,c in ipairs(cats) do
+        local params=speed.params(c,ctx.calib)
+        aLong,dMax=math.min(aLong,params.aLong),math.min(dMax,params.dMax)
+      end
+      local idx=M.span(line,p.where.sFrom,p.where.sTo,M.EXTEND_M)
+      if #idx>=2 then
+        local target=M.target(line,idx,v,aLong,dMax)
+        local changed=false
+        for j,i in ipairs(idx) do
+          local raw=bundle.fast.extra[i].v[field]
+          local limit=target[j]
+          if raw>0 and limit<raw and limit<v[i]*(1-M.REDUCE_RATIO_EPS) then
+            local dest=doc.extra[i].v
+            local before=dest[field]
+            dest[field]=math.min(before,raw+k*(limit-raw))
+            if dest[field]<before then
+              changed=true
+              first,last=first or i,i
+            end
+          end
+        end
+        if changed then
+          done[#done+1]=p
+          acc,dec=math.min(acc,aLong),math.min(dec,dMax)
+        end
+      end
+    end
+    platform.yield()
   end
-  -- Les consignes existantes doivent être cohérentes (D12) pour poser une zone sans chevauchement.
-  if #d12.check({ hints = bundle.hints }, { fast = line }) > 0 then
-    return nil, { key = 'fix.F06.hintsInvalid' }
-  end
-  local v = d06.cleanSpeeds(line)
-  if not v then
-    return nil, { key = 'fix.F06.noSpeed' }
-  end
-  local aLong, dMax = math.huge, math.huge
-  for _, c in ipairs(cats) do
-    aLong = math.min(aLong, speed.params(c, ctx and ctx.calib).aLong)
-    dMax = math.min(dMax, speed.params(c, ctx and ctx.calib).dMax)
-  end
-  local idx = M.span(line, p.where.sFrom, p.where.sTo, M.EXTEND_M)
-  if #idx < 2 then
-    return nil, { key = 'fix.F06.nothing' }
-  end
-  local vt = M.target(line, idx, v, aLong, dMax)
-  local first, last, minRatio = nil, nil, 1
-  for k = 1, #idx do
-    local r = vt[k] / v[idx[k]]
-    if r < 1 - M.REDUCE_RATIO_EPS then
-      first = first or k
-      last = k
-      minRatio = math.min(minRatio, r)
+  if not first then return nil,{key='fix.F06.nothing'} end
+  -- Propagate the reduced speed through the join until it meets the old
+  -- profile. A fixed end causes a new spike when the straight continues.
+  local n=line.n
+  for dir=-1,1,2 do
+    local maxA=dir==1 and acc or dec
+    local bound,start=nil,first
+    if not line.closed then start = dir == 1 and 0 or n - 1 end
+    for j=0,(line.closed and 2*n or n)-1 do
+      local i=(start+dir*j)%n
+      local value=doc.extra[i].v
+      local raw=bundle.fast.extra[i].v[field]
+      if bound and v[i]>bound+0.0001 and raw>bound then
+        local dest=raw+k*(bound-raw)
+        if dest<value[field] then
+          value[field]=dest
+          if dir==1 then last=i else first=i end
+        end
+      end
+      if value[field]<raw and value[field]<v[i] then
+        bound=math.sqrt(value[field]^2+2*maxA*line:dist(i,i+dir))
+      else bound=nil end
+      if j%M.YIELD_EVERY==0 then platform.yield() end
     end
   end
-  if not first then
-    return nil, { key = 'fix.F06.nothing' }
-  end
-  local value, clamped = hedit.speedValue(minRatio, intensity)
-  if value >= 1 then
-    return nil, { key = 'fix.F06.nothing' }
-  end
-  local sA, sB = line.s[idx[first]], line.s[idx[last]]
-  local ed = hedit.load(bundle.hints)
-  hedit.paintMeters(ed, line, sA, sB, value)
-  local hd, changed = hedit.commit(ed)
-  if not changed then
-    -- Une consigne existante plus basse couvre déjà toute la zone.
-    return nil, { key = 'fix.F06.covered' }
-  end
-  local out = hedit.shallow(bundle)
-  out.hints = hd
-  return out,
-    {
-      files = { 'ai_hints' },
-      sFrom = sA,
-      sTo = sB,
-      geometryChanged = false,
-      pointCountChanged = false,
-      value = value,
-      clamped = clamped,
-      -- Le profil visé n'a pas rejoint la vitesse enregistrée avant la fin de la fenêtre (+ EXTEND_M).
-      rejoined = last < #idx,
-    }
+  local out=hedit.shallow(bundle)
+  out.fast=doc
+  return out,{files={'fast_lane'},sFrom=line.s[first],sTo=line.s[last],
+    geometryChanged=false,pointCountChanged=false},done
 end
 
+function M.apply(bundle,p,ctx,intensity)
+  return M.batch(bundle,{p},ctx,intensity)
+end
 return M

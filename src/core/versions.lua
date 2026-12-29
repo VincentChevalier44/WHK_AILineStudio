@@ -14,6 +14,7 @@ local json = require('src/core/json')
 local paths = require('src/core/paths')
 local platform = require('src/core/platform')
 
+local layouts=require('src/core/layout_versions')
 local M = {}
 
 M.INDEX = 'versions.json'
@@ -46,11 +47,24 @@ local function indexPath(st)
   return paths.join(st.ctx.whk, M.INDEX)
 end
 
+local function validLayout(ref)
+  if ref==nil then return true end -- anciennes versions
+  if type(ref)~='table' then return false end
+  if ref.models~=nil then
+    if type(ref.models)~='table' then return false end
+    for name,q in pairs(ref.models) do
+      if type(name)~='string' or not paths.checkSegment(name) or type(q)~='table'
+        or type(q.size)~='number' or not isHex64(q.sha) then return false end
+    end
+  end
+  return (ref.m=='absent' or isHex64(ref.m)) and (ref.u=='absent' or isHex64(ref.u))
+end
+
 local function checkIndex(st, idx)
   if type(idx) ~= 'table' or idx.schema ~= M.SCHEMA or type(idx.entries) ~= 'table' then
     return false
   end
-  if type(idx.retention) ~= 'number' then
+  if not validLayout(idx.whkOrigin) or type(idx.retention) ~= 'number' then
     return false
   end
   -- Rétention altérée (0, négative, fractionnaire) : valeur par défaut, jamais appliquée telle quelle (R5 : une
@@ -65,17 +79,19 @@ local function checkIndex(st, idx)
     if type(e) ~= 'table' or type(e.id) ~= 'string' or type(e.name) ~= 'string' or type(e.date) ~= 'number' then
       return false
     end
-    if type(e.files) ~= 'table' then
+    if type(e.files) ~= 'table' or not validLayout(e.files.whk) then
       return false
     end
     for _, f in ipairs(backup.FILES) do
       local r = e.files[f.key]
-      if type(r) ~= 'table' then
-        return false
-      end
-      if r.absent ~= true then
-        if not isHex64(r.sha256) or type(r.size) ~= 'number' or not backup.resolve(st.ctx, r.path) then
+      -- Older archives have no DRS metadata.
+      if r ~= nil or f.key ~= 'drs_zones' then
+        if type(r) ~= 'table' then
           return false
+        elseif r.absent ~= true then
+          if not isHex64(r.sha256) or type(r.size) ~= 'number' or not backup.resolve(st.ctx, r.path) then
+            return false
+          end
         end
       end
     end
@@ -216,6 +232,7 @@ end
 local function sameFiles(a, b)
   for _, f in ipairs(backup.FILES) do
     local x, y = a[f.key], b[f.key]
+    if not x or not y then return false end
     if (x.absent == true) ~= (y.absent == true) or x.sha256 ~= y.sha256 then
       return false
     end
@@ -278,8 +295,15 @@ function M.archive(st, name, kind, reuse, protect)
     end
     state.data = nil
   end
+  if st.whk then
+    local ref,err=layouts.capture(st)
+    if not ref then return undo(err) end
+    entry.files.whk=ref
+    idx.whkOrigin=idx.whkOrigin or ref
+  end
   local last = idx.entries[#idx.entries]
-  if reuse and last and #created == 0 and sameFiles(last.files, entry.files) then
+  if reuse and last and #created == 0 and layouts.same(entry.files.whk,last.files.whk)
+    and sameFiles(last.files, entry.files) then
     return last
   end
   idx.entries[#idx.entries + 1] = entry
@@ -332,14 +356,17 @@ function M.prune(st, protect)
 end
 
 ---Supprime du disque les fichiers des entrées retirées que plus aucune entrée gardée n'utilise. Seuls les
----fichiers sous versions/ sont visés : une origine n'est jamais supprimée.
+---fichiers de version et les archives privées non référencées sont visés.
 ---@param st backup.State
 ---@param removed versions.Entry[]
 ---@param kept versions.Entry[]
 function M.dropFiles(st, removed, kept)
+  local ok,bytes=pcall(require('src/core/layout_retention').drop,st,removed,kept)
+  st.reclaimedBytes=ok and bytes or 0
   local used = {}
   for _, e in ipairs(kept) do
-    for _, r in pairs(e.files) do
+    for _, f in ipairs(backup.FILES) do
+      local r=e.files[f.key] or {}
       if r.path then
         used[r.path] = true
       end
@@ -347,7 +374,8 @@ function M.dropFiles(st, removed, kept)
   end
   local prefix = M.DIR .. '/'
   for _, e in ipairs(removed) do
-    for _, r in pairs(e.files) do
+    for _, f in ipairs(backup.FILES) do
+      local r=e.files[f.key] or {}
       if r.path and not used[r.path] and r.path:sub(1, #prefix) == prefix then
         local p = backup.resolve(st.ctx, r.path)
         if p and paths.checkInside(paths.join(st.ctx.whk, M.DIR), p) then
@@ -469,7 +497,7 @@ end
 
 -- Remet les fichiers déjà écrits dans l'état archivé `from` (entrée de version), après un échec en cours d'ensemble.
 -- Renvoie la liste des clés qui n'ont pas pu être remises.
-local function rollback(st, keys, from)
+local function rollback(st, keys, from, attempted)
   local failed = {}
   local shas = {}
   for _, key in ipairs(keys) do
@@ -481,8 +509,13 @@ local function rollback(st, keys, from)
   for _, key in ipairs(keys) do
     local r = from[key]
     local ok
-    if not r or r.absent then
-      ok = atomic.remove(st.ctx.base, st.ctx.path[key])
+    local path, dataWritten = st.ctx.path[key], attempted[key]
+    if platform.isLink(path) or (dataWritten == false and platform.exists(path))
+        or (dataWritten ~= false and platform.readFile(path) ~= dataWritten) then
+      -- A third party wrote after this transaction. Keep their file and the recovery marker.
+      ok = false
+    elseif not r or r.absent then
+      ok = atomic.remove(st.ctx.base, path)
     else
       local p = backup.resolve(st.ctx, r.path)
       local data = p and platform.readFile(p)
@@ -502,7 +535,19 @@ end
 -- Écrit un ensemble de fichiers : enregistrement des empreintes (R3), puis écriture atomique de chacun (R6).
 -- contents : clé -> octets, ou false pour supprimer. validate : clé -> fonction de validation (facultatif).
 -- Tout ou rien : si un fichier échoue, ceux déjà écrits sont remis dans l'état archivé `from` (R6).
-local function writeSet(st, contents, validate, from)
+local function writeSet(st, contents, validate, from, active)
+  for key,data in pairs(contents) do
+    local f=backup.SPEC[key]
+    if f and data~=false then
+      local dir=paths.join(st.ctx.base,f.dir)
+      local inside,err=paths.checkInside(st.ctx.base,dir)
+      if not inside then return {ok=false,written={},error=err} end
+      if not platform.dirExists(dir) then
+        local ok,e=platform.createDir(dir)
+        if not ok then return {ok=false,written={},error=tostring(e)} end
+      end
+    end
+  end
   local shas = {}
   for key, data in pairs(contents) do
     assert(backup.SPEC[key], 'versions : fichier inconnu ' .. tostring(key))
@@ -516,14 +561,34 @@ local function writeSet(st, contents, validate, from)
   for _, f in ipairs(backup.FILES) do
     local data = contents[f.key]
     if data ~= nil then
+      local path, ref = st.ctx.path[f.key], from[f.key]
+      -- A validation callback can yield. Check the original again just before replacement.
+      local function confirm(bytes)
+        local check = validate and validate[f.key]
+        if check and bytes ~= nil then
+          local valid, why = check(bytes)
+          if not valid then return false, why end
+        end
+        if ref and not platform.isLink(path) and (not active or active()) then
+          if ref.absent then
+            if not platform.exists(path) then return true end
+          else
+            local old = platform.readFile(path)
+            if old and #old == ref.size and platform.sha256(old) == ref.sha256 then return true end
+          end
+        end
+        return false, require('src/i18n/init').t('course.changed')
+      end
       local wok, we
       if data == false then
-        wok, we = atomic.remove(st.ctx.base, st.ctx.path[f.key])
+        local ran, valid, why = pcall(confirm)
+        if ran and valid then wok, we = atomic.remove(st.ctx.base, path)
+        else wok, we = false, ran and why or valid end
       else
-        wok, we = atomic.write(st.ctx.base, st.ctx.path[f.key], data, validate and validate[f.key])
+        wok, we = atomic.write(st.ctx.base, path, data, confirm)
       end
       if not wok then
-        local notRestored = rollback(st, written, from)
+        local notRestored = rollback(st, written, from, contents)
         -- Tout est remis : plus d'enregistrement « en cours » à signaler (sinon le repère reste, pour l'import).
         if #notRestored == 0 then
           backup.setPending(st, nil)
@@ -581,8 +646,17 @@ local function do_save(st, contents, opts)
   if not before then
     return { ok = false, written = {}, error = 'archivage avant enregistrement impossible : ' .. tostring(e) }
   end
-  backup.setPending(st, before.id)
-  local res = writeSet(st, contents, opts.validate, before.files)
+  local function persist()
+    if opts.active and not opts.active() then
+      return {ok=false,written={},error=require('src/i18n/init').t('course.changed')}
+    end
+    backup.setPending(st,before.id)
+    return writeSet(st,contents,opts.validate,before.files,opts.active)
+  end
+  if opts.layoutUpdate and opts.active and not opts.active() then
+    return {ok=false,written={},error=require('src/i18n/init').t('course.changed')}
+  end
+  local res=layouts.write(st,opts.layoutUpdate,persist)
   res.archived = before
   if res.ok and opts.mode == 'version' then
     local saved, se = M.archive(st, opts.name or 'Version', 'save', false, before.id)
@@ -612,7 +686,13 @@ function M.target(st, spec)
     end
     return nil, 'version introuvable'
   end
-  local out = {}
+  local idx
+  if st.whk then
+    local err
+    idx,err=M.load(st)
+    if not idx then return nil,err end
+  end
+  local out = {whk=idx and idx.whkOrigin or nil}
   for _, f in ipairs(backup.FILES) do
     local origins = st.manifest.files[f.key].origins
     local o = spec.origin == 'latest' and origins[#origins] or origins[1]
@@ -638,29 +718,40 @@ local function do_restore(st, spec)
   local contents = {}
   for _, f in ipairs(backup.FILES) do
     local r = files[f.key]
-    if r.absent then
-      contents[f.key] = false
-    else
-      local p = backup.resolve(st.ctx, r.path)
-      local data = p and platform.readFile(p)
-      if not data or #data ~= r.size or platform.sha256(data) ~= r.sha256 then
-        return { ok = false, written = {}, error = 'copie endommagée ou absente : ' .. tostring(r.path) }
+    -- Older archives have no DRS metadata. Keep the current file.
+    if r ~= nil or f.key ~= 'drs_zones' then
+      if not r then return {ok=false,written={},error='missing version entry'} end
+      if r.absent then
+        contents[f.key] = false
+      else
+        local p = backup.resolve(st.ctx, r.path)
+        local data = p and platform.readFile(p)
+        if not data or #data ~= r.size or platform.sha256(data) ~= r.sha256 then
+          return { ok = false, written = {}, error = 'copie endommagée ou absente : ' .. tostring(r.path) }
+        end
+        contents[f.key] = data
       end
-      contents[f.key] = data
     end
   end
   -- Fichiers déjà identiques : rien à écrire.
   for _, f in ipairs(backup.FILES) do
     local cur = backup.fileState(st.ctx.path[f.key], nil, false)
     local want = files[f.key]
-    if cur and ((cur.absent and want.absent) or (not cur.absent and cur.sha256 == want.sha256)) then
+    if cur and want and ((cur.absent and want.absent) or (not cur.absent and cur.sha256 == want.sha256)) then
       contents[f.key] = nil
     end
   end
-  if next(contents) == nil then
+  local update
+  if files.whk then
+    local err
+    update,err=layouts.restore(st,files.whk)
+    if not update then return {ok=false,error=err} end
+  end
+  if layouts.same(files.whk,layouts.current(st)) then update=nil end
+  if next(contents) == nil and not update then
     return { ok = true, written = {} }
   end
-  local before, ae = M.archive(st, 'Avant restauration', 'beforeRestore')
+  local before, ae = M.archive(st, 'Avant restauration', 'beforeRestore', false, spec.id)
   if not before then
     return { ok = false, written = {}, error = 'archivage avant restauration impossible : ' .. tostring(ae) }
   end
@@ -674,7 +765,7 @@ local function do_restore(st, spec)
       end
     end
   end
-  local res = writeSet(st, contents, validate, before.files)
+  local res = layouts.write(st,update,function() return writeSet(st, contents, validate, before.files) end)
   res.archived = before
   return res
 end
@@ -738,6 +829,7 @@ end
 ---@return {kind:string, entry:versions.Entry?}
 function M.describe(st)
   local function same(refs)
+    if refs and not layouts.same(refs.whk,layouts.current(st)) then return false end
     for _, f in ipairs(backup.FILES) do
       local a, b = refs and refs[f.key], st.current and st.current[f.key]
       if not a or not b or (a.absent == true) ~= (b.absent == true) then

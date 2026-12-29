@@ -36,7 +36,7 @@ local function diffDoc(before, after)
   end
   if not before or not after or before.n ~= after.n then
     local size = 0
-    for _, d in ipairs({ before, after }) do
+    for _, d in pairs({ before, after }) do
       if d then
         size = size + d.n * (spline.POINT_SIZE + spline.EXTRA_SIZE)
       end
@@ -76,7 +76,8 @@ end
 -- Applique une différence à un document (copie, jamais en place) ; dir = 'old' (annuler) ou 'new' (rétablir).
 local function applyDoc(cur, d, dir)
   if d.kind == 'whole' then
-    return dir == 'old' and d.before or d.after
+    if dir == 'old' then return d.before end
+    return d.after
   end
   local doc = spline.clone(cur)
   for _, name in ipairs({ 'points', 'extra' }) do
@@ -111,9 +112,23 @@ function M.diff(label, before, after)
       bytes = bytes + d.bytes
     end
   end
+  if before.objects~=after.objects then
+    parts.objects={before=before.objects,after=after.objects}
+    bytes=bytes+2048+160*(#(before.objects and before.objects.manual
+      or {})+#(after.objects and after.objects.manual or {}))
+  end
+  if before.starts~=after.starts then
+    parts.starts={before=before.starts,after=after.starts}
+    bytes=bytes+512*((before.starts and #before.starts or 0)+(after.starts and #after.starts or 0))
+  end
   if before.hints ~= after.hints then
     parts.hints = { before = before.hints, after = after.hints }
     bytes = bytes + 4096
+  end
+  if before.drs ~= after.drs then
+    parts.drs = { before = before.drs, after = after.drs }
+    local h = require('src/core/hints_io')
+    bytes = bytes + (before.drs and #h.write(before.drs) or 0) + (after.drs and #h.write(after.drs) or 0)
   end
   if next(parts) == nil then
     return nil
@@ -132,8 +147,17 @@ local function apply(cmd, bundle, dir)
       out[key] = applyDoc(bundle[key], d, dir)
     end
   end
+  if cmd.parts.objects then
+    if dir=='old' then out.objects=cmd.parts.objects.before else out.objects=cmd.parts.objects.after end
+  end
+  if cmd.parts.starts then
+    if dir=='old' then out.starts=cmd.parts.starts.before else out.starts=cmd.parts.starts.after end
+  end
   if cmd.parts.hints then
-    out.hints = dir == 'old' and cmd.parts.hints.before or cmd.parts.hints.after
+    if dir == 'old' then out.hints = cmd.parts.hints.before else out.hints = cmd.parts.hints.after end
+  end
+  if cmd.parts.drs then
+    if dir == 'old' then out.drs = cmd.parts.drs.before else out.drs = cmd.parts.drs.after end
   end
   return out
 end

@@ -23,11 +23,12 @@ local M = {}
 M.STRIPE_M = 1.0 -- m, longueur d'une bande de vibreur
 M.MAX_STRIPES = 200 -- bandes par triangle au plus : au-delà (projection ambiguë), vibreur rouge uni
 M.CELL_M = 64 -- m, côté des cases de la grille de dessin
-M.BIG_CELLS = 64 -- cases : un triangle plus grand va dans la liste toujours dessinée
+M.BIG_CELLS = 64 -- cases : les triangles plus grands sont testés séparément
 M.SAND_DAMPING_MIN = 0.05 -- amortissement à partir duquel une surface inconnue est un bac à sable
 M.GRASS_FRICTION_MAX = 0.75 -- friction sous laquelle une surface inconnue est de l'herbe
 M.ROAD_FRICTION_MIN = 0.85 -- friction à partir de laquelle une surface inconnue est de la route
-M.YIELD_EVERY = 4000 -- triangles traités entre deux points de reprise
+M.YIELD_EVERY = 32 -- triangles traités entre deux points de reprise
+M.HALO_BINS_MAX = 65536 -- borner le fond décoratif même si la trajectoire contient des sauts aberrants
 M.HALO_BIN_M = 4 -- m, pas des disques du halo le long de la ligne
 M.HALO_EXTENT_M = 60 -- m, écart latéral au-delà duquel une surface n'élargit plus le halo (ni le sable dessiné)
 M.HALO_OVERHANG_M = 25 -- m, débord pris en compte au-delà de HALO_EXTENT_M (sommets d'un triangle gardé)
@@ -87,71 +88,65 @@ function M.classify(key, props)
   return 'other'
 end
 
--- Tampon FFI extensible de triangles 2D (6 flottants) et de leur couleur.
-local function buffer()
-  return { n = 0, cap = 0, X = nil, C = nil }
-end
-
-local function push(b, ax, az, bx, bz, cx, cz, col)
-  if b.n == b.cap then
-    local cap = math.max(1024, b.cap * 2)
-    local X, C = ffi.new('float[?]', cap * 6), ffi.new('uint8_t[?]', cap)
-    if b.n > 0 then
-      ffi.copy(X, b.X, b.n * 6 * 4)
-      ffi.copy(C, b.C, b.n)
-    end
-    b.X, b.C, b.cap = X, C, cap
-  end
-  local o = b.n * 6
-  b.X[o], b.X[o + 1], b.X[o + 2], b.X[o + 3], b.X[o + 4], b.X[o + 5] = ax, az, bx, bz, cx, cz
-  b.C[b.n] = col
+-- Pages fixes de 96 Kio. Chaque couleur possède ses pages : le chargement d'un
+-- grand circuit n'entraîne plus la recopie répétée des triangles déjà lus.
+local PAGE = 4096
+local function push(b, ax, az, bx, bz, cx, cz)
+  local offset = (b.n % PAGE) * 6
+  if offset == 0 then b[#b + 1] = ffi.new('float[?]', PAGE * 6) end
+  local x = b[#b]
+  x[offset], x[offset + 1], x[offset + 2], x[offset + 3], x[offset + 4], x[offset + 5] = ax, az, bx, bz, cx, cz
   b.n = b.n + 1
 end
 
--- Découpe du polygone { {x, z, s}… } par s ≥ lo (keepAbove) ou s ≤ hi (Sutherland–Hodgman, un demi-plan).
-local function clip(poly, v, above)
-  local out = {}
-  local m = #poly
-  for i = 1, m do
-    local a, b = poly[i], poly[i % m + 1]
-    local ina = above and a[3] >= v or (not above and a[3] <= v)
-    local inb = above and b[3] >= v or (not above and b[3] <= v)
+-- Découpe par un demi-plan. Les trois tampons du chantier sont réutilisés
+-- pour chaque bande. Le nombre de coordonnées exclut les sommets précédents.
+local function clip(src, count, dst, v, above)
+  local n = 0
+  for i = 1, count, 3 do
+    local j = i + 3 <= count and i + 3 or 1
+    local sa, sb = src[i+2], src[j+2]
+    local ina = above and sa >= v or (not above and sa <= v)
+    local inb = above and sb >= v or (not above and sb <= v)
+    local x, z = src[i], src[i+1]
     if ina then
-      out[#out + 1] = a
+      dst[n+1], dst[n+2], dst[n+3] = x, z, sa
+      n = n + 3
     end
     if ina ~= inb then
-      local t = (v - a[3]) / (b[3] - a[3])
-      out[#out + 1] = { a[1] + t * (b[1] - a[1]), a[2] + t * (b[2] - a[2]), v }
+      local t = (v - sa) / (sb - sa)
+      dst[n+1], dst[n+2], dst[n+3] = x + t * (src[j] - x), z + t * (src[j+1] - z), v
+      n = n + 3
     end
   end
-  return out
+  return dst, n
 end
 
--- Bandes d'un triangle de vibreur, poussées dans le tampon de leur couleur.
-local function stripes(bufs, ax, az, sa, bx, bz, sb, cx, cz, sc, L)
-  local smin, smax = math.min(sa, sb, sc), math.max(sa, sb, sc)
-  local k0, k1 = math.floor(smin / L), math.floor(smax / L)
-  local red, white = ORDER.kerbRed, ORDER.kerbWhite
-  if k1 - k0 > M.MAX_STRIPES or smin ~= smin or smax ~= smax then
-    push(bufs[red], ax, az, bx, bz, cx, cz, red)
+local function stripes(bufs, work, ax, az, sa, bx, bz, sb, cx, cz, sc, L)
+  local red, white = bufs[ORDER.kerbRed], bufs[ORDER.kerbWhite]
+  local k0 = math.floor(math.min(sa, sb, sc) / L)
+  local k1 = math.floor(math.max(sa, sb, sc) / L)
+  -- « not (… <= …) » : un écart NaN (abscisses infinies) passe aussi par le tracé sans bandes.
+  if sa ~= sa or sb ~= sb or sc ~= sc or not (k1 - k0 <= M.MAX_STRIPES) then -- luacheck: ignore 581
+    push(red, ax, az, bx, bz, cx, cz)
     return
   end
-  local tri = { { ax, az, sa }, { bx, bz, sb }, { cx, cz, sc } }
-  for k = k0, k1 do
-    local poly = tri
-    if k > k0 then
-      poly = clip(poly, k * L, true)
-    end
-    if k < k1 and #poly >= 3 then
-      poly = clip(poly, (k + 1) * L, false)
-    end
-    if #poly >= 3 then
-      local col = (k % 2 == 0) and red or white
-      local p1 = poly[1]
-      for j = 2, #poly - 1 do
-        local p2, p3 = poly[j], poly[j + 1]
-        push(bufs[col], p1[1], p1[2], p2[1], p2[2], p3[1], p3[2], col)
-      end
+  if k0 == k1 then
+    push(k0 % 2 == 0 and red or white, ax, az, bx, bz, cx, cz)
+    return
+  end
+  local tri = work[1]
+  tri[1], tri[2], tri[3] = ax, az, sa
+  tri[4], tri[5], tri[6] = bx, bz, sb
+  tri[7], tri[8], tri[9] = cx, cz, sc
+  for offset = 0, k1 - k0 do
+    local k = k0 + offset
+    local poly, n = tri, 9
+    if k > k0 then poly, n = clip(poly, n, work[2], k * L, true) end
+    if k < k1 and n >= 9 then poly, n = clip(poly, n, work[3], (k + 1) * L, false) end
+    local buf = k % 2 == 0 and red or white
+    for j = 4, n - 5, 3 do
+      push(buf, poly[1], poly[2], poly[j], poly[j+1], poly[j+3], poly[j+4])
     end
   end
 end
@@ -200,10 +195,51 @@ function M.heightRange(map, x0, z0, x1, z1)
   return (top > -math.huge) and top or any, bot
 end
 
+local CELL_STRIDE = 1000003
 local function cellKey(ix, iz)
-  return ix * 1000003 + iz
+  return ix * CELL_STRIDE + iz
 end
 M.cellKey = cellKey
+
+---Sur les très grandes étendues, ne visiter que les cellules occupées.
+---Même marge d'une cellule et même priorité à la chaussée que heightRange.
+function M.sparseTileHeights(h, x0, z0, w, height, mpp, tpx)
+  if not h or mpp * tpx <= 24 * h.cell then return nil end
+  local span, c = mpp * tpx, h.cell
+  local nx, nz = math.ceil(w / tpx), math.ceil(height / tpx)
+  local function bounds(origin, pixels, count)
+    local a, b = {}, {}
+    for i = 0, count - 1 do
+      local x = origin + (i * tpx) * mpp
+      a[i] = math.floor(x / c) - 1
+      b[i] = math.floor((x + math.min(tpx, pixels - i * tpx) * mpp) / c) + 1
+    end
+    return a, b
+  end
+  local left, right = bounds(x0, w, nx)
+  local near, far = bounds(z0, height, nz)
+  local out = {}
+  for key, y in pairs(h.any) do
+    -- Cellules de 32 m et coordonnées du modèle bornées à ±1 000 000 m.
+    local ix = math.floor(key / CELL_STRIDE + 0.5)
+    local iz = key - ix * CELL_STRIDE
+    local tx, tz = math.floor((ix * c - x0) / span), math.floor((iz * c - z0) / span)
+    for j = math.max(0, tz - 1), math.min(nz - 1, tz + 1) do
+      if iz >= near[j] and iz <= far[j] then
+        for i = math.max(0, tx - 1), math.min(nx - 1, tx + 1) do
+          if ix >= left[i] and ix <= right[i] then
+            local k = j * nx + i
+            local r = out[k] or { any = -math.huge, low = math.huge }
+            r.any, r.low = math.max(r.any, y), math.min(r.low, h.lo[key])
+            if h.hi[key] then r.high = math.max(r.high or -math.huge, h.hi[key]) end
+            out[k] = r
+          end
+        end
+      end
+    end
+  end
+  return out
+end
 
 ---Construit le fond de carte à partir de l'index des triangles physiques.
 ---@param index table         -- track_edges.buildIndex : P (float[n*9]), kid, names, n
@@ -217,18 +253,31 @@ function M.build(index, keys, line)
   end
   local bufs = {}
   for i = 1, #M.COLORS do
-    bufs[i] = buffer()
+    bufs[i] = { n = 0 }
   end
   local P, kid = index.P, index.kid
   local total = line and line.total or 0
+  if total > 0 and index.n and index.n > 0 and line.prepareProjection then
+    line:prepareProjection(platform.yield)
+  end
+  local projection, work = {}, { {}, {}, {} }
+  local normalX, normalZ = {}, {}
+  -- Les triangles voisins d'un vibreur partagent leurs sommets. Une collision
+  -- du cache entraîne une nouvelle mesure, jamais une approximation.
+  local vx, vz, vs = {}, {}, {}
   local function sOf(x, z)
-    local pr = line:project(x, z)
-    return pr and pr.s or 0 / 0
+    local i = math.floor(x * 79 + z * 193) % 2048 + 1
+    if vx[i] == x and vz[i] == z then return vs[i] end
+    local pr = line:project(x, z, M.HALO_EXTENT_M + M.HALO_OVERHANG_M, nil, projection)
+    local s = pr and pr.s or 0 / 0
+    vx[i], vz[i], vs[i] = x, z, s
+    return s
   end
   local seen = { grass = 0 }
   -- Hauteurs par case : surfaces de piste (hors herbe) et toutes surfaces.
   local hc = M.HEIGHT_CELL_M
   local hHi, hLo, hAny = {}, {}, {}
+  local bottomY, topY = math.huge, -math.huge
   -- (gx, gz) : centre du triangle ; ay, by, cy : hauteurs de ses sommets.
   local function height(gx, gz, ay, by, cy, grass)
     local key = cellKey(math.floor(gx / hc), math.floor(gz / hc))
@@ -236,6 +285,7 @@ function M.build(index, keys, line)
     if not (top == top and bot == bot) then
       return
     end
+    bottomY, topY = math.min(bottomY, bot), math.max(topY, top)
     hLo[key] = math.min(hLo[key] or math.huge, bot)
     hAny[key] = math.max(hAny[key] or -math.huge, top)
     if not grass then
@@ -243,7 +293,8 @@ function M.build(index, keys, line)
     end
   end
   -- Étendue latérale des surfaces par pas de HALO_BIN_M (halo d'herbe).
-  local nbins = (line and total > 0) and math.max(1, math.ceil(total / M.HALO_BIN_M)) or 0
+  local bin = math.max(M.HALO_BIN_M, total / M.HALO_BINS_MAX)
+  local nbins = total > 0 and math.ceil(total / bin) or 0
   local lo, hi = {}, {}
   local EXT = M.HALO_EXTENT_M
   -- Renvoie l'écart latéral du centre du triangle (nil sans ligne) et élargit le pas où il tombe.
@@ -252,23 +303,28 @@ function M.build(index, keys, line)
       return nil
     end
     local gx, gz = (ax + bx + cx) / 3, (az + bz + cz) / 3
-    local pr = line:project(gx, gz)
+    local pr = line:project(gx, gz, EXT, nil, projection)
     if not pr then
-      return nil
+      return math.huge
     end
     local lat = pr.lateral
     if math.abs(lat) > EXT then
       return lat
     end
     -- Écart latéral des sommets : celui du centre plus leur décalage sur la normale gauche.
-    local nx, nz = line:leftNormal(pr.i)
+    local nx, nz = normalX[pr.i], normalZ[pr.i]
+    if not nx then
+      nx, nz = line:leftNormal(pr.i)
+      normalX[pr.i], normalZ[pr.i] = nx, nz
+    end
     local la = lat + (ax - gx) * nx + (az - gz) * nz
     local lb = lat + (bx - gx) * nx + (bz - gz) * nz
     local lc = lat + (cx - gx) * nx + (cz - gz) * nz
     local lim = EXT + M.HALO_OVERHANG_M
     local mn = math.max(-lim, math.min(la, lb, lc))
     local mx = math.min(lim, math.max(la, lb, lc))
-    local b = math.floor(pr.s / M.HALO_BIN_M) % nbins
+    local b = math.floor(pr.s / bin)
+    b = line.closed and b % nbins or math.min(b, nbins - 1)
     lo[b] = math.min(lo[b] or 0, mn)
     hi[b] = math.max(hi[b] or 0, mx)
     return lat
@@ -285,7 +341,7 @@ function M.build(index, keys, line)
       elseif c == 'sand' then
         local lat = extent(ax, az, bx, bz, cx, cz)
         if not lat or math.abs(lat) <= EXT then
-          push(bufs[ORDER.sand], ax, az, bx, bz, cx, cz, ORDER.sand)
+          push(bufs[ORDER.sand], ax, az, bx, bz, cx, cz)
         end
       else
         if c ~= 'road' or t % M.HALO_ROAD_EVERY == 0 then
@@ -296,18 +352,18 @@ function M.build(index, keys, line)
             local sa, sb, sc = sOf(ax, az), sOf(bx, bz), sOf(cx, cz)
             -- Triangle à cheval sur la ligne de départ : abscisses ramenées du même côté.
             local smin, smax = math.min(sa, sb, sc), math.max(sa, sb, sc)
-            if smax - smin > total / 2 then
+            if line.closed and smax - smin > total / 2 then
               sa = sa < total / 2 and sa + total or sa
               sb = sb < total / 2 and sb + total or sb
               sc = sc < total / 2 and sc + total or sc
             end
-            stripes(bufs, ax, az, sa, bx, bz, sb, cx, cz, sc, M.STRIPE_M)
+            stripes(bufs, work, ax, az, sa, bx, bz, sb, cx, cz, sc, M.STRIPE_M)
           else
-            push(bufs[ORDER.kerbRed], ax, az, bx, bz, cx, cz, ORDER.kerbRed)
+            push(bufs[ORDER.kerbRed], ax, az, bx, bz, cx, cz)
           end
         else
           local col = ORDER[c]
-          push(bufs[col], ax, az, bx, bz, cx, cz, col)
+          push(bufs[col], ax, az, bx, bz, cx, cz)
         end
       end
     end
@@ -318,15 +374,16 @@ function M.build(index, keys, line)
   -- Halo : un disque par pas, couvrant l'étendue latérale lissée sur les pas voisins.
   local halo = { n = nbins, X = ffi.new('float[?]', math.max(1, nbins * 3)) }
   for b = 0, nbins - 1 do
+    if b%128==0 then platform.yield() end
     local l, h = nil, nil
     for k = -M.HALO_SMOOTH_BINS, M.HALO_SMOOTH_BINS do
-      local q = (b + k) % nbins
+      local q = line.closed and (b + k) % nbins or (b + k)
       if lo[q] then
         l, h = math.min(l or 0, lo[q]), math.max(h or 0, hi[q])
       end
     end
     l, h = l or -M.HALO_DEFAULT_M, h or M.HALO_DEFAULT_M
-    local s = math.min(total, (b + 0.5) * M.HALO_BIN_M)
+    local s = math.min(total, (b + 0.5) * bin)
     local px, _, pz = line:pointAt(s)
     local nx, nz = line:leftNormal((line:locate(s)))
     local mid = (l + h) / 2
@@ -341,38 +398,30 @@ function M.build(index, keys, line)
   end
   local X, C = ffi.new('float[?]', math.max(1, n * 6)), ffi.new('uint8_t[?]', math.max(1, n))
   local off = 0
-  for _, b in ipairs(bufs) do
-    if b.n > 0 then
-      ffi.copy(X + off * 6, b.X, b.n * 6 * 4)
-      ffi.copy(C + off, b.C, b.n)
-      off = off + b.n
+  for color, b in ipairs(bufs) do
+    for page = 1, #b do
+      local size = math.min(PAGE, b.n - (page - 1) * PAGE)
+      ffi.copy(X + off * 6, b[page], size * 24)
+      ffi.fill(C + off, size, color)
+      b[page] = nil
+      off = off + size
+      platform.yield()
     end
   end
   -- Emprise et grille de dessin.
   local x0, z0, x1, z1 = math.huge, math.huge, -math.huge, -math.huge
-  for q = 0, n * 6 - 1, 2 do
-    local x, z = X[q], X[q + 1]
-    if x < x0 then
-      x0 = x
-    end
-    if x > x1 then
-      x1 = x
-    end
-    if z < z0 then
-      z0 = z
-    end
-    if z > z1 then
-      z1 = z
-    end
-  end
+  -- Le classement spatial lit déjà les six coordonnées de chaque triangle.
   local cells, big = {}, {}
   local cell = M.CELL_M
   for t = 0, n - 1 do
     local o = t * 6
-    local ix0 = math.floor(math.min(X[o], X[o + 2], X[o + 4]) / cell)
-    local ix1 = math.floor(math.max(X[o], X[o + 2], X[o + 4]) / cell)
-    local iz0 = math.floor(math.min(X[o + 1], X[o + 3], X[o + 5]) / cell)
-    local iz1 = math.floor(math.max(X[o + 1], X[o + 3], X[o + 5]) / cell)
+    local ax, az, bx, bz, cx, cz = X[o], X[o+1], X[o+2], X[o+3], X[o+4], X[o+5]
+    local xmin, xmax = math.min(ax, bx, cx), math.max(ax, bx, cx)
+    local zmin, zmax = math.min(az, bz, cz), math.max(az, bz, cz)
+    x0, x1 = math.min(x0, xmin), math.max(x1, xmax)
+    z0, z1 = math.min(z0, zmin), math.max(z1, zmax)
+    local ix0, ix1 = math.floor(xmin / cell), math.floor(xmax / cell)
+    local iz0, iz1 = math.floor(zmin / cell), math.floor(zmax / cell)
     if (ix1 - ix0 + 1) * (iz1 - iz0 + 1) > M.BIG_CELLS then
       big[#big + 1] = t
     else
@@ -388,15 +437,14 @@ function M.build(index, keys, line)
         end
       end
     end
-    if t % M.YIELD_EVERY == 0 then
-      platform.yield()
-    end
+    if t % 512 == 0 then platform.yield() end
   end
   counts.grass = seen.grass
   -- Emprise de la couche douce : disques du halo élargis de la bande d'herbe.
   local sx0, sz0, sx1, sz1 = x0, z0, x1, z1
   local band = M.HALO_BAND_M
   for b = 0, halo.n - 1 do
+    if b % 512 == 511 then platform.yield() end
     local hx, hz, r = halo.X[b * 3], halo.X[b * 3 + 1], halo.X[b * 3 + 2] + band
     sx0, sz0, sx1, sz1 = math.min(sx0, hx - r), math.min(sz0, hz - r), math.max(sx1, hx + r), math.max(sz1, hz + r)
   end
@@ -413,35 +461,69 @@ function M.build(index, keys, line)
     counts = counts,
     halo = halo,
     heights = { cell = hc, hi = hHi, lo = hLo, any = hAny },
+    range = bottomY <= topY and { bottomY, topY } or nil,
     softBox = { sx0, sz0, sx1, sz1 },
   }
 end
 
----Triangles dont l'emprise touche le rectangle monde [x0, x1] × [z0, z1], dans l'ordre de dessin, sans doublon.
----@param map track_surfaces.Map
----@return integer[]
-function M.query(map, x0, z0, x1, z1)
+---Triangles dont l'emprise touche le rectangle, dans l'ordre de dessin et sans doublon.
+---Le mode compact renvoie des indices int32 à partir de 1 et leur nombre.
+function M.query(map, x0, z0, x1, z1, compact)
+  local n, X = map.n, map.X
+  if n == 0 or not (x0 <= x1 and z0 <= z1) or x1 < map.x0 or x0 > map.x1
+    or z1 < map.z0 or z0 > map.z1 then return {}, 0 end
   local cell = M.CELL_M
-  local seen, out = {}, {}
-  for _, t in ipairs(map.big) do
-    seen[t] = true
-    out[#out + 1] = t
+  local a, b = math.floor(math.max(x0, map.x0) / cell), math.floor(math.max(z0, map.z0) / cell)
+  local c, d = math.floor(math.min(x1, map.x1) / cell), math.floor(math.min(z1, map.z1) / cell)
+  -- Un octet par triangle, libéré dès la sélection terminée. Les blocs vides sont
+  -- sautés sans créer de table de hachage ou trier des centaines de milliers d'indices.
+  local pages = math.ceil(n / 256)
+  local marks, used = ffi.new('uint8_t[?]', n), ffi.new('uint8_t[?]', pages)
+  local count, visits = 0, 0
+  local function mark(t)
+    if marks[t] == 0 then
+      local o = t * 6
+      local ax, az, bx, bz, cx, cz = X[o], X[o+1], X[o+2], X[o+3], X[o+4], X[o+5]
+      if (ax < x0 and bx < x0 and cx < x0) or (ax > x1 and bx > x1 and cx > x1)
+        or (az < z0 and bz < z0 and cz < z0) or (az > z1 and bz > z1 and cz > z1) then
+        marks[t] = 2
+      else
+        marks[t], used[math.floor(t / 256)] = 1, 1
+        count = count + 1
+      end
+    end
+    visits = visits + 1
+    if visits % 1024 == 0 then platform.yield() end
   end
-  for ix = math.floor(x0 / cell), math.floor(x1 / cell) do
-    for iz = math.floor(z0 / cell), math.floor(z1 / cell) do
-      local list = map.cells[cellKey(ix, iz)]
-      if list then
-        for _, t in ipairs(list) do
-          if not seen[t] then
-            seen[t] = true
-            out[#out + 1] = t
-          end
+  if (c - a + 1) * (d - b + 1) > math.min(65536, n) then
+    -- Tracé très étendu et peu dense : parcourir les triangles borne le travail.
+    for t = 0, n - 1 do mark(t) end
+  else
+    for _, t in ipairs(map.big) do mark(t) end
+    for ix = a, c do
+      for iz = b, d do
+        local list = map.cells[cellKey(ix, iz)]
+        if list then
+          for j = 1, #list do mark(list[j]) end
+        end
+      end
+      if (ix - a) % 64 == 63 then platform.yield() end
+    end
+  end
+  local out = compact and ffi.new('int32_t[?]', count + 1) or {}
+  local pos = 0
+  for page = 0, pages - 1 do
+    if used[page] ~= 0 then
+      for t = page * 256, math.min(n, (page + 1) * 256) - 1 do
+        if marks[t] == 1 then
+          pos = pos + 1
+          out[pos] = t
         end
       end
     end
+    if page % 16 == 15 then platform.yield() end
   end
-  table.sort(out)
-  return out
+  return out, count
 end
 
 return M

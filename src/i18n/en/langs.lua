@@ -1,5 +1,8 @@
 -- Textes de l'écran Langues et des packs de langue (anglais, référence).
 return {
+  ['langs.offline'] = 'English is built in. Place the .json and .json.sha256 files together in WHK_AILineStudio/languages, then rescan and choose Install.',
+  ['langs.rescan'] = 'Rescan folder',
+  ['langs.found'] = 'Language packs found · {count}',
   ['langs.title'] = 'Languages',
   ['langs.builtin'] = 'Built in',
   ['langs.installed'] = 'Installed · v{version}',

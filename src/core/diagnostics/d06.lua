@@ -85,6 +85,7 @@ end
 function M.cleanSpeeds(line)
   local n = line.n
   local e = line.doc.extra
+  local seam = {}
   local raw = ffi.new('double[?]', n)
   local bad = ffi.new('bool[?]', n)
   local valid = 0
@@ -99,6 +100,27 @@ function M.cleanSpeeds(line)
   end
   if valid == 0 then
     return nil, 0
+  end
+  -- Artefact de couture : un enregistrement peut commencer/finir à basse vitesse
+  -- sur la même ligne droite. Ne corriger que le creux borné autour du point 0.
+  if line.closed and line.total > 200 and line:segLen(n-1) < 10 then
+    local left = line:locate(line.total-45)
+    local right = line:locate(45)
+    local before, after = raw[left],raw[right]
+    local baseline=math.min(before,after)
+    if baseline>20 and math.abs(before-after)<baseline*0.18
+      and math.min(raw[0],raw[n-1])<baseline*0.75 then
+      local straight=true
+      for j=left,n+right do
+        if math.abs(line:curvature(j%n))>1/350 then straight=false; break end
+      end
+      if straight then
+        for j=left+1,n+right-1 do
+          local i=j%n
+          if raw[i]<baseline*0.90 then bad[i]=true; seam[i]=true end
+        end
+      end
+    end
   end
   -- Ruptures : brk[i] = +1 (saut vers le haut) ou −1 (vers le bas) sur le segment i → i+1.
   local segs = line.closed and n or n - 1
@@ -174,6 +196,9 @@ function M.cleanSpeeds(line)
   -- Interpolation en abscisse entre les points valides voisins (boucle : voisins de part et d'autre du point 0).
   local out = ffi.new('double[?]', n)
   local repaired = 0
+  local remaining=0
+  for i=0,n-1 do if not bad[i] then remaining=remaining+1 end end
+  if remaining==0 then return nil,0 end
   local prev = ffi.new('int32_t[?]', n)
   local nxt = ffi.new('int32_t[?]', n)
   local last = -1
@@ -227,7 +252,7 @@ function M.cleanSpeeds(line)
       platform.yield()
     end
   end
-  return out, repaired
+  return out, repaired, seam
 end
 
 ---Passages : suites de points marqués, fusionnées si l'écart est inférieur à mergeM (boucle : à travers le point 0).
@@ -376,7 +401,8 @@ function M.check(bundle, ctx)
       }
     end
   end
-  M.markCovered(line, bundle.hints, out)
+  -- F06 modifie directement les vitesses dans fast_lane.ai : une consigne ai_hints existante
+  -- ne doit plus rétrograder D06 en « conseil » ni désactiver la correction automatique.
   return out
 end
 

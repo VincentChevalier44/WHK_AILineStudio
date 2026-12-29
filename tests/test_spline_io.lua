@@ -16,6 +16,40 @@ local function isAi(p)
 end
 
 return function(test)
+  test('lignes idéales v2, v3 et v6 en lecture seule et brouillon v7 distinct', function()
+    for _, v in ipairs({ 2, 3, 6 }) do
+      local w = require('src/core/binio').writer()
+      w:i32(v)
+      w:i32(240)
+      w:i32(0)
+      for j = 0, 239 do
+        local a = 2 * math.pi * j / 240
+        w:f32(100 * math.cos(a))
+        w:f32(10)
+        w:f32(100 * math.sin(a))
+        w:raw(string.rep('X', (v == 2 and 28 or 64) - 12))
+      end
+      local raw = w:result()
+      local ideal = assert(spline.readIdeal(raw))
+      t.ok(ideal.legacy and not ideal.extra)
+      t.eq(ideal.n, 240)
+      t.near(ideal.points[60].z, 100, 1e-5)
+      t.eq(spline.read(raw), nil)
+      local data, err = spline.write(ideal)
+      t.eq(data, nil)
+      t.eq(err.code, 'E_VERSION')
+      local draft = assert(require('src/core/line_generate').prepare(ideal))
+      local checked = assert(spline.read(assert(spline.write(draft))))
+      t.eq(checked.version, 7)
+      t.eq(checked.extra[4].v[spline.F.sideLeft], 0)
+      t.near(checked.points[60].z, 100, 1e-5)
+      t.ok(checked.extra[60].v[spline.F.speed] < 65)
+      t.eq(spline.readIdeal(raw .. 'x'), nil)
+      t.eq(spline.readIdeal(raw:sub(1, -2)), nil)
+      t.eq(spline.readIdeal(raw:sub(1, 12) .. string.char(0, 0, 192, 127) .. raw:sub(17)), nil)
+    end
+  end)
+
   test('aller-retour octet pour octet sur toutes les fixtures lisibles', function()
     local count, variants = 0, {}
     for _, rel in ipairs(t.fixtures()) do
@@ -70,6 +104,23 @@ return function(test)
       t.ok(doc, g .. ' : ' .. tostring(e and e.message))
       t.eq(spline.write(doc), data, g)
       t.eq(doc.grid and doc.grid.variant or 'none', g == 'none' and 'none' or g)
+    end
+  end)
+
+  test('grille physique invalide, bornes ou dimensions corrompues',function()
+    for _,variant in ipairs({'nested','flat'}) do
+      local data=synth.ai({grid=variant})
+      local offset=spline.read(data).gridOffset
+      local invalid={'\0\0\0\0','\0\0\128\127','\0\0\192\127','\0\0\128\255'}
+      for i=0,8 do
+        for j=i<6 and 2 or 1,#invalid do
+          local start=offset+i*4
+          local changed=data:sub(1,start)..invalid[j]..data:sub(start+5)
+          local result,err=spline.read(changed)
+          t.eq(result,nil)
+          t.eq(err.code,'E_GRID')
+        end
+      end
     end
   end)
 

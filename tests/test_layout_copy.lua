@@ -15,6 +15,11 @@ local MODIFIED = synth.ai({ n = 80 })
 
 local function setup()
   local fs = mockfs.new()
+  fs:put(C..'\\gp\\ai\\fast_lane_payloads.bin','generated')
+  fs:put(C..'\\gp\\ai\\PIT_LANE.AI.CANDIDATE','unconfirmed')
+  fs:put(C..'\\gp\\ai\\my_fast_lane.ai.candidate','custom')
+  fs:put(C..'\\gp\\data\\pit_lane_payloads.bin','custom')
+  fs:put(C .. '\\don.kn5', 'KN5-VISUEL')
   fs:put(C .. '\\gp\\ai\\fast_lane.ai', ORIGINAL)
   fs:put(C .. '\\gp\\ai\\WHK_AILineStudio\\versions.json', 'SRC')
   fs:put(C .. '\\gp\\data\\surfaces.ini', '[SURFACE_0]\nKEY=ROAD\n')
@@ -48,6 +53,25 @@ local function under(p, roots)
 end
 
 return function(test)
+  test('échec partiel du nom ou du repère, reprise possible',function()
+    for _,dest in ipairs({'ui_track.json','copy.json'}) do
+      local fs=setup()
+      local target=assert(lc.target(LAYOUT,'Essai'))
+      local put=require('src/core/platform').writeFile
+      local api=require('src/core/platform')
+      api.writeFile=function(path,data)
+        if path:sub(-#dest)==dest then put(path,data:sub(1,2));return false,'disque plein' end
+        return put(path,data)
+      end
+      local ok,r=pcall(lc.save,LAYOUT,'Essai',{fast_lane=ORIGINAL},{})
+      api.writeFile=put
+      t.ok(ok and not r.ok)
+      t.eq(lc.state(target,LAYOUT),'new',dest)
+      t.ok(lc.save(LAYOUT,'Essai',{fast_lane=ORIGINAL},{}).ok)
+      t.eq(fs:get(C..'\\gp\\ai\\fast_lane.ai'),ORIGINAL)
+    end
+  end)
+
   test(
     'identifiant : accents repliés, caractères refusés, longueur bornée ; tracé à la racine refusé',
     function()
@@ -93,6 +117,12 @@ return function(test)
       end
       -- Copie.
       t.eq(fs:get(N .. '\\ai\\fast_lane.ai'), MODIFIED)
+      t.eq(fs:get(N..'\\ai\\fast_lane_payloads.bin'),nil)
+      t.eq(fs:get(N..'\\ai\\pit_lane.ai.candidate'),nil)
+      t.eq(fs:get(N..'\\ai\\my_fast_lane.ai.candidate'),'custom')
+      t.eq(fs:get(N..'\\data\\pit_lane_payloads.bin'),'custom')
+      t.eq(fs:get(C..'\\gp\\ai\\fast_lane_payloads.bin'),'generated')
+      t.eq(fs:get(C..'\\gp\\ai\\pit_lane.ai.candidate'),'unconfirmed')
       t.eq(fs:get(N .. '\\map.png'), 'PNG')
       t.eq(fs:get(N .. '\\extension\\ext_config.ini'), '[X]\n')
       t.eq(fs:get(N .. '\\data\\surfaces.ini'), '[SURFACE_0]\nKEY=ROAD\n')

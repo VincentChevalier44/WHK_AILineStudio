@@ -41,6 +41,54 @@ local function braking()
 end
 
 return function(test)
+  test('temps sur un segment accéléré, fermeture et virage comparé à la même fraction',function()
+    local d=synth.doc(synth.stadium(320,50,2))
+    local loop=geometry.line(d,true)
+    local n=d.n
+    d.extra[0].v[F.speed],d.extra[1].v[F.speed]=0,20
+    local lap,cum=corner.lapTime(loop)
+    t.near(corner.segmentTime(loop,lap,cum,0,0.25),cum[1]*0.5,1e-8)
+    t.near(corner.segmentTime(loop,lap,cum,n-1,0.75),cum[n-1]+(lap-cum[n-1])*0.5,1e-8)
+    local function course(samples,length,speed)
+      local pts={}
+      for i=0,samples do pts[i+1]={x=i*length/samples,z=1} end
+      local doc=synth.doc(pts,{speed=speed})
+      for i=samples*0.25,samples*0.48 do doc.extra[i].v[F.brake]=0.7 end
+      return geometry.line(doc,false)
+    end
+    local cur,orig=course(100,200,40),course(200,100,10)
+    local tc,cc=corner.lapTime(cur)
+    local to,co=corner.lapTime(orig)
+    local tr={sStart=80,sApex=100,apex=50,sEnd=130}
+    local row=corner.compareTurn(cur,orig,tr,tc,cc,to,co)
+    t.near(row.brakeO,25,1e-6)
+    t.near(row.brakeC,50,1e-6)
+    t.near(row.gain,-2,1e-6)
+  end)
+  test('freinage de part et d’autre du départ et fenêtre traversant la fermeture',function()
+    local doc=synth.doc(synth.stadium(320,50,2),{speed=20})
+    local orig=geometry.line(doc,true)
+    local now=spline.clone(doc)
+    for i=0,doc.n-1 do now.extra[i].v[F.speed]=40 end
+    local cur=geometry.line(now,true)
+    for i=0,2 do doc.extra[i].v[F.brake]=0.7 end
+    for i=doc.n-8,doc.n-2 do now.extra[i].v[F.brake]=0.7 end
+    local tr={sStart=cur.total-0.1,sApex=cur.s[3],apex=3,sEnd=cur.s[10]}
+    local tc,cc=corner.lapTime(cur)
+    local to,co=corner.lapTime(orig)
+    local row=corner.compareTurn(cur,orig,tr,tc,cc,to,co)
+    local dist=cur.total-cur.s[doc.n-8]+tr.sEnd
+    t.near(row.gain,-dist/40,1e-7)
+    t.near(row.brakeO,tr.sApex,1e-6)
+  end)
+  test('voie ouverte inversée sans durée fictive et médiane de deux écarts de stands',function()
+    local a,b={},{}
+    for i=0,100 do a[#a+1]={x=i,z=1};b[#b+1]={x=100-i,z=8} end
+    local pit=geometry.line(synth.doc(a),false)
+    t.eq(pitOps.timeLost(pit,geometry.line(synth.doc(b),false)),nil)
+    local _,gap=pitOps.boxes(pit,{{x=10,z=2},{x=25,z=2},{x=50,z=2}})
+    t.near(gap,20,1e-7)
+  end)
   test('virage : vitesses, début du freinage, déplacement du point de freinage', function()
     local doc, line = braking()
     local turns = line:turns()
@@ -264,10 +312,19 @@ return function(test)
     t.eq(lim, 80)
     t.eq(known, false)
     t.eq(select(1, pitOps.limit({ pitSpeedKmh = 60, pitSpeedKnown = true })), 60)
+    for _, v in ipairs({ 0, -15, 0/0, math.huge }) do
+      local fallback, measured = pitOps.limit({ pitSpeedKmh = v, pitSpeedKnown = true })
+      t.eq(fallback, 80)
+      t.ok(not measured)
+    end
+    for _, v in ipairs({ 2, 10, 30, 60, 80, 120 }) do
+      local target, low, high = pitOps.targetRange(v)
+      t.ok(low > 0 and low <= target and target <= high and high < v)
+    end
     local def, lo, hi = pitOps.targetRange(80)
     t.eq(def, 78)
     t.eq(lo, 65)
-    t.eq(hi, 80)
+    t.eq(hi,79,'marge de 1 km/h sous la limite')
     local z = assert(pitOps.zone(pit, fast, { sFrom = 100, sTo = 200 }))
     t.eq(z.estimated, false)
     local ze = pitOps.zone(pit, fast, nil)

@@ -1,5 +1,8 @@
 -- Diagnostic : textes communs (français).
 return {
+  ['diag.ui.reviewNote'] = "Comparez les changements puis choisissez où créer la copie.",
+  ['diag.ui.manual'] = "Ouvrir l’éditeur",
+  ['diag.ui.review'] = "Vérifier et enregistrer",
   ['diag.common.unavailable'] = 'Contrôle indisponible dans cette version.',
   ['diag.common.error'] = 'Ce contrôle s’est arrêté sur une erreur et a été ignoré : {message}',
   ['diag.common.notEvaluated'] = 'Non évalué.',
@@ -39,9 +42,9 @@ return {
   ['diag.ui.st.ignored'] = 'Ignoré',
   ['diag.ui.st.safe'] = 'Sûr',
   ['diag.ui.st.validate'] = 'À valider',
-  ['diag.ui.applySafe'] = 'Appliquer les {n:int} corrections sûres',
-  ['diag.ui.safeNone'] = 'Aucune correction sûre à appliquer',
-  ['diag.ui.safeNote'] = 'Les corrections qui changent le comportement des IA (dépassements) restent à valider une par une, puis à tester en piste.',
+  ['diag.ui.applySafe'] = "Corriger automatiquement ({n:int})",
+  ['diag.ui.safeNone'] = "Explorez la carte et ajustez les points, les limites ou les stands.",
+  ['diag.ui.safeNote'] = "Une seule annulation rétablit le tracé. Validez les changements de comportement IA séparément.",
   ['diag.ui.where'] = '{turn} · {s:m}',
   ['diag.ui.whereS'] = '{s:m} après la ligne de départ',
   ['diag.ui.wherePit'] = 'Voie des stands · {s:m}',
@@ -81,6 +84,7 @@ return {
   ['diag.metric.shift'] = 'Décalage moyen',
   ['diag.metric.length'] = 'Longueur concernée',
   ['diag.metric.maxWidth'] = 'Largeur la plus grande',
+  ['diag.metric.excess'] = 'Place en trop',
   ['diag.metric.medianWidth'] = 'Largeur habituelle du tour',
   ['diag.metric.fileWidth'] = 'Largeur dans le fichier',
   ['diag.metric.realWidth'] = 'Largeur réelle',
@@ -114,5 +118,7 @@ return {
   ['edges.job.done'] = 'Vrais bords mesurés',
   ['edges.err.noSurfaces'] = 'Aucune surface déclarée (surfaces.ini introuvable ou vide) : vrais bords indisponibles.',
   ['edges.err.noPhysics'] = 'Aucun maillage physique trouvé dans les modèles du tracé : vrais bords indisponibles.',
+  ['edges.err.indexLimit'] = 'Le modèle dépasse la capacité de calcul. Utilisez une ligne IA existante ou une variante plus petite.',
+  ['edges.err.overlap'] = 'Trop de surfaces se superposent dans ce modèle. Mesures physiques indisponibles. Utilisez une ligne IA valide ou une autre variante.',
   ['edges.err.noComparison'] = 'La ligne n’a pas de bords à comparer : les vrais bords ne peuvent pas être vérifiés.',
 }

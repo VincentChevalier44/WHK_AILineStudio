@@ -7,12 +7,13 @@ local ffi = require('ffi')
 local geometry = require('src/core/geometry')
 local spline = require('src/core/spline_io')
 
+local platform = require('src/core/platform')
 local M = {}
 local F = spline.F
 
 M.STEP_M = 2.5 -- m entre deux échantillons (réglage pointStep, PDR §12)
 M.STOP_MS = 2.0 -- m/s : en dessous, la voiture est considérée à l'arrêt (tour invalide)
-M.STEER_JOLT_PER_S = 6.0 -- rad/s de volant (angle des roues avant, normalisé) : au-delà, à-coup (tour invalide)
+M.STEER_JOLT_PER_S = 6.0 -- unités de volant normalisé par seconde : au-delà, à-coup (tour invalide)
 M.MIN_LAP_M = 500 -- m : un tour plus court n'est pas un tour (passage de ligne parasite)
 M.MAX_SAMPLES = 40000 -- 100 km à 2,5 m : garde-fou mémoire
 M.LAP_CLOSE_M = 30 -- m : écart maximal entre le dernier échantillon et le premier
@@ -44,7 +45,8 @@ M.LAP_CLOSE_M = 30 -- m : écart maximal entre le dernier échantillon et le pre
 ---@param step number?
 ---@return lap_record.State
 function M.new(step)
-  return { phase = 'wait', samples = {}, reasons = {}, dist = 0, step = step or M.STEP_M }
+  if type(step)~='number' or not (step>=0.1 and step<math.huge) then step=M.STEP_M end
+  return { phase = 'wait', samples = {}, reasons = {}, dist = 0, step = step }
 end
 
 local function push(rec, f)
@@ -56,28 +58,17 @@ local function push(rec, f)
   s[#s + 1] = { x = f.x, y = f.y, z = f.z, speed = f.speed, gas = f.gas, brake = f.brake }
 end
 
----Traite une image. Renvoie l'état ('wait', 'run' ou 'done').
----@param rec lap_record.State
----@param f lap_record.Frame
----@return string
-function M.feed(rec, f)
-  if rec.phase == 'done' then
-    return 'done'
-  end
-  if rec.lastLap == nil then
-    rec.lastLap = f.lap
-    return rec.phase
-  end
-  local crossed = f.lap ~= rec.lastLap
-  rec.lastLap = f.lap
-  if rec.phase == 'wait' then
-    if crossed then
-      rec.phase, rec.samples, rec.reasons, rec.dist, rec.acc, rec.prev = 'run', {}, {}, 0, 0, f
-      rec.lastSteer = f.steer
-      push(rec, f)
-    end
-    return rec.phase
-  end
+local function finite(n)
+  return type(n)=='number' and n==n and math.abs(n)<math.huge
+end
+
+local function finish(rec)
+  rec.phase='done'
+  rec.result={valid=next(rec.reasons)==nil,reasons=rec.reasons,samples=rec.samples}
+  return rec.phase
+end
+
+local function inspect(rec, f)
   -- En cours : contrôles de validité.
   if f.outside >= 4 then
     rec.reasons.off = true
@@ -95,12 +86,55 @@ function M.feed(rec, f)
     rec.reasons.jolt = true
   end
   rec.lastSteer = f.steer
+end
+
+---Traite une image. Renvoie l'état ('wait', 'run' ou 'done').
+---@param rec lap_record.State
+---@param f lap_record.Frame
+---@return string
+function M.feed(rec, f)
+  if rec.phase == 'done' then
+    return 'done'
+  end
+  if not (finite(f.x) and finite(f.y) and finite(f.z) and finite(f.lap) and finite(f.speed)
+      and finite(f.gas) and finite(f.brake) and finite(f.steer) and finite(f.cuts) and finite(f.outside)
+      and (f.dt == nil or (finite(f.dt) and f.dt >= 0)) and f.lap%1 == 0
+      and f.speed >= 0 and f.speed <= 200 and f.gas >= 0 and f.gas <= 1 and f.brake >= 0 and f.brake <= 1) then
+    rec.reasons.invalid=true
+    return finish(rec)
+  end
+  if rec.lastLap == nil then
+    rec.lastLap = f.lap
+    return rec.phase
+  end
+  local crossed = f.lap ~= rec.lastLap
+  if crossed and f.lap~=rec.lastLap+1 then
+    if rec.phase=='wait' then rec.lastLap=f.lap;return rec.phase end
+    rec.reasons.invalid=true
+    return finish(rec)
+  end
+  rec.lastLap = f.lap
+  if rec.phase == 'wait' then
+    if crossed then
+      rec.phase, rec.samples, rec.reasons, rec.dist, rec.acc, rec.prev = 'run', {}, {}, 0, 0, f
+      inspect(rec, f)
+      push(rec, f)
+    end
+    return rec.phase
+  end
+  inspect(rec, f)
   -- Rééchantillonnage au pas exact : interpolation entre l'image précédente et celle-ci.
   local prev = rec.prev
   local seg = math.sqrt((f.x - prev.x) ^ 2 + (f.y - prev.y) ^ 2 + (f.z - prev.z) ^ 2)
+  -- Un saut dans les stands ou un retour au départ ne doit pas créer un segment artificiel.
+  if not finite(seg) or seg>math.max(50,math.abs(f.speed)*math.min(f.dt or 0,1)*2+10) then
+    rec.reasons.invalid=true
+    return finish(rec)
+  end
   if seg > 0 then
     local pos = rec.step - rec.acc
     while pos <= seg do
+      if #rec.samples>=M.MAX_SAMPLES then rec.reasons.tooLong=true;return finish(rec) end
       local u = pos / seg
       push(rec, {
         x = prev.x + (f.x - prev.x) * u,
@@ -117,16 +151,20 @@ function M.feed(rec, f)
   end
   rec.prev = f
   if crossed then
-    rec.phase = 'done'
+    if f.lastLapValid==false then rec.reasons.invalid=true end
     if rec.dist < M.MIN_LAP_M then
       rec.reasons.short = true
     end
     local first = rec.samples[1]
     local tail = rec.samples[#rec.samples]
-    if math.sqrt((tail.x - first.x) ^ 2 + (tail.z - first.z) ^ 2) > M.LAP_CLOSE_M then
+    local gap = math.sqrt((tail.x-first.x)^2 + (tail.y-first.y)^2 + (tail.z-first.z)^2)
+    if gap < rec.step * 0.4 and #rec.samples > spline.MIN_POINTS then
+      rec.samples[#rec.samples] = nil
+    end
+    if gap > M.LAP_CLOSE_M then
       rec.reasons.open = true
     end
-    rec.result = { valid = next(rec.reasons) == nil, reasons = rec.reasons, samples = rec.samples }
+    return finish(rec)
   end
   return rec.phase
 end
@@ -152,7 +190,8 @@ function M.toDoc(samples, ref, edges)
   doc.gridSrc, doc.gridOffset, doc.gridRaw, doc.gridRawPoints = nil, nil, nil, nil
   for i, sm in ipairs(samples) do
     local k = i - 1
-    local pr = ref:project(sm.x, sm.z)
+    if i % 256 == 0 then platform.yield() end
+    local pr = ref:project(sm.x, sm.z, nil, sm.y)
     local near = pr and (pr.t < 0.5 and pr.i or ref:wrap(pr.i + 1)) or 0
     ffi.copy(doc.extra + k, src.extra + near, spline.EXTRA_SIZE)
     local ev = doc.extra[k].v
@@ -185,10 +224,12 @@ function M.mergeSpan(line, lapDoc, sFrom, sTo, join, edges)
     return nil, 'ontrack.mergeOrder'
   end
   -- Tracé du tour entre les projections des deux ancres.
-  local ax, _, az = line:pos(iA)
-  local bx, _, bz = line:pos(iB)
-  local pa, pb = lap:project(ax, az), lap:project(bx, bz)
-  if not pa or not pb then
+  local ax, ay, az = line:pos(iA)
+  local bx, by, bz = line:pos(iB)
+  local pa, pb = lap:project(ax, az, M.LAP_CLOSE_M, ay), lap:project(bx, bz, M.LAP_CLOSE_M, by)
+  -- Deux projections inversées sur des branches voisines remplaceraient un virage par presque un tour.
+  if not pa or not pb or lap.total <= 0 or line.total <= 0
+      or math.abs(lap:forward(pa.s, pb.s) / lap.total - (line.s[iB] - line.s[iA]) / line.total) > 0.5 then
     return nil, 'ontrack.mergeFar'
   end
   local path = {}
@@ -204,10 +245,11 @@ function M.mergeSpan(line, lapDoc, sFrom, sTo, join, edges)
   local nl = geometry.line(nd, line.closed)
   local i0, i1 = iA + 1, iA + (nd.n - line.n) + (iB - iA - 1)
   for k = i0, i1 do
-    local x, _, z = nl:pos(k)
-    local pr = lap:project(x, z)
+    if k % 256 == 0 then platform.yield() end
+    local x, y, z = nl:pos(k)
+    local pr = lap:project(x, z, nil, y)
     if pr then
-      local ev = lap.doc.extra[pr.i].v
+      local ev = lap.doc.extra[pr.t < 0.5 and pr.i or lap:wrap(pr.i + 1)].v
       nd.extra[k].v[F.speed], nd.extra[k].v[F.gas], nd.extra[k].v[F.brake] = ev[F.speed], ev[F.gas], ev[F.brake]
     end
   end

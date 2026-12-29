@@ -62,8 +62,9 @@ local SPEED = { { 60, M.c.brake }, { 140, M.c.warn }, { 220, M.c.ok }, { 300, M.
 
 ---Couleur de la ligne pour une vitesse (km/h).
 ---@param kmh number
+---@param out rgbm? -- stockage réutilisable pour les couleurs interpolées
 ---@return rgbm
-function M.speedColor(kmh)
+function M.speedColor(kmh, out)
   if kmh <= SPEED[1][1] then
     return SPEED[1][2]
   end
@@ -72,7 +73,10 @@ function M.speedColor(kmh)
     if kmh <= b[1] then
       local t = (kmh - a[1]) / (b[1] - a[1])
       local ca, cb = a[2], b[2]
-      return rgbm(ca.r + (cb.r - ca.r) * t, ca.g + (cb.g - ca.g) * t, ca.b + (cb.b - ca.b) * t, 1)
+      local r, g, blue = ca.r + (cb.r - ca.r) * t, ca.g + (cb.g - ca.g) * t, ca.b + (cb.b - ca.b) * t
+      if not out then return rgbm(r, g, blue, 1) end
+      out.r, out.g, out.b, out.mult = r, g, blue, 1
+      return out
     end
   end
   return SPEED[#SPEED][2]
@@ -88,13 +92,13 @@ local FAMILIES = {
 local FACES = {
   body = { 'B', 'Regular', 'Normal' },
   bodySemi = { 'B', 'SemiBold', 'Normal' },
-  bodyBold = { 'B', 'Bold', 'Normal' },
-  label = { 'BC', 'SemiBold', 'Normal' },
+  bodyBold = { 'B', 'SemiBold', 'Normal' },
+  label = { 'BC', 'Bold', 'Normal' },
   cond = { 'BC', 'Bold', 'Normal' },
   title = { 'BC', 'ExtraBold', 'Italic' },
-  display = { 'BC', 'Black', 'Italic' },
+  display = { 'BC', 'ExtraBold', 'Italic' },
   mono = { 'JM', 'Regular', 'Normal' },
-  monoSemi = { 'JM', 'SemiBold', 'Normal' },
+  monoSemi = { 'JM', 'Regular', 'Normal' },
 }
 
 local cache = {}
@@ -121,13 +125,6 @@ function M.font(name)
   return font
 end
 
-M.ASSETS = {
-  logo = './assets/whk-ai-linestudio-logo.png',
-  helmet = './assets/whk-ai-linestudio-casque.png',
-  whk = './assets/whk-racing-logo.png',
-  advancedia = './assets/apps/acadvancedia-logo.png',
-  setuplab = './assets/apps/setuplab-logo.png',
-  spotter = './assets/apps/spotterenginer-logo.png',
-}
+M.ASSETS = { emblem = './icon.png' } -- emblème WHK AI Line Studio (identité du 21/12/2026)
 
 return M

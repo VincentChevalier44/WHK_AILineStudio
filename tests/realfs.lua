@@ -1,61 +1,68 @@
--- Plateforme en LECTURE SEULE sur le vrai disque (Windows), pour tester l'inventaire sur tests/fixtures.
--- Aucune fonction d'écriture n'est fournie : celles de la plateforme par défaut renvoient « non disponible ».
+-- Lecteur des tests Windows. Les chemins ne passent pas par cmd.exe, même
+-- quand un mod contient des espaces ou des métacaractères dans son nom.
 local platform = require('src/core/platform')
-
+local ffi = require('ffi')
+local bit = require('bit')
 local M = {}
 
-local function q(p)
-  assert(not p:find('["%%!^&|<>]'), 'realfs : caractère refusé dans un chemin')
-  return '"' .. p .. '"'
+if not pcall(ffi.typeof, 'whk_test_find') then
+  ffi.cdef[[
+    typedef struct {
+      uint32_t attrs, times[6], high, low, reserved[2];
+      char name[260], alternate[14];
+    } whk_test_find;
+    uint32_t __stdcall GetCurrentDirectoryA(uint32_t n, char *out);
+    uint32_t __stdcall GetFileAttributesA(const char *path);
+    void* __stdcall FindFirstFileA(const char *path, whk_test_find *data);
+    int __stdcall FindNextFileA(void *handle, whk_test_find *data);
+    int __stdcall FindClose(void *handle);
+  ]]
 end
+local win = ffi.load('kernel32')
+local INVALID = ffi.cast('void *', -1)
 
----Dossier courant absolu.
----@return string
 function M.cwd()
-  local h = assert(io.popen('cd'))
-  local d = h:read('*l')
-  h:close()
-  return d
+  local out = ffi.new('char[32768]')
+  local n = win.GetCurrentDirectoryA(32768, out)
+  assert(n > 0 and n < 32768, 'dossier courant introuvable')
+  return ffi.string(out, n)
 end
 
-local function list(p, attr)
-  local h = io.popen('dir /b /a' .. attr .. ' ' .. q(p) .. ' 2>nul')
-  if not h then
-    return {}
-  end
-  local out = {}
-  for line in h:lines() do
-    if line ~= '' then
-      out[#out + 1] = line
-    end
-  end
-  h:close()
-  return out
+function M.attrs(path)
+  assert(not path:find('%z'), 'chemin invalide')
+  local a = win.GetFileAttributesA(path)
+  if a == 0xffffffff then return nil end
+  return a
+end
+
+function M.isDir(path)
+  return bit.band(M.attrs(path) or 0, 0x10) ~= 0
+end
+
+function M.isLink(path)
+  return bit.band(M.attrs(path) or 0, 0x400) ~= 0
+end
+
+function M.isFile(path)
+  local a = M.attrs(path)
+  return a ~= nil and bit.band(a, 0x10) == 0
+end
+
+function M.list(path)
+  assert(not path:find('%z'), 'chemin invalide')
+  local names, data = {}, ffi.new('whk_test_find')
+  local handle = win.FindFirstFileA(path .. '\\*', data)
+  if handle == INVALID then return names end
+  repeat
+    local name = ffi.string(data.name)
+    if name ~= '.' and name ~= '..' then names[#names + 1] = name end
+  until win.FindNextFileA(handle, data) == 0
+  win.FindClose(handle)
+  return names
 end
 
 function M.install()
-  platform.set({
-    dirExists = function(p)
-      local h = io.popen('if exist ' .. q(p .. '\\*') .. ' (echo 1) else (echo 0)')
-      local r = h and h:read('*l')
-      if h then
-        h:close()
-      end
-      return r == '1'
-    end,
-    exists = function(p)
-      local f = io.open(p, 'rb')
-      if f then
-        f:close()
-        return true
-      end
-      return false
-    end,
-    listDir = function(p)
-      local out = list(p, '')
-      return out
-    end,
-  })
+  platform.set({ dirExists = M.isDir, exists = M.isFile, isLink = M.isLink, listDir = M.list })
 end
 
 return M

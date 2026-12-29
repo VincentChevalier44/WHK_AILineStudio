@@ -17,7 +17,6 @@ local d10 = require('src/core/diagnostics/d10')
 local d12 = require('src/core/diagnostics/d12')
 local d13 = require('src/core/diagnostics/d13')
 local fixes = require('src/core/fixes/init')
-local hedit = require('src/core/fixes/hints_edit')
 local f06 = require('src/core/fixes/f06')
 local f07 = require('src/core/fixes/f07')
 local f10 = require('src/core/fixes/f10')
@@ -277,8 +276,7 @@ end
 
 return function(test)
   ------------------------------------------------------------------------------------------------ F06
-  -- Consigne au profil visé : VALUE × vitesse ≤ profil sur toute la zone, zone = points ralentis.
-  local function checkF06Value(p, ctx, diff)
+  local function checkF06Value(p, ctx, diff, nb)
     local line = ctx.fast
     local v = d06.cleanSpeeds(line)
     local cats = f06.categories(p)
@@ -289,128 +287,65 @@ return function(test)
     end
     local idx = f06.span(line, p.where.sFrom, p.where.sTo, f06.EXTEND_M)
     local vt = f06.target(line, idx, v, aLong, dMax)
-    t.ok(diff.value >= hints.UI_VALUE_MIN and diff.value <= hints.UI_VALUE_MAX, 'VALUE bornée ' .. diff.value)
-    for k, i in ipairs(idx) do
-      local inZone = line:forward(diff.sFrom, line.s[i]) <= line:forward(diff.sFrom, diff.sTo) + 1e-6
-      if vt[k] < v[i] * (1 - f06.REDUCE_RATIO_EPS) then
-        t.ok(inZone, 'point ralenti hors zone ' .. i)
-        if not diff.clamped then
-          t.ok(diff.value * v[i] <= vt[k] + 1e-9, 'VALUE × v ≤ profil au point ' .. i)
-        end
+    local changed=0
+    for k,i in ipairs(idx) do
+      local after=nb.fast.extra[i].v[F.speed]
+      if vt[k]<v[i]*(1-f06.REDUCE_RATIO_EPS) then
+        t.ok(after<=vt[k]+0.00001,'dépassement du profil corrigé')
+        changed=changed+1
+      end
+    end
+    t.ok(changed>0)
+    t.eq(diff.files[1],'fast_lane')
+    sameOutside(line.doc,nb.fast,line,diff.sFrom,diff.sTo,'F06')
+    for i=0,line.n-1 do
+      local v0,v1=line.doc.extra[i].v,nb.fast.extra[i].v
+      t.ok(v1[F.speed]>0 and v1[F.speed]<=v0[F.speed])
+      for _,f in pairs(F) do
+        if f~=F.speed then t.eq(v1[f],v0[f]) end
       end
     end
   end
 
-  test('F06 : consigne de zone au profil du modèle, entrée intacte, annulable', function()
-    local doc = docOf(accelPts())
-    local text = '; virage 1\n[HINT_0]\nSTART=0.900\nEND=0.950\nVALUE=0.80\n\n[BRAKEHINT_0]\nSTART=0.1\nEND=0.2\n'
-      .. 'VALUE=0.9\n\n[DANGER_0]\nSTART=0.3\nEND=0.31\nLEFT=1\nRIGHT=0\n'
-    local bundle = { fast = doc, hints = hints.read(text) }
-    local ctx = ctxFor(bundle, ALL)
-    local p = only(d06.check(bundle, ctx), 'D06')
-    local nb, diff = applyFix(f06, bundle, p, ctx)
-    t.ok(nb, 'appliquée')
-    t.eq(diff.files[1], 'ai_hints')
-    t.ok(nb.fast == bundle.fast, 'fast_lane partagée')
-    checkF06Value(p, ctx, diff)
-    -- Reste intact : le fichier d'origine est un préfixe exact du résultat (une section ajoutée à la fin).
-    local out = hints.write(nb.hints)
-    t.eq(out:sub(1, #text), text, 'sections existantes identiques octet pour octet')
-    local list = hintList(nb.hints)
-    t.eq(#list, 2)
-    t.near(list[1].start, hedit.fraction(ctx.fast, diff.sFrom), 1e-12)
-    t.near(list[1].finish, hedit.fraction(ctx.fast, diff.sTo), 1e-12)
-    t.eq(list[1].value, diff.value)
-    t.ok(diff.value < 1 and diff.value > 0.8, 'VALUE ' .. diff.value)
-    hintsClean(nb.hints, ctx.fast)
-    -- La zone couvre le passage signalé par D06.
-    t.ok(ctx.fast:forward(p.where.sFrom, diff.sFrom) < 20, 'début de zone ' .. diff.sFrom)
-    -- Contrat : le passage couvert par la consigne reste signalé, rétrogradé en conseil sans correction (T-04).
-    local ctx2 = ctxFor(nb, ALL, {}, nil, { fast = bundle.fast })
-    local r2 = diagnostics.run(nb, ctx2, nil, { 'D06', 'D07', 'D12' })
-    for _, q in ipairs(r2.problems) do
-      t.eq(q.id, 'D06', 'aucun nouveau problème')
-      t.near(q.where.sFrom, p.where.sFrom, 1e-9, 'même passage')
-      t.eq(q.severity, 'advice', 'couvert par la consigne')
-      t.eq(q.fixId, nil)
-      t.eq(q.detail.key, 'diag.common.hintCovered')
+  test('F06 : profil de vitesse directement dans la ligne, consignes intactes',function()
+    local doc=docOf(accelPts())
+    local bundle={fast=doc,hints=hints.read('[HINT_0]\nSTART=0.1\nEND=0.3\nVALUE=0.80\n')}
+    local ctx=ctxFor(bundle,ALL)
+    local p=only(d06.check(bundle,ctx),'D06')
+    local nb,diff=applyFix(f06,bundle,p,ctx)
+    t.eq(nb.hints,bundle.hints)
+    checkF06Value(p,ctx,diff,nb)
+    t.eq(#d06.check(nb,ctxFor(nb,ALL)),0)
+    checkUndo(bundle,nb)
+    local half=applyFix(f06,bundle,p,ctx,0.5)
+    local changed=false
+    for i=0,doc.n-1 do
+      local h=half.fast.extra[i].v[F.speed]
+      local full=nb.fast.extra[i].v[F.speed]
+      t.ok(h>=full-1e-5 and h<=doc.extra[i].v[F.speed])
+      if h>full then changed=true end
     end
-    t.ok(#r2.problems > 0)
-    checkUndo(bundle, nb)
-    -- Intensité 0,5 : VALUE à mi-chemin de 1.
-    local half = applyFix(f06, bundle, p, ctx, 0.5)
-    local hv = hintList(half.hints)[1].value
-    t.ok(hv > diff.value and hv < 1, 'intensité ' .. hv)
-    -- Sans consignes au départ (fichier absent) : créé à la première consigne.
-    local empty = { fast = doc, hints = hints.read(nil) }
-    local ne = applyFix(f06, empty, p, ctx)
-    t.eq(#hintList(ne.hints), 1)
-    t.eq(ne.hints.existed, false, 'fichier encore à créer')
+    t.ok(changed)
+    refused(nil,select(2,f06.apply(bundle,p,ctx,0)),'fix.F06.nothing')
   end)
 
-  test('F06 : chevauchement (la plus basse l’emporte), fusion, consignes invalides', function()
-    local doc = docOf(accelPts())
-    local bundle = { fast = doc, hints = hints.read('') }
-    local ctx = ctxFor(bundle, ALL)
-    local p = only(d06.check(bundle, ctx), 'D06')
-    local _, ref = f06.apply(bundle, p, ctx, 1)
-    local a, b = hedit.fraction(ctx.fast, ref.sFrom), hedit.fraction(ctx.fast, ref.sTo)
-    local mid = hedit.roundFraction((a + b) / 2)
-    -- Zone plus haute (1,05) au milieu : coupée en deux, la nouvelle consigne passe.
-    local hi = ('[HINT_0]\nSTART=%s\nEND=%s\nVALUE=1.05\n'):format(hints.fmt(mid - 0.005, 6), hints.fmt(mid + 0.1, 6))
-    local nb = applyFix(f06, { fast = doc, hints = hints.read(hi) }, p, ctx)
-    local list = hintList(nb.hints)
-    hintsClean(nb.hints, ctx.fast)
-    t.eq(#list, 2, 'zone haute raccourcie, nouvelle zone entière')
-    t.eq(list[1].value, ref.value)
-    t.eq(list[1].start, a)
-    t.eq(list[2].value, 1.05)
-    t.eq(list[2].start, b)
-    -- Zone plus basse (0,7) au milieu : elle garde sa place, la nouvelle consigne est découpée autour.
-    local lo = ('[HINT_0]\nSTART=%s\nEND=%s\nVALUE=0.7\n'):format(hints.fmt(mid - 0.005, 6), hints.fmt(mid + 0.005, 6))
-    local nl = applyFix(f06, { fast = doc, hints = hints.read(lo) }, p, ctx)
-    list = hintList(nl.hints)
-    hintsClean(nl.hints, ctx.fast)
-    t.eq(#list, 3)
-    t.eq(list[2].value, 0.7)
-    t.eq(list[1].value, ref.value)
-    t.eq(list[3].value, ref.value)
-    t.eq(hints.zonesOf(nl.hints, 'HINT')[1].raw.START, hints.fmt(mid - 0.005, 6), 'zone basse intacte')
-    -- Zone de même valeur qui touche la nouvelle : prolongée (fusion), pas de section ajoutée.
-    local same = ('[HINT_0]\nSTART=%s\nEND=%s\nVALUE=%s\n'):format(hints.fmt(b, 6), hints.fmt(b + 0.01, 6), ref.value)
-    local nf = applyFix(f06, { fast = doc, hints = hints.read(same) }, p, ctx)
-    list = hintList(nf.hints)
-    t.eq(#list, 1, 'fusion')
-    t.eq(list[1].start, a)
-    t.near(list[1].finish, b + 0.01, 1e-9)
-    -- Une zone plus basse couvre tout le passage : rien à faire.
-    local cover = '[HINT_0]\nSTART=0\nEND=0.99\nVALUE=0.6\n'
-    local nc, why = f06.apply({ fast = doc, hints = hints.read(cover) }, p, ctx, 1)
-    refused(nc, why, 'fix.F06.covered')
-    -- Consignes existantes incohérentes : refus (F12 d'abord).
-    nc, why = f06.apply({ fast = doc, hints = hints.read('[HINT_0]\nSTART=0.9\nEND=0.1\nVALUE=0.9\n') }, p, ctx, 1)
-    refused(nc, why, 'fix.F06.hintsInvalid')
-    -- Accélération démesurée : VALUE bornée à 0,80, signalée.
-    local wild = docOf(withSpeeds(stadium(), {
-      { 0, 15 },
-      { 200, 15 },
-      { 260, vAfter(15, 30, 60) },
-      { 900, vAfter(15, 30, 60) },
-      { 'end', 15 },
+  test('F06 : lot, chevauchement, vitesse extrême et entrée absente',function()
+    local wild=docOf(withSpeeds(stadium(),{
+      {0,15},{200,15},{260,vAfter(15,30,60)},{900,vAfter(15,30,60)},{'end',15},
     }))
-    local wb = { fast = wild, hints = hints.read('') }
-    local wctx = ctxFor(wb, { touring = true })
-    local wp = only(d06.check(wb, wctx), 'D06')
-    local nw, wd = applyFix(f06, wb, wp, wctx)
-    t.ok(nw)
-    t.eq(wd.value, hints.UI_VALUE_MIN)
-    t.eq(wd.clamped, true)
-    -- Sans ligne : refus.
-    local r0, w0 = f06.apply({ hints = hints.read('') }, p, ctxFor({}, ALL), 1)
-    refused(r0, w0, 'fix.F06.noFast')
+    local wb={fast=wild,hints=hints.read('')}
+    local wctx=ctxFor(wb,{touring=true})
+    local wp=only(d06.check(wb,wctx),'D06')
+    local nw,wd=applyFix(f06,wb,wp,wctx)
+    checkF06Value(wp,wctx,wd,nw)
+    local again,_,done=f06.batch(wb,{wp,wp},wctx,1)
+    t.eq(#done,1)
+    sameBytes(bytesOf(nw),bytesOf(again))
+    local r0,w0=f06.apply({},wp,ctxFor({},ALL),1)
+    refused(r0,w0,'fix.F06.noFast')
   end)
 
-  test('F06 : passage à travers la ligne de départ → zone découpée en deux', function()
+  test('F06 : correction à travers la ligne de départ',function()
     local pts = accelPts()
     local rot = rotate(pts, math.floor(215 / STEP))
     local doc = docOf(rot)
@@ -420,14 +355,9 @@ return function(test)
     t.ok(p.where.sFrom > p.where.sTo, 'passage qui traverse le point 0')
     local nb, diff = applyFix(f06, bundle, p, ctx)
     t.ok(diff.sFrom > diff.sTo, 'zone qui traverse le point 0')
-    local list = hintList(nb.hints)
-    t.eq(#list, 2, 'deux morceaux')
-    t.eq(list[1].start, 0)
-    t.eq(list[2].finish, 1)
-    t.eq(list[1].value, list[2].value)
-    hintsClean(nb.hints, ctx.fast)
-    checkF06Value(p, ctx, diff)
-    t.ok(hints.write(nb.hints):find('[MAXSPEED_0]\nSTART=0.5\nEND=0.6\nVALUE=250\n', 1, true), 'MAXSPEED intacte')
+    t.eq(nb.hints,bundle.hints)
+    checkF06Value(p,ctx,diff,nb)
+    t.eq(#d06.check(nb,ctxFor(nb,ALL)),0)
     checkUndo(bundle, nb)
   end)
 

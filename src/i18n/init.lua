@@ -1,12 +1,12 @@
 -- Traductions (PDR §15.4, §18).
--- Langues intégrées : anglais (référence, non désinstallable) et français (éditeur de l'app : WHK Racing).
+-- L’anglais est la référence intégrée. Le français est distribué séparément.
 -- Autres langues : packs JSON téléchargés, validés clé par clé (clés connues, valeurs texte, tailles bornées),
 -- jamais exécutés. Une clé absente d'une langue retombe sur l'anglais, puis sur la clé elle-même.
 local M = {}
 
 M.MAX_VALUE = 600 -- octets par traduction
 M.MAX_PACK = 512 * 1024 -- octets par pack
-M.BUILTIN = { 'en', 'fr' }
+M.BUILTIN = { 'en' }
 
 -- Domaines : un fichier par domaine dans src/i18n/<langue>/<domaine>.lua.
 M.DOMAINS = {
@@ -14,13 +14,11 @@ M.DOMAINS = {
   'import',
   'backup',
   'diagnostics',
-  'fixes',
   'editor',
   'save',
   'ontrack',
   'settings',
   'about',
-  'track',
   'langs',
   'update',
   'shortcuts',
@@ -30,8 +28,11 @@ for i = 1, 17 do
   M.DOMAINS[#M.DOMAINS + 1] = ('diag/d%02d'):format(i)
 end
 for i = 1, 17 do
-  M.DOMAINS[#M.DOMAINS + 1] = ('fix/f%02d'):format(i)
+  if i~=11 and i~=14 and i~=16 then M.DOMAINS[#M.DOMAINS + 1] = ('fix/f%02d'):format(i) end
 end
+-- D21 / F21 (bords élargis au-delà de la piste, 22/12/2026).
+M.DOMAINS[#M.DOMAINS + 1] = 'diag/d21'
+M.DOMAINS[#M.DOMAINS + 1] = 'fix/f21'
 
 local tables = {} -- langue -> table plate
 local active = 'en'
@@ -43,6 +44,11 @@ local function loadBuiltin(lang)
     if ok and type(mod) == 'table' then
       for k, v in pairs(mod) do
         t[k] = v
+      end
+    else
+      local logOK,log=pcall(require,'src/core/log')
+      if logOK and type(log)=='table' and log.warn then
+        log.warn('i18n.domain',{lang=lang,domain=d,detail=tostring(mod)})
       end
     end
   end
@@ -103,6 +109,7 @@ M.MAX_NAME = 40 -- octets, nom de la langue écrit dans le pack (« Italiano »)
 ---@field name string?       -- nom de la langue dans cette langue
 ---@field version string?    -- x.y.z
 ---@field strings table<string,string>  -- traductions validées
+---@field supersedes table<string,boolean>?  -- empreintes des éditions officielles
 ---@field rejected integer   -- entrées écartées par validate
 
 local function isBuiltin(lang)
@@ -151,10 +158,21 @@ function M.parsePack(text, strict)
     return nil, 'strings'
   end
   local clean, rejected = M.validate(data.strings)
+  if not next(clean) then return nil, 'keys', tostring(rejected) end
   if strict and rejected > 0 then
     return nil, 'keys', tostring(rejected)
   end
-  return { lang = lang, name = name, version = version, strings = clean, rejected = rejected }
+  local prev, source = nil, data.supersedes
+  if type(source)=='string' then source={source} end
+  if type(source)=='table' and #source<=16 then
+    for _,hash in ipairs(source) do
+      if type(hash)=='string' and #hash==64 and hash:match('^[0-9a-f]+$') then
+        prev=prev or {}
+        prev[hash]=true
+      end
+    end
+  end
+  return { lang=lang, name=name, version=version, strings=clean, rejected=rejected, supersedes=prev }
 end
 
 local meta = {} -- langue de pack chargée -> { name, version }
@@ -167,9 +185,23 @@ function M.loadPack(text)
   if not pack then
     return nil, e == 'size' and 'pack trop gros' or e == 'lang' and 'code de langue invalide' or 'pack illisible'
   end
+  return M.activatePack(pack)
+end
+
+-- Le contenu a déjà été filtré par parsePack.
+function M.activatePack(pack)
   tables[pack.lang] = pack.strings
   meta[pack.lang] = { name = pack.name, version = pack.version }
   return pack.lang, pack.rejected
+end
+
+-- La version sur disque reste affichée jusqu’à l’installation explicite.
+function M.supplementPack(pack,stock)
+  local target=meta[pack.lang] and tables[pack.lang]
+  if not target then return end
+  for key,value in pairs(pack.strings) do
+    if stock or target[key]==nil then target[key]=value end
+  end
 end
 
 ---Retire de la mémoire une langue de pack (désinstallation). Les langues intégrées ne sont jamais retirées ; la

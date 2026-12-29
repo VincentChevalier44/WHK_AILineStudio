@@ -67,37 +67,6 @@ local function httpGet(url, headers, cb)
   return true
 end
 
--- Zip en mémoire : io.scanZip (l. 4454) et io.loadFromZip (l. 4436) acceptent les données du zip au lieu d'un nom
--- de fichier (usage de SpotterEngineer, src/remote.lua). io.extractFromZipAsync n'est pas utilisé : chaque entrée
--- est lue puis écrite par le noyau, qui vérifie chaque chemin (paths.assertInside).
-local function zipList(data)
-  if not has(io, 'scanZip') then
-    return nil, 'io.scanZip : non disponible'
-  end
-  local list, e = call('io.scanZip', io.scanZip, data)
-  if type(list) ~= 'table' then
-    return nil, e or 'zip illisible'
-  end
-  local out = {}
-  for _, name in ipairs(list) do
-    if type(name) == 'string' then
-      out[#out + 1] = name
-    end
-  end
-  return out
-end
-
-local function zipRead(data, entry)
-  if not has(io, 'loadFromZip') then
-    return nil, 'io.loadFromZip : non disponible'
-  end
-  local text, e = call('io.loadFromZip', io.loadFromZip, data, entry)
-  if type(text) ~= 'string' then
-    return nil, e or ('entrée illisible : ' .. tostring(entry))
-  end
-  return text
-end
-
 -- Attributs d'un fichier (io.getAttributes) : table ou structure FFI selon la version de CSP ; champ lu sous pcall.
 local function attrsOf(p)
   if not has(io, 'getAttributes') then
@@ -322,8 +291,6 @@ function M.impl()
       end
     end,
     httpGet = httpGet,
-    zipList = zipList,
-    zipRead = zipRead,
     -- ac.pauseFilesWatching (l. 15578) : CSP recharge l'app quand ses fichiers changent ; la copie d'une mise à
     -- jour la suspend (rétablie seule par CSP au bout de quelques secondes, ou par pauseWatching(false)).
     pauseWatching = function(paused)

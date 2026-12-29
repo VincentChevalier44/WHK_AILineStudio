@@ -168,6 +168,7 @@ function M.read(h, want)
       end
     end
     local meshes, seen = {}, 0
+    local anchors,marks,doors = {},{},{}
     local partial
     local function node(parent, depth)
       if depth > M.MAX_DEPTH then
@@ -175,8 +176,14 @@ function M.read(h, want)
       end
       local cls = r.i32()
       local name = r.str()
+      local offset=r.pos()-#name+1
       local nch = r.count('enfants')
-      r.u8()
+      local activeOffset=r.pos()+1
+      local active=r.u8()
+      local mark,w,l=name:match('^WHK_GRID_(%d+)_(%d+)_(%d+)$')
+      if cls==2 and mark and active==1 then
+        marks[tonumber(mark)]={activeOffset=activeOffset,width=tonumber(w)/100,length=tonumber(l)/100}
+      end
       local m = parent
       seen = seen + 1
       if seen % M.YIELD_EVERY == 0 then
@@ -184,6 +191,15 @@ function M.read(h, want)
       end
       if cls == 1 then
         m = mul(r.f32s(16), parent)
+        if active==1 and name:upper():match('GARAGE[_%- ]*%d+$') then
+          doors[#doors+1]={x=m[13],y=m[14],z=m[15]}
+        end
+        if name:match("^WHK_SC_ADD_%d+$") or name:match("^WHK_SC_PIT_%d+$") or name:match("^AC_AB_START_[LR]$")
+          or name:match("^AC_AB_FINISH_[LR]$") or name:match("^AC_PIT_%d+$") or name:match("^AC_START_%d+$")
+            or name:match("^AC_TIME_%d+_[LR]$") then
+          if anchors[name] then partial='duplicate '..name end
+          anchors[name] = {x=m[13],y=m[14],z=m[15],fx=m[9],fz=m[11],matrix=m,offset=offset}
+        end
       elseif cls == 2 then
         r.skip(3)
         local nv = r.count('sommets')
@@ -237,7 +253,11 @@ function M.read(h, want)
       return true
     end
     node(IDENTITY, 0)
-    return { meshes = meshes, partial = partial }
+    for i,a in pairs(marks) do
+      local p=anchors['AC_START_'..i]
+      if p then p.painted,p.width,p.length=true,a.width,a.length end
+    end
+    return { meshes = meshes, partial = partial, anchors = anchors, marks=marks, doors=doors }
   end)
   if not ok then
     return nil, tostring(res)

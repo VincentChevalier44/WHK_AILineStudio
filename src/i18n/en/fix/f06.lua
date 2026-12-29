@@ -1,6 +1,7 @@
 -- F06 Vitesses réalistes : textes anglais (référence).
 return {
-  ['fix.F06.desc'] = 'Adds a speed hint (ai_hints.ini) over the passage where the recorded speed accelerates faster than the reference car can, so that the AI speed follows the estimated profile. The value is the lowest ratio between the estimated and the recorded speed in the zone, kept within the editor limits; it never overlaps another hint. Estimate: the track test is the reference.',
+  ['fix.F06.auto'] = 'Correct automatically',
+  ['fix.F06.desc'] = 'Automatically corrects recorded speeds in fast_lane.ai using estimated reference car capabilities, without changing the racing line. Confirm the result on track.',
   ['fix.F06.noFast'] = 'The racing line is missing: the hint position cannot be computed.',
   ['fix.F06.noSpeed'] = 'The racing line has no recorded speed.',
   ['fix.F06.hintsInvalid'] = 'The existing hints are inconsistent: repair them first (hint check), then apply this fix.',

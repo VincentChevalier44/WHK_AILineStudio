@@ -7,17 +7,27 @@ local paths = require('src/core/paths')
 local platform = require('src/core/platform')
 local spline = require('src/core/spline_io')
 
+local utf8Text = require('src/core/utf8_text')
+local json = require('src/core/json')
 local M = {}
+
+-- Les caches CSP et les enregistrements en attente appartiennent au tracé d'origine.
+M.AI_AUX={'fast_lane.ai.candidate','pit_lane.ai.candidate','fast_lane_payloads.bin','pit_lane_payloads.bin'}
+local aux={}
+for _,file in ipairs(M.AI_AUX) do aux[file]=true end
+function M.isAIAux(relative,name)
+  if not aux[name:lower()] then return false end
+  return ('\\'..relative:lower()):match('\\ai\\[^\\]+$')~=nil
+end
 
 M.MAX_UI_JSON = 256 * 1024 -- octets lus dans ui_track.json
 M.MAX_NAME = 120 -- octets du nom affiché
-M.PIT_SPEED_DEFAULT_KMH = 80 -- §7 : valeur par défaut si la session ne la donne pas (V-08)
+M.PIT_SPEED_DEFAULT_KMH = require('src/core/diagnostics/d13').DEFAULT_LIMIT_KMH
 M.MAX_AI_BYTES = 768 * 1024 * 1024 -- octets : .ai plus gros jamais lu (Isle of Man, le plus gros connu : 151 Mo)
 M.MAX_INI_BYTES = 1024 * 1024 -- octets : ai_hints.ini ou drs_zones.ini plus gros jamais lu (quelques Ko en pratique)
 M.MAX_LINE_KM = 20 -- §17 : au-delà, avertissement « ligne > 20 km »
 
--- Lit un champ texte de ui_track.json sans décoder tout le JSON : beaucoup de fichiers de mods ne sont pas du JSON
--- strict (virgules finales, commentaires). Seuls \" \\ \/ et \uXXXX (BMP) sont décodés.
+-- Repli pour les fichiers de mods dont certaines parties ne sont pas du JSON.
 local function jsonField(text, field)
   -- Lecture caractère par caractère jusqu'au guillemet fermant non échappé : un motif « .-[^\\]" » prenait, pour
   -- une valeur vide, le texte du champ suivant (J9 m8) et manquait une valeur finie par « \\ ».
@@ -39,30 +49,38 @@ local function jsonField(text, field)
   if i > n then
     return nil
   end
-  local v = text:sub(e + 1, i - 1)
-  v = v:gsub('\\u(%x%x%x%x)', function(h)
-    local cp = tonumber(h, 16)
-    if cp < 0x80 then
-      return string.char(cp)
-    elseif cp < 0x800 then
-      return string.char(0xC0 + math.floor(cp / 64), 0x80 + cp % 64)
-    end
-    return string.char(0xE0 + math.floor(cp / 4096), 0x80 + math.floor(cp / 64) % 64, 0x80 + cp % 64)
-  end)
-  v = v:gsub('\\(["\\/])', '%1'):gsub('%c', ' ')
-  if #v > M.MAX_NAME then
-    v = v:sub(1, M.MAX_NAME)
-    -- Ne pas couper un caractère UTF-8.
-    while #v > 0 and v:byte(#v) >= 0x80 and v:byte(#v) < 0xC0 do
-      v = v:sub(1, -2)
-    end
-    if #v > 0 and v:byte(#v) >= 0xC0 then
-      v = v:sub(1, -2)
-    end
-  end
-  return v
+  local raw = text:sub(e, i):gsub('%c', ' ')
+  return utf8Text.display(json.decode(raw), M.MAX_NAME)
 end
 M.jsonField = jsonField
+
+local function quantity(value, distance)
+  if type(value) ~= 'number' and type(value) ~= 'string' then return nil end
+  local s = tostring(value):lower():gsub('%s', ''):gsub('\194\160', ''):gsub(',', '.')
+  local digits, unit = s:match('^(%d+%.?%d*)(%a*)$')
+  if not digits or (not distance and unit ~= '') then return nil end
+  local n = tonumber(digits)
+  if not n then return nil end
+  if unit == 'km' or unit == 'kilometers' or unit == 'kilometres' then
+    n = n * 1000
+  elseif unit == 'mi' or unit == 'mile' or unit == 'miles' then
+    n = n * 1609.344
+  elseif unit ~= '' and unit ~= 'm' then
+    return nil
+  elseif distance and n < 100 and digits:match('%.%d%d%d$') then
+    -- Même convention que Content Manager : 5.543m (Sepang), 60,720m et 3.602 (Laguna Seca).
+    n = n * 1000
+  end
+  if n > 1000000 or (not distance and n % 1 ~= 0) then return nil end
+  return n
+end
+
+local function openRoute(s)
+  if type(s) ~= 'string' then return false end
+  local key = s:lower():gsub('[%s_%-]', '')
+  return key == 'a2b' or key == 'atob' or key == 'p2p' or key == 'pointtopoint'
+    or key == 'drag' or key == 'dragstrip' or key == 'hillclimb' or key == 'downhill'
+end
 
 local function readUi(path)
   local size = platform.fileSize(path)
@@ -73,15 +91,36 @@ local function readUi(path)
   if not text then
     return nil
   end
-  if text:sub(1, 3) == '\239\187\191' then
-    text = text:sub(4)
+  local doc = json.trackMetadata(text)
+  local function field(key)
+    if doc then return utf8Text.display(doc[key], M.MAX_NAME) end
+    return jsonField(text, key)
+  end
+  local function number(key)
+    local value
+    if doc then value = doc[key]
+    else value = field(key) or text:match('"' .. key .. '"%s*:%s*([%d%.]+)') end
+    return quantity(value, key == 'length')
+  end
+  local run = field('run')
+  local open = openRoute(run)
+  if doc then
+    if type(doc.tags) == 'table' then
+      for _, tag in ipairs(doc.tags) do
+        if openRoute(tag) then open = true; break end
+      end
+    end
+  else
+    local tags = text:match('"tags"%s*:%s*%[([^%]]*)%]') or ''
+    for tag in tags:gmatch('"([^"]+)"') do
+      if openRoute(tag) then open = true; break end
+    end
   end
   return {
-    name = jsonField(text, 'name'),
-    length = tonumber(jsonField(text, 'length') or ''),
-    pitboxes = tonumber(jsonField(text, 'pitboxes') or ''),
-    run = jsonField(text, 'run'),
-    country = jsonField(text, 'country'),
+    pointToPoint = open,
+    city = field('city'), author = field('author'),
+    name = field('name'), length = number('length'),
+    pitboxes = number('pitboxes'), run = run, country = field('country'),
   }
 end
 
@@ -157,7 +196,7 @@ function M.layouts(circuitDir)
     if sub and platform.dirExists(sub) then
       local ui = readUi(paths.join(sub, 'ui_track.json'))
       local ldir = paths.join(circuitDir, n)
-      if ui and ldir and platform.dirExists(ldir) then
+      if ldir and platform.dirExists(ldir) and ui then
         out[#out + 1] = layoutInfo(circuitDir, circuit, n, ui)
       end
     end
@@ -229,17 +268,19 @@ end
 ---Tous les tracés installés (dossier content/tracks).
 ---@param tracksDir string
 ---@return scan.Layout[]
-function M.listAll(tracksDir)
+function M.listAll(tracksDir,job)
   local base = paths.normalize(tracksDir)
   local out = {}
   if not base then
     return out
   end
-  local names = platform.listDir(base) or {}
+  local names,reason = platform.listDir(base)
+  names=names or {}
   table.sort(names, function(a, b)
     return a:lower() < b:lower()
   end)
-  for _, n in ipairs(names) do
+  for i,n in ipairs(names) do
+    if job then job:report(i/math.max(1,#names),'import.scanning') end
     local d = paths.join(base, n)
     if d and platform.dirExists(d) then
       platform.yield()
@@ -248,7 +289,7 @@ function M.listAll(tracksDir)
       end
     end
   end
-  return out
+  return out,#names,reason
 end
 
 ---Un dossier choisi par l'utilisateur (« Autre dossier… ») est-il un tracé valide ? Il doit contenir ai/ ou
@@ -335,7 +376,7 @@ end
 ---@field game table             -- éléments issus du jeu (nœuds, bords, limite stands)
 ---@field warnings string[]
 
-local function loadSpline(info)
+local function loadSpline(info, ideal)
   platform.yield()
   if not info.exists then
     return nil, { code = 'E_ABSENT', message = 'fichier absent' }
@@ -349,6 +390,7 @@ local function loadSpline(info)
   if not data then
     return nil, { code = 'E_READ', message = 'lecture impossible (' .. tostring(e) .. ')' }
   end
+  if ideal then return spline.readIdeal(data) end
   return spline.read(data)
 end
 
@@ -356,12 +398,73 @@ end
 ---@param layout scan.Layout
 ---@param game table?   -- { pits = {..}, starts = {..}, timing = {..}, pitSpeedKmh = n, edges = fn }
 ---@return scan.Loaded
-function M.load(layout, game)
+-- A list preview needs counts, never the full spatial grid or a second
+-- persistent copy of every spline. The import still checks every field.
+local function summary(info, ideal)
+  if not info.exists then return nil,{code='E_ABSENT'} end
+  local h=platform.openRead(info.path)
+  if not h then return nil,{code='E_READ'} end
+  local ok,doc=pcall(function()
+    local raw=h.read(16)
+    if not raw or #raw~=16 then return nil end
+    local r=require('src/core/binio').reader(raw)
+    local ver,n=r:i32(),r:i32()
+    local stride = ideal and spline.idealStride(ver)
+    if stride then
+      if n < spline.MIN_POINTS or n > spline.MAX_POINTS or h.size ~= 12 + n * stride then return nil end
+      return { n = n, legacy = true, version = ver }
+    end
+    if ver~=spline.VERSION then return {unsupported=true} end
+    if n<spline.MIN_POINTS or n>spline.MAX_POINTS or h.size<24+n*92 or h.size>M.MAX_AI_BYTES then return nil end
+    local length
+    h.seek(16+(n-1)*20)
+    local last=h.read(20)
+    if last and #last==20 then
+      local reader=require('src/core/binio').reader(last)
+      reader.pos=12
+      local meters=reader:f32()
+      if meters>0 and meters<1e6 then length=meters end
+    end
+    return {n=n,length=length}
+  end)
+  h.close()
+  if not ok or not doc then return nil,{code='E_READ'} end
+  if doc.unsupported then return nil,{code='E_VERSION'} end
+  return doc
+end
+
+function M.load(layout, game, preview)
+  local readSpline=preview and summary or loadSpline
+  -- Refresh file inventory after a new spline or DRS file has been saved.
+  for _,info in pairs(layout.files) do
+    info.size=platform.fileSize(info.path); info.exists=info.size~=nil
+  end
+  layout.hasLine=layout.files.fast_lane.exists
   local r = { layout = layout, warnings = {}, game = game or {} }
-  r.fast, r.fastError = loadSpline(layout.files.fast_lane)
-  r.pit, r.pitError = loadSpline(layout.files.pit_lane)
+  if layout.dir then
+    for _,file in ipairs(M.AI_AUX) do
+      local path=paths.join(layout.dir,'ai',file)
+      if path and platform.fileSize(path) then r.hasAIAux=true;break end
+    end
+  end
+  r.fast, r.fastError = readSpline(layout.files.fast_lane)
+  r.pit, r.pitError = readSpline(layout.files.pit_lane)
   if layout.files.ideal_line.exists then
-    r.ideal, r.idealError = loadSpline(layout.files.ideal_line)
+    r.ideal, r.idealError = readSpline(layout.files.ideal_line, true)
+  end
+  -- Certaines variantes Tourist sont balisées A2B mais leur ligne IA forme une
+  -- vraie boucle. Le marqueur exige aussi des extrémités distantes.
+  local function markRoute(doc)
+    if not doc then return end
+    local a, b = doc.points[0], doc.points[doc.n - 1]
+    local maxGap = require('src/core/diagnostics/d01').GAP_MAX_M
+    if (a.x-b.x)^2 + (a.y-b.y)^2 + (a.z-b.z)^2 > maxGap^2 then
+      doc.pointToPoint = true
+    end
+  end
+  if not preview and layout.ui and layout.ui.pointToPoint then
+    markRoute(r.fast)
+    markRoute(r.ideal)
   end
   local function readIni(info)
     if not info.exists then
@@ -385,10 +488,17 @@ function M.load(layout, game)
   if he then
     r.hints.existed = true
   end
-  -- drs_zones.ini n'est jamais écrit : illisible ou trop gros, il est simplement ignoré.
-  r.drs = drs.read((readIni(layout.files.drs_zones)))
-  r.pitSpeedKmh = (game and game.pitSpeedKmh) or M.PIT_SPEED_DEFAULT_KMH
-  r.pitSpeedKnown = (game and game.pitSpeedKmh) ~= nil
+  -- Les zones illisibles sont protégées en écriture.
+  local dt, de = readIni(layout.files.drs_zones)
+  r.drs, r.drsDoc, r.drsError = drs.read(dt), hints.read(dt), de
+  if not preview then
+    local ok,sections=pcall(require('src/core/layout_audit').sections,layout)
+    r.sections=ok and sections or {}
+  end
+  r.pitSpeedKmh, r.pitSpeedKnown = require('src/core/diagnostics/d13').limit({
+    pitSpeedKmh = game and game.pitSpeedKmh,
+    pitSpeedKnown = game and game.pitSpeedKnown ~= false,
+  })
   return r
 end
 

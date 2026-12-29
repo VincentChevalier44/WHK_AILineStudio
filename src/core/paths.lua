@@ -192,19 +192,7 @@ function M.safeName(name, maxLen)
     return nil
   end
   local s = name:gsub('[%c<>:"/\\|%?%*]', '_'):gsub('^[%s%.]+', ''):gsub('[%s%.]+$', '')
-  s = s:sub(1, maxLen or 60):gsub('[%s%.]+$', '')
-  -- Ne pas couper un caractère UTF-8 en deux : retire le dernier caractère s'il est incomplet.
-  if #s > 0 and s:byte(#s) >= 0x80 then
-    local i = #s
-    while i > 1 and s:byte(i) >= 0x80 and s:byte(i) < 0xC0 do
-      i = i - 1
-    end
-    local lead = s:byte(i)
-    local need = lead >= 0xF0 and 4 or lead >= 0xE0 and 3 or lead >= 0xC0 and 2 or 1
-    if #s - i + 1 < need then
-      s = s:sub(1, i - 1):gsub('[%s%.]+$', '')
-    end
-  end
+  s = require('src/core/utf8_text').cut(s, maxLen or 60):gsub('[%s%.]+$', '')
   if s == '' or not M.checkSegment(s) then
     return nil
   end

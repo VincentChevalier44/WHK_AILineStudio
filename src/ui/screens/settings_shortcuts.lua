@@ -15,6 +15,8 @@ local t = i18n.t
 
 M.PAD = 28 -- px logiques
 M.ROW_H = 40 -- px logiques
+M.NONE_MIN_W = 46 -- px logiques : bouton « Aucun », élargi si son libellé ne tient pas
+M.NONE_PAD = 16 -- px logiques : marges intérieures du bouton (6 px de chaque côté dans widgets.button) et jeu
 M.SCOPES = { 'global', 'window', 'editor', 'pits' }
 
 local MODIFIERS = {
@@ -174,29 +176,19 @@ function M.draw(app, x, y, w, h)
         stateColor(e)
       )
       if not e.fixed then
-        local bx = x0 + cw - 196
+        local noneLabel = upper(t('shortcuts.none'))
+        local noneW = math.max(M.NONE_MIN_W, widgets.buttonWidth(noneLabel, 10.5, M.NONE_PAD))
+        local bx = x0 + cw - (92 + 4 + noneW + 4 + 46)
         if
           widgets.button('##scChange' .. e.id, upper(t('shortcuts.change')), bx, cy + 6, 92, 28, 'dark', false, 10.5)
         then
           u.capturing, u.msg = e.id, nil
         end
-        if
-          widgets.button(
-            '##scNone' .. e.id,
-            upper(t('shortcuts.none')),
-            bx + 96,
-            cy + 6,
-            46,
-            28,
-            'dark',
-            not e.combo,
-            10.5
-          )
-        then
+        if widgets.button('##scNone' .. e.id, noneLabel, bx + 96, cy + 6, noneW, 28, 'dark', not e.combo, 10.5) then
           user[e.id] = false
           saveUser(st, user)
         end
-        if widgets.button('##scDef' .. e.id, '↺', bx + 146, cy + 6, 46, 28, 'amber', not e.custom, 12) then
+        if widgets.button('##scDef' .. e.id, '↺', bx + 100 + noneW, cy + 6, 46, 28, 'amber', not e.custom, 12) then
           user[e.id] = nil
           saveUser(st, user)
         end

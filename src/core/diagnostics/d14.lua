@@ -48,6 +48,22 @@ function M.check(bundle, ctx)
     local k = kind(e)
     out[#out + 1] = problem('pit', k, k == 'absent' and 'info' or 'block', e and e.code)
   end
+  local grid=require('src/core/grid')
+  for _,key in ipairs({'fast','pit'}) do
+    local issue=grid.issue(bundle[key])
+    if issue then
+      local file=key..'_lane'
+      out[#out+1]={file=file, severity='review', fixId='F14', safe=false, metrics={issue=issue},
+        where={line=key,sFrom=0,sTo=0}, uid='D14.grid.'..file,
+        title={key='diag.D14.grid.title',params={file=file..'.ai'}},
+        detail={key='diag.D14.grid.detail'}}
+    end
+  end
+  if grid.issue(ctx.ideal) then
+    out[#out+1]={file='ideal_line', severity='info', safe=false, where={line='fast',sFrom=0,sTo=0},
+      uid='D14.grid.ideal_line', title={key='diag.D14.grid.title',params={file='ideal_line.ai'}},
+      detail={key='diag.D14.grid.ideal'}}
+  end
   return out
 end
 

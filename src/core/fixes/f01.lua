@@ -23,7 +23,7 @@ local f04 = require('src/core/fixes/f04')
 local M = {}
 
 M.BLEND_M = 20 -- m, longueur de ligne remplacée avant la fin (PDR §9)
-M.MAX_GAP_M = 100 -- m, écart ou dépassement au-delà duquel la ligne n'est pas refermée (5 × BLEND_M, sûreté)
+M.MAX_GAP_M = d01.REPAIR_MAX_M
 M.HERMITE_SAMPLES = 512 -- pas de mesure de la longueur du raccord
 M.YIELD_EVERY = 2000 -- itérations entre deux points de reprise
 
@@ -75,7 +75,7 @@ function M.apply(bundle, _p, ctx, _intensity)
   local src = bundle.fast
   local n = src.n
   local line = f04.lineOf(bundle, ctx)
-  if not d01.isOpen(line) then
+  if not line.closed or not d01.isOpen(line) then
     return nil, { key = 'fix.F01.notOpen' }
   end
   local sp = src.points

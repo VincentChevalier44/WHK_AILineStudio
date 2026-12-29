@@ -14,11 +14,11 @@ M.MAX_BYTES = 256 * 1024 -- octets : un settings.ini plus gros est ignoré (vale
 
 -- type : 'enum' (valeurs), 'int' / 'num' (min, max), 'bool', 'text' (longueur max en octets, motif Lua complet).
 M.SCHEMA = {
-  language = { 'enum', 'en', { 'en', 'fr', 'it', 'es', 'de' } },
+  language = { 'text', 'en', 2, '^[a-z][a-z]$' },
   units = { 'enum', 'metric', { 'metric', 'imperial' } },
   helpLevel = { 'enum', 'guided', { 'guided', 'expert' } },
   retention = { 'int', 10, 1, 100 }, -- versions gardées
-  refCats = { 'enum', 'gt3', { 'f1', 'gt3', 'touring', 'f1+gt3', 'gt3+touring', 'f1+touring', 'all' } },
+  refCats = { 'enum', 'gt3', { 'f1', 'gt3', 'touring', 'f1+gt3', 'gt3+touring', 'f1+touring', 'all', 'none' } },
   lineColor = { 'enum', 'speed', { 'speed', 'gold', 'white' } },
   lineWidth = { 'num', 0.6, 0.2, 2.0 }, -- m, ligne 3D en piste
   lineOpacity = { 'num', 0.85, 0.1, 1.0 },
@@ -26,11 +26,26 @@ M.SCHEMA = {
   showBrakeMarkers = { 'bool', true },
   showGhost = { 'bool', true },
   pointStep = { 'num', 2.5, 1.0, 5.0 }, -- m entre points (édition, enregistrement en roulant)
-  smoothDefault = { 'num', 0.35, 0.05, 0.9 },
   edgeMargin = { 'num', 0.3, 0.0, 2.0 }, -- m de garde au bord
   selectRadius = { 'int', 40, 5, 200 }, -- m, rayon d'influence de l'outil Sélectionner
   brushSize = { 'int', 30, 5, 200 }, -- m, pinceau Lisser
-  windowScale = { 'num', 1.0, 0.70, 1.60 },
+  diagnosticLeftW = { 'int', 380, 300, 1400 },
+  diagnosticRightW = { 'int', 380, 310, 1400 },
+  diagnosticPreviewH = { 'int', 330, 150, 1400 },
+  diagnosticSurface = { 'bool', false },
+  coursePhoto = { 'bool', false },
+  pitsPhoto = { 'bool', false },
+  buildPhoto = { 'bool', false },
+  buildSurface = { 'bool', true },
+  gridPhoto = { 'bool', false },
+  gridSurface = { 'bool', false },
+  pitsSurface = { 'bool', false },
+  layerDefaults150 = { 'bool', false },
+  courseSurface = { 'bool', true },
+  editorLeftW = { 'int', 212, 185, 1400 },
+  editorRightW = { 'int', 336, 300, 1400 },
+  editorProfileH = { 'int', 196, 120, 1400 },
+  uiDensity = { 'num', 0.78, 0.65, 1.0 },
   -- Options des outils de l'éditeur (PDR §15.3b), mémorisées.
   selectFalloff = { 'enum', 'soft', { 'soft', 'linear' } }, -- atténuation aux bords du rayon
   selectSnap = { 'num', 0.0, 0.0, 2.0 }, -- m : aimanter au bord de piste (0 = non)
@@ -109,6 +124,11 @@ function M.load(dir)
   for key, spec in pairs(M.SCHEMA) do
     store.values[key] = coerce(spec, ini.get(store.doc, M.SECTION, key))
   end
+  if not store.values.layerDefaults150 then
+    store.values.diagnosticSurface,store.values.coursePhoto=false,false
+    store.values.layerDefaults150=true
+    store.dirty=true
+  end
   return store
 end
 
@@ -177,10 +197,20 @@ function M.cats(store)
     return { f1 = true, gt3 = true, touring = true }
   end
   local out = { f1 = false, gt3 = false, touring = false }
+  if v == 'none' then return out end
   for part in v:gmatch('[^+]+') do
     out[part] = true
   end
   return out
+end
+
+function M.setCats(store, cats)
+  local selected = {}
+  for _, name in ipairs({ 'f1', 'gt3', 'touring' }) do
+    if cats[name] then selected[#selected + 1] = name end
+  end
+  local value = #selected == 0 and 'none' or #selected == 3 and 'all' or table.concat(selected, '+')
+  M.set(store, 'refCats', value)
 end
 
 return M

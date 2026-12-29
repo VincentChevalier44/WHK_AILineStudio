@@ -16,46 +16,21 @@ M.BOX_MAX_DIST_M = 40 -- m : un box plus loin que cela de la voie n'est pas ratt
 ---Limite de vitesse des stands (km/h) et si elle a été lue en jeu (V-08) ; sinon la valeur par défaut de D13.
 ---@param game table?
 ---@return number kmh, boolean known
-function M.limit(game)
-  game = game or {}
-  local v = tonumber(game.pitSpeedKmh)
-  if v and v > 0 and game.pitSpeedKnown == true then
-    return v, true
-  end
-  return d13.DEFAULT_LIMIT_KMH, false
-end
+M.limit = d13.limit
 
 ---Vitesse visée par défaut (km/h) et bornes du réglage.
 ---@param limitKmh number
 ---@return number default, number min, number max
 function M.targetRange(limitKmh)
-  return limitKmh - M.TARGET_BELOW_KMH, limitKmh - M.TARGET_RANGE_KMH, limitKmh
+  local high = limitKmh - d13.MARGIN_KMH
+  local low = math.min(high, math.max(1, limitKmh - M.TARGET_RANGE_KMH))
+  return math.max(low, limitKmh - M.TARGET_BELOW_KMH), low, high
 end
 
----Zone limitée : celle réglée par l'utilisateur, sinon l'estimation de D13 (marquée estimated).
----@param pit geometry.Line
----@param fast geometry.Line?
----@param given {sFrom:number, sTo:number}?
----@return {sFrom:number, sTo:number, estimated:boolean}?
-function M.zone(pit, fast, given)
-  if not pit or pit.n < 2 then
-    return nil
-  end
-  local last = pit.s[pit.n - 1]
-  if type(given) == 'table' and type(given.sFrom) == 'number' and type(given.sTo) == 'number' then
-    local a, b = math.max(0, given.sFrom), math.min(last, given.sTo)
-    if b > a then
-      return { sFrom = a, sTo = b, estimated = false }
-    end
-  end
-  if not fast then
-    return nil
-  end
-  local z = d13.estimateZone(pit, fast)
-  if not z then
-    return nil
-  end
-  return { sFrom = z.sFrom, sTo = z.sTo, estimated = true }
+---Une zone ambiguë doit être choisie manuellement avant d'appliquer la vitesse.
+function M.zone(pit, fast, given, state)
+  local zones = d13.zones(pit, fast, given, state)
+  return #zones == 1 and zones[1] or nil, zones
 end
 
 ---Applique la vitesse visée dans la zone limitée et une décélération avant l'entrée : sur brakeM mètres, la
@@ -102,20 +77,20 @@ function M.timeLost(pit, fast)
     return nil
   end
   local pitTime = corner.lapTime(pit)
-  local x0, _, z0 = pit:pos(0)
-  local x1, _, z1 = pit:pos(pit.n - 1)
-  local a, b = fast:project(x0, z0), fast:project(x1, z1)
+  local x0, y0, z0 = pit:pos(0)
+  local x1, y1, z1 = pit:pos(pit.n - 1)
+  local a, b = fast:project(x0, z0, nil, y0), fast:project(x1, z1, nil, y1)
   if not a or not b then
     return nil
   end
   local lap, cum = corner.lapTime(fast)
   local function at(pr)
-    local i2 = math.min(fast.n - 1, pr.i + 1)
-    return cum[pr.i] + (cum[i2] - cum[pr.i]) * pr.t
+    return corner.segmentTime(fast,lap,cum,pr.i,pr.t)
   end
   local ta, tb = at(a), at(b)
   local fastTime = tb - ta
   if fastTime < 0 then
+    if not fast.closed then return nil end
     fastTime = fastTime + lap -- la voie franchit la ligne de départ
   end
   return pitTime - fastTime
@@ -133,7 +108,7 @@ function M.boxes(pit, pits)
   for i, p in ipairs(pits) do
     local x, z = p.x or p[1], p.z or p[3]
     if type(x) == 'number' and type(z) == 'number' then
-      local pr = pit:project(x, z)
+      local pr = pit:project(x, z, nil, p.y or p[2])
       if pr and pr.dist <= M.BOX_MAX_DIST_M then
         out[#out + 1] = { x = x, z = z, s = pr.s, index = i }
       end
@@ -147,7 +122,9 @@ function M.boxes(pit, pits)
     gaps[#gaps + 1] = out[k].s - out[k - 1].s
   end
   table.sort(gaps)
-  return out, gaps[1] and gaps[math.floor(#gaps / 2) + 1] or nil
+  if #gaps==0 then return out,nil end
+  local mid=math.floor((#gaps+1)/2)
+  return out, (gaps[mid]+gaps[#gaps+1-mid])/2
 end
 
 return M

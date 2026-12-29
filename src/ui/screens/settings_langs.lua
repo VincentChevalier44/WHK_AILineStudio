@@ -41,34 +41,56 @@ function M.draw(app, x, y, w, h)
   local u = st.ui.langs
   local x0, cw = x + M.PAD, w - 2 * M.PAD
   draw.textBox(upper(t('langs.title')), 'title', 18, x0, y + 18, cw, 26, 'start', 'center', false, c.text)
-  draw.textBox(t('langs.source'), 'body', 11.5, x0, y + 46, cw, 34, 'start', 'start', true, c.text2)
-  if not m then
-    return
-  end
+  draw.textBox(t(langpacks.API and 'langs.source' or 'langs.offline'), 'body', 11.5,
+    x0, y + 46, cw, 34, 'start', 'start', true, c.text2)
+  if not m then return end
   local cy = y + 86
-  local checking = m.phase == 'checking'
-  local bw = widgets.buttonWidth(t('langs.check'), 12, 40)
-  if
-    widgets.button('##lgCheck', upper(t('langs.check')), x0, cy, bw, 32, 'gold', checking or langpacks.busy(m), 12)
-  then
-    langpacks.check(m)
+  if langpacks.API then
+    local checking = m.phase == 'checking'
+    local checkLabel = upper(t('langs.check'))
+    local bw = widgets.buttonWidth(checkLabel, 12, 40)
+    if widgets.button('##lgCheck', checkLabel, x0, cy, bw, 32, 'gold', checking or langpacks.busy(m), 12) then
+      langpacks.check(m)
+    end
+    local note, col
+    if checking then
+      note, col = t('langs.checking'), c.accentText
+    elseif m.phase == 'failed' and m.error then
+      note, col = t(m.error.key, m.error.params), c.errorText
+    end
+    if note then
+      draw.textBox(note, 'body', 11.5, x0 + bw + 14, cy, cw - bw - 14, 32, 'start', 'center', true, col)
+    end
+    cy = cy + 46
+  elseif st.appDir then
+    local label = upper(t('langs.rescan'))
+    local bw = widgets.buttonWidth(label, 12, 40)
+    if widgets.button('##lgScan', label, x0, cy, bw, 32, 'dark', langpacks.busy(m), 12) then
+      u.count = langpacks.localCatalog(m, st.appDir)
+      u.msg, u.page, m.job = nil, 1, nil
+    end
+    if u.count then
+      draw.textBox(t('langs.found', { count = u.count }), 'body', 12, x0+bw+12, cy, cw-bw-12, 32,
+        'start', 'center', true, u.count > 0 and c.ok or c.text2)
+    end
+    cy = cy + 46
   end
-  local note, col
-  if checking then
-    note, col = t('langs.checking'), c.accentText
-  elseif m.phase == 'failed' and m.error then
-    note, col = t(m.error.key, m.error.params), c.errorText
-  end
-  if note then
-    draw.textBox(note, 'body', 11.5, x0 + bw + 14, cy, cw - bw - 14, 32, 'start', 'center', true, col)
-  end
-  cy = cy + 46
   if u.msg then
     draw.textBox(t(u.msg.key, u.msg.params), 'body', 11.5, x0, cy, cw, 22, 'start', 'center', false, c.errorText)
     cy = cy + 26
   end
   local busy = langpacks.busy(m)
-  for _, row in ipairs(langpacks.catalog(m, st.settings)) do
+  local rows=langpacks.catalog(m,st.settings)
+  local pageSize=math.max(1,math.floor((y+h-40-cy)/M.ROW_H))
+  local pages=math.ceil(#rows/pageSize)
+  u.page=math.max(1,math.min(pages,u.page or 1))
+  if pages>1 then
+    if widgets.button('##lgPrev','‹',x0+cw-110,y+h-36,29,25,'dark',u.page==1,13) then u.page=u.page-1 end
+    if widgets.button('##lgNext','›',x0+cw-29,y+h-36,29,25,'dark',u.page==pages,13) then u.page=u.page+1 end
+    draw.textBox(u.page..' / '..pages,'mono',11,x0+cw-81,y+h-36,52,25,'center','center',false,c.text2)
+  end
+  for index=(u.page-1)*pageSize+1,math.min(u.page*pageSize,#rows) do
+    local row=rows[index]
     if cy + M.ROW_H > y + h - 40 then
       break
     end
@@ -83,9 +105,11 @@ function M.draw(app, x, y, w, h)
     -- Actions, de droite à gauche.
     local bx = x0 + cw - 12
     local function action(id, label, style, disabled)
-      local w2 = widgets.buttonWidth(label, 11, 28)
+      -- Largeur mesurée sur le texte affiché, en capitales (« UTILISER PAR DÉFAUT » était tronqué).
+      local text = upper(label)
+      local w2 = widgets.buttonWidth(text, 11, 28)
       bx = bx - w2
-      local hit = widgets.button('##lg' .. id .. row.code, upper(label), bx, cy + 10, w2, 30, style, disabled, 11)
+      local hit = widgets.button('##lg' .. id .. row.code, text, bx, cy + 10, w2, 30, style, disabled, 11)
       bx = bx - 8
       return hit
     end
@@ -135,7 +159,7 @@ function M.draw(app, x, y, w, h)
     end
     cy = cy + M.ROW_H
   end
-  draw.textBox(t('langs.selectorHint'), 'body', 11, x0, y + h - 34, cw, 20, 'start', 'center', false, c.text3)
+  draw.textBox(t('langs.selectorHint'), 'body', 11, x0, y + h - 34, cw-116, 20, 'start', 'center', false, c.text3)
 end
 
 return M

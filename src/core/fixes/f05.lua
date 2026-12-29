@@ -31,7 +31,7 @@ local function shiftPass(doc, line, idx, acc, edges)
   local worst = 0
   for k = 1, m do
     local pt = p[idx[k]]
-    local s, mL, mR = edges.margin(pt.x, pt.z)
+    local s, mL, mR = edges.margin(pt.x, pt.z, pt.y)
     reqPos[k], reqNeg[k], capPos[k], capNeg[k] = 0, 0, 0, 0
     known[k] = s ~= nil and mL ~= nil and mR ~= nil
     if known[k] then

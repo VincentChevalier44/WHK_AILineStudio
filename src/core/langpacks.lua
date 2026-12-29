@@ -1,7 +1,4 @@
--- Packs de langue (PDR §15.4, §18), sur le modèle de SpotterEngineer (src/packs.lua, src/packport.lua) : packs
--- installés, catalogue distant (une release par pack dans le dépôt de langues), installation, mise à jour,
--- désinstallation, langue par défaut. L'anglais et le français sont intégrés à l'app (src/i18n/en, src/i18n/fr) :
--- jamais désinstallables, jamais remplacés par un pack.
+-- Catalogue local et GitHub Releases. Seul l’anglais est intégré.
 -- Un pack est un fichier JSON de données ({ lang, name, version, strings }), jamais du Lua : analysé par
 -- src/core/json.lua, validé clé par clé par i18n.parsePack (clés connues, valeurs texte bornées, mêmes paramètres
 -- que l'anglais). À l'installation la validation est stricte (la moindre entrée refusée refuse le pack) et rien
@@ -20,10 +17,9 @@ local updater = require('src/core/updater')
 
 local M = {}
 
--- Dépôt des langues : par analogie avec VincentChevalier44/SpotterEngineer-Languages, à confirmer à la publication.
-M.REPO = 'VincentChevalier44/WHK_AILineStudio-Languages'
-M.API = 'https://api.github.com/repos/' .. M.REPO .. '/releases?per_page=100'
-M.PAGE = 'https://github.com/' .. M.REPO
+-- Renseigner propriétaire/dépôt une fois le catalogue public créé.
+M.REPO = ''
+M.API = M.REPO:match('^[%w%-_]+/[%w%._%-]+$') and ('https://api.github.com/repos/'..M.REPO..'/releases?per_page=100')
 M.ASSET_PREFIX = 'WHK_AILineStudio-'
 M.DIR = 'lang'
 M.EXT = '.json'
@@ -58,20 +54,9 @@ local function isBuiltin(code)
   return i18n.isBuiltin(code)
 end
 
----Codes de pack acceptés : langues du réglage « language » (PDR §15.4 : EN, FR, IT, ES, DE) hors langues intégrées.
----Un autre code ne pourrait pas être choisi comme langue par défaut (settings le ramènerait à l'anglais).
----@param code any
----@return boolean
+-- Tout pack à code ISO de deux lettres reste sélectionnable après redémarrage.
 function M.validCode(code)
-  if type(code) ~= 'string' or not code:match('^%l%l$') or isBuiltin(code) then
-    return false
-  end
-  for _, c in ipairs(settings.SCHEMA.language[3]) do
-    if c == code then
-      return true
-    end
-  end
-  return false
+  return type(code)=='string' and code:match('^[a-z][a-z]$')~=nil and not isBuiltin(code)
 end
 
 local function err(key, params)
@@ -120,7 +105,7 @@ function M.scan(m)
       if text then
         pack, e = i18n.parsePack(text, false)
       end
-      if pack and pack.lang == code and i18n.loadPack(text) == code then
+      if pack and pack.lang == code and i18n.activatePack(pack) == code then
         m.installed[code] = { version = pack.version, name = pack.name }
         out[#out + 1] = code
       else
@@ -175,23 +160,36 @@ function M.release(data)
     [file .. '.sha256'] = 'sha',
     [M.ASSET_PREFIX .. code .. '-' .. version .. '.sha256'] = 'sha',
   })
-  if not found.file or not found.sha or found.file.size <= 0 or found.file.size > M.SIZE_MAX then
+  if not found.file or not found.sha or found.sha.size>updater.SHA_MAX
+    or found.file.size <= 0 or found.file.size > M.SIZE_MAX then
     return nil
   end
   return { code = code, version = version, tag = tag, file = found.file, sha = found.sha }
+end
+
+-- Le français interne 2.0.0 à 2.0.3 précède la première branche publique 1.x.
+-- Cette exception ne concerne ni les autres langues ni les versions de l’application.
+local function newerPack(code,a,b)
+  if code=='fr' then
+    if a:match('^1%.') and b:match('^2%.0%.[0-3]$') then return true end
+    if b:match('^1%.') and a:match('^2%.0%.[0-3]$') then return false end
+  end
+  return updater.newer(a,b)
 end
 
 ---Liste des releases -> dernière version de chaque langue, ou nil (réponse illisible).
 ---@param list any
 ---@return table<string, langpacks.Release>?
 function M.releases(list)
-  if type(list) ~= 'table' then
-    return nil
+  if type(list) ~= 'table' or list == json.null then return nil end
+  local n = #list
+  for k in pairs(list) do
+    if type(k) ~= 'number' or k < 1 or k > n or k % 1 ~= 0 then return nil end
   end
   local out = {}
   for _, data in ipairs(list) do
     local r = M.release(data)
-    if r and (not out[r.code] or updater.newer(r.version, out[r.code].version)) then
+    if r and (not out[r.code] or newerPack(r.code,r.version,out[r.code].version)) then
       out[r.code] = r
     end
   end
@@ -202,7 +200,7 @@ end
 ---@param m langpacks.State
 ---@return boolean
 function M.check(m)
-  if m.phase == 'checking' then
+  if not M.API or m.phase == 'checking' then
     return false
   end
   m.gen = m.gen + 1
@@ -216,20 +214,81 @@ function M.check(m)
       m.phase, m.error = 'failed', err('network', { detail = tostring(e or '') })
     elseif status == 403 or status == 429 then
       m.phase, m.error = 'failed', err('rate', { status = status })
-    elseif status == 404 then
-      m.phase, m.remote = 'ready', {}
     elseif status ~= 200 then
       m.phase, m.error = 'failed', err('status', { status = status })
     else
-      local list = M.releases(json.decode(body or ''))
+      local list = type(body)=='string' and body:match('^%s*%[') and M.releases(json.decode(body))
       if not list then
         m.phase, m.error = 'failed', err('format')
       else
+        for code,r in pairs(m.offline or {}) do
+          if not list[code] or not newerPack(code,list[code].version,r.version) then list[code]=r end
+        end
         m.phase, m.remote = 'ready', list
       end
     end
   end)
   return true
+end
+
+-- Même validation pour la lecture hors ligne, l'installation et le téléchargement.
+local function verified(code,r,text,want)
+  if type(text)~='string' or not want then return nil,'format' end
+  if #text~=r.file.size or #text>M.SIZE_MAX then
+    return nil,'size',{got=#text,want=r.file.size}
+  end
+  if platform.sha256(text)~=want then return nil,'hash' end
+  local pack,why,detail=i18n.parsePack(text,true)
+  if not pack then return nil,'pack.'..tostring(why),{detail=detail or ''} end
+  if pack.lang~=code or pack.version~=r.version then return nil,'mismatch' end
+  return pack
+end
+
+local function localText(r)
+  local sha=r.path..'.sha256'
+  local size=platform.fileSize(sha)
+  local want=size and size<=updater.SHA_MAX and updater.digest(platform.readFile(sha),r.file.name)
+  if want and platform.fileSize(r.path)==r.file.size then return platform.readFile(r.path),want end
+end
+
+-- Les mêmes fichiers de release peuvent être déposés dans languages pour une installation hors ligne.
+function M.localCatalog(m,appDir,preferred)
+  local dir=appDir and paths.join(appDir,'languages')
+  local found,count={},0
+  local files=dir and platform.dirExists(dir) and platform.listDir(dir)
+  for _,name in ipairs(files or {}) do
+    local code,version=name:match('^WHK_AILineStudio%-(%l%l)%-(%d+%.%d+%.%d+)%.json$')
+    if M.validCode(code) and updater.parseVersion(version) then
+      local path=paths.join(dir,name)
+      local size=path and platform.fileSize(path)
+      if size and size>0 and size<=M.SIZE_MAX and platform.exists(path..'.sha256')
+          and (not found[code] or newerPack(code,version,found[code].version)) then
+        if not found[code] then count=count+1 end
+        found[code]={code=code,version=version,path=path,file={name=name,size=size}}
+      end
+    end
+  end
+  m.offline,m.remote=found,found
+  -- Migration des utilisateurs francophones de 1.x avec le pack local fourni.
+  if preferred=='fr' and found.fr and not m.installed.fr and not m.ignored.fr then
+    M.install(m,'fr')
+  elseif preferred and M.offer(m,preferred)=='update' then
+    -- Le choix de mise à jour reste explicite. Pour un pack personnalisé, compléter
+    -- uniquement les libellés absents. Aucune écriture au lancement.
+    local release=found[preferred]
+    local pack=verified(preferred,release,localText(release))
+    if pack then
+      local stock=false
+      if pack.supersedes then
+        local path=packPath(m,preferred)
+        local size=path and platform.fileSize(path)
+        local data=size and size<=M.SIZE_MAX and platform.readFile(path)
+        stock=data and #data==size and pack.supersedes[platform.sha256(data)]==true
+      end
+      i18n.supplementPack(pack,stock)
+    end
+  end
+  return count
 end
 
 ---Action proposée pour une langue : 'install' (publiée, absente), 'update' (publiée plus récente), ou nil.
@@ -245,7 +304,7 @@ function M.offer(m, code)
   if not inst then
     return 'install', r
   end
-  if updater.newer(r.version, inst.version) then
+  if not inst.version or newerPack(code,r.version,inst.version) then
     return 'update', r
   end
   return nil
@@ -326,35 +385,22 @@ local function writePack(m, job, text, pack)
     return jobFail(m, job, 'write', { detail = 'dossier' })
   end
   local ok, e = atomic.write(m.dir, packPath(m, job.code), text, function(back)
-    return i18n.parsePack(back, true) ~= nil, 'pack relu différent'
+    return back == text, 'pack relu différent'
   end)
   if not ok then
     return jobFail(m, job, 'write', { detail = tostring(e) })
   end
-  i18n.loadPack(text)
+  i18n.activatePack(pack)
   m.installed[job.code] = { version = pack.version, name = pack.name }
   m.ignored[job.code] = nil
   job.phase = 'done'
 end
 
--- Vérifie le pack téléchargé : taille annoncée, empreinte, lecture stricte, même code et même version que la
--- release. Rien n'est écrit avant que tout soit vérifié.
-local function verify(m, job, r, text, want)
-  job.phase = 'verifying'
-  if #text ~= r.file.size or #text > M.SIZE_MAX then
-    return jobFail(m, job, 'size', { got = #text, want = r.file.size })
-  end
-  if platform.sha256(text) ~= want then
-    return jobFail(m, job, 'hash')
-  end
-  local pack, why, detail = i18n.parsePack(text, true)
-  if not pack then
-    return jobFail(m, job, 'pack.' .. tostring(why), { detail = detail or '' })
-  end
-  if pack.lang ~= job.code or pack.version ~= r.version then
-    return jobFail(m, job, 'mismatch')
-  end
-  writePack(m, job, text, pack)
+local function verify(m,job,r,text,want)
+  job.phase='verifying'
+  local pack,key,params=verified(job.code,r,text,want)
+  if not pack then return jobFail(m,job,key,params) end
+  writePack(m,job,text,pack)
 end
 
 ---Installe (ou met à jour) le pack publié d'une langue : empreinte, pack, vérifications, écriture atomique.
@@ -380,6 +426,10 @@ function M.install(m, code)
   end
   local job = { code = code, phase = 'downloading', version = r.version }
   m.job = job
+  if r.path then
+    verify(m,job,r,localText(r))
+    return job.phase=='done',job.error
+  end
   platform.httpGet(r.sha.url, updater.HEADERS_FILE, function(e, status, shaText)
     if m.job ~= job or job.phase ~= 'downloading' then
       return

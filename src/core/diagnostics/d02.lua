@@ -104,7 +104,7 @@ function M.check(bundle, ctx)
   if nbad == nb then
     groups[1] = { first = 0, last = nb - 1 }
   else
-    local start = 0
+    local start = L.closed and 0 or -1
     while bad[start] do
       start = start + 1 -- première fenêtre saine : point de départ du balayage
     end

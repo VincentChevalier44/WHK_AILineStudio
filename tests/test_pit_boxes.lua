@@ -156,6 +156,56 @@ return function(test)
     t.eq(pb.setJsonNumber('{"name":"A"}', 'pitboxes', 24), nil)
   end)
 
+  test('nombre de boxes CM : champ racine uniquement, commentaires, champ absent et doublon',function()
+    local a='/* "pitboxes": 8 */{"other":{"pitboxes":13},"pitboxes":"7"}'
+    t.eq(pb.withCount(a,12),'/* "pitboxes": 8 */{"other":{"pitboxes":13},"pitboxes":"12"}')
+    t.eq(pb.withCount('{}',12),'{"pitboxes":12}')
+    t.eq(pb.withCount('{"pitboxes":3,"pitboxes":2}',12),nil)
+    t.eq(pb.withCount('[]',12),nil)
+    t.eq(pb.withCount('{"name":"OK"}',12),'{"pitboxes":12,"name":"OK"}')
+    t.eq(pb.withCount('{"name":"OK"}',-1),nil)
+  end)
+
+  test('boxes : numéros discontinus et panne à chaque publication, aucune référence orpheline',function()
+    local path=C..'\\models_gp.ini'
+    local file=C..'\\ui\\gp\\ui_track.json'
+    local model=C..'\\spawns.kn5'
+    local newFile=C..'\\spawns_whkpits.kn5'
+    local text='[MODEL_0]\nFILE=physics.kn5\n[MODEL_1]\nFILE=spawns.kn5\n[DYNAMIC_OBJECT_0]\nFILE=spawns.kn5\n'
+    local original='{"name":"GP","pitboxes":5}'
+    local opts={copyDir=C,circuit='don',layout='gp',layoutDir=C..'\\gp',uiFile=file,allowed=function() return true end}
+    for _,scenario in ipairs({'none','hole','duplicate','spawns_whkpits.kn5','ui_track.json','models_gp.ini','ok'}) do
+      local fs=mockfs.new()
+      fs:put(C..'\\physics.kn5',kn5file({rect('1PITS',-60,60,0,10,0)}))
+      fs:put(C..'\\gp\\data\\surfaces.ini','[SURFACE_0]\nKEY=PITS\nFRICTION=0.97\nIS_VALID_TRACK=0\n')
+      fs:put(file,original)
+      fs:put(path,text)
+      local data=spawns()
+      if scenario=='none' then data=data:gsub('AC_PIT_','XX_PIT_')
+      elseif scenario=='hole' then data=data:gsub('AC_PIT_2','AC_PIT_7')
+      elseif scenario=='duplicate' then data=data:gsub('AC_START_2','AC_START_1')
+      elseif scenario~='ok' then fs:fail('write',scenario,'simulation',true) end
+      fs:put(model,data)
+      fs:install()
+      local result,err=pb.addToCopy(opts)
+      mockfs.uninstall()
+      t.eq(fs:get(model),data)
+      if scenario=='ok' then
+        t.ok(result,err and err.key)
+        t.eq(result.after,9)
+        t.eq(fs:get(path),(text:gsub('spawns.kn5','spawns_whkpits.kn5',1)))
+        t.eq(fs:get(file),'{"name":"GP","pitboxes":9}')
+      else
+        t.eq(result,nil,scenario)
+        t.eq(err.key,scenario=='none' and 'pits.err.noPits' or
+          (scenario=='hole' or scenario=='duplicate') and 'pits.err.incomplete' or 'pits.err.write')
+        t.eq(fs:get(newFile),nil,scenario)
+        t.eq(fs:get(path),text,scenario)
+        t.eq(fs:get(file),original,scenario)
+      end
+    end
+  end)
+
   test(
     'copie : 4 boxes ajoutés là où la place est mesurée, mur évité, models_*.ini et ui_track.json mis à jour',
     function()

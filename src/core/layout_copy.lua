@@ -18,7 +18,7 @@ local paths = require('src/core/paths')
 local platform = require('src/core/platform')
 local json = require('src/core/json')
 local backup = require('src/core/backup')
-local versions = require('src/core/versions')
+local guard = require('src/core/copy_guard')
 local app = require('src/core/app_info')
 
 local M = {}
@@ -81,21 +81,7 @@ local FOLD = {
   ['Œ'] = 'oe',
 }
 
----Coupe un texte UTF-8 à maxBytes octets au plus sans couper un caractère en deux.
----@param s string
----@param maxBytes integer
----@return string
-function M.cut(s, maxBytes)
-  if #s <= maxBytes then
-    return s
-  end
-  local i = maxBytes + 1
-  -- Recule tant que l'octet suivant la coupe est un octet de continuation (10xxxxxx).
-  while i > 1 and s:byte(i) >= 0x80 and s:byte(i) < 0xC0 do
-    i = i - 1
-  end
-  return s:sub(1, i - 1)
-end
+M.cut = require('src/core/utf8_text').cut
 
 ---Identifiant sûr à partir d'un nom saisi : minuscules, chiffres et « _ » seulement (nil s'il ne reste rien).
 ---@param name string
@@ -133,11 +119,11 @@ end
 ---@param name string
 ---@return layout_copy.Target? target
 ---@return table? err   -- { key, params }
-function M.target(layout, name)
+function M.target(layout, name, naming)
   if not layout or layout.layout == '' or not layout.dir then
     return nil, { key = 'save.copy.err.root' }
   end
-  local base = layout.layout .. M.INFIX
+  local base = naming=='full' and '' or layout.layout .. M.INFIX
   local room = M.ID_MAX - #base
   if room < 1 then
     return nil, { key = 'save.copy.err.long' }
@@ -147,6 +133,7 @@ function M.target(layout, name)
     return nil, { key = 'save.copy.err.name' }
   end
   local id = base .. slug
+  if id:lower()==layout.layout:lower() then return nil,{key='save.copy.err.exists',params={id=id}} end
   local circuitDir = paths.dirname(paths.normalize(layout.dir))
   if not paths.checkSegment(id) then
     return nil, { key = 'save.copy.err.name' }
@@ -158,7 +145,7 @@ function M.target(layout, name)
     id = id,
     circuitDir = circuitDir,
     dir = dir,
-    displayName = orig .. ' – ' .. clean,
+    displayName = naming=='full' and clean or orig .. ' – ' .. clean,
     modelsSrc = paths.join(circuitDir, 'models_' .. layout.layout .. '.ini'),
     modelsDst = paths.join(circuitDir, 'models_' .. id .. '.ini'),
     uiSrc = paths.join(circuitDir, 'ui', layout.layout),
@@ -190,8 +177,9 @@ function M.state(target, layout)
 end
 
 -- Exclusions par défaut : ai\WHK_AILineStudio à la racine du tracé (ses versions) et fichiers temporaires.
+local isAIAux=require('src/core/track_scan').isAIAux
 local function defaultSkip(r, n)
-  return r:lower() == ('ai\\' .. backup.DIR):lower() or n:find('%.whk%.') ~= nil
+  return isAIAux(r,n) or r:lower() == ('ai\\' .. backup.DIR):lower() or n:lower():find('%.whk%.') ~= nil
 end
 
 -- Fichiers d'un dossier, récursivement : out.dirs et out.files (chemins relatifs). skip(rel, nom) écarte une
@@ -249,41 +237,10 @@ function M.listTree(root, skip, maxFiles)
   return tree
 end
 
-local function jsonEscape(s)
-  return (
-    s:gsub('[%c"\\]', function(ch)
-      if ch == '"' then
-        return '\\"'
-      elseif ch == '\\' then
-        return '\\\\'
-      end
-      return ('\\u%04x'):format(ch:byte())
-    end)
-  )
-end
-
----Remplace la valeur du premier champ "name" d'un ui_track.json, sans toucher au reste du texte (les fichiers
----de mods ne sont pas toujours du JSON strict : virgules finales, commentaires).
----@param text string
----@param newName string
----@return string? text
 function M.renameUi(text, newName)
-  local a, b = text:find('"name"%s*:%s*"')
-  if not a then
-    return nil
-  end
-  local i = b + 1
-  while i <= #text do
-    local ch = text:sub(i, i)
-    if ch == '\\' then
-      i = i + 2
-    elseif ch == '"' then
-      return text:sub(1, b) .. jsonEscape(newName) .. text:sub(i)
-    else
-      i = i + 1
-    end
-  end
-  return nil
+  local name, first, last = json.trackName(text)
+  if not name then return nil end
+  return text:sub(1, first - 1) .. json.quote(newName) .. text:sub(last + 1)
 end
 
 -- Garde d'écriture : sous le circuit, et sous l'une des trois cibles permises.
@@ -305,7 +262,7 @@ end
 ---@param target layout_copy.Target
 ---@return boolean ok
 ---@return table? err   -- { key, params }
-function M.create(layout, target)
+function M.create(layout, target, grid, beforeMarker)
   -- Inventaire et contrôles avant toute écriture.
   local tree = { dirs = {}, files = {} }
   local ok, e = listTree(paths.normalize(layout.dir), tree, '', 0)
@@ -321,6 +278,7 @@ function M.create(layout, target)
   end
   local uiText = platform.readFile(paths.join(target.uiSrc, 'ui_track.json'))
   local renamed = uiText and M.renameUi(uiText, target.displayName)
+  if grid and renamed then renamed=require('src/core/pit_boxes').withCount(renamed,grid.pitCount) end
   if not renamed then
     return false, { key = 'save.copy.err.ui' }
   end
@@ -332,7 +290,13 @@ function M.create(layout, target)
   for _, f in ipairs(tree.files) do
     ops[#ops + 1] = { src = paths.join(layout.dir, f), dst = paths.join(target.dir, f) }
   end
-  if platform.exists(target.modelsSrc) then
+  if grid then
+    for name,data in pairs(grid.files) do
+      local dst=paths.join(target.circuitDir,name)
+      ops[#ops+1]={write=dst,data=data}
+    end
+    ops[#ops+1]={write=target.modelsDst,data=grid.ini}
+  elseif platform.exists(target.modelsSrc) then
     ops[#ops + 1] = { src = target.modelsSrc, dst = target.modelsDst }
   end
   ops[#ops + 1] = { mk = target.uiDst }
@@ -357,8 +321,10 @@ function M.create(layout, target)
   })
   ops[#ops + 1] = { write = target.marker, data = marker }
   return M.run(ops, function(p)
+    if grid and paths.checkInside(target.circuitDir,p) and paths.same(paths.dirname(p),target.circuitDir)
+       and grid.files[paths.basename(p)] then return true end
     return allowed(target, p)
-  end)
+  end,nil,beforeMarker,target.dir)
 end
 
 ---Exécute une liste d'opérations de création ({ mk = dossier }, { src, dst } copie sans écrasement,
@@ -369,7 +335,7 @@ end
 ---@param progress (fun(q:integer, op:table))?
 ---@return boolean ok
 ---@return table? err   -- { key, params }
-function M.run(ops, allowedFn, progress)
+function M.run(ops, allowedFn, progress, beforeMarker, layoutDir)
   for _, op in ipairs(ops) do
     local p = op.mk or op.dst or op.write
     if not p or not allowedFn(p) then
@@ -377,23 +343,74 @@ function M.run(ops, allowedFn, progress)
     end
   end
   -- Exécution, avec retrait de tout ce qui a été créé en cas d'échec.
-  local created = {}
+  local created, publishing = {}, false
+  local missing = {}
   local function rollback()
     local left = {}
-    for k = #created, 1, -1 do
-      local c = created[k]
-      local done = c.dir and platform.deleteDir(c.dir) or (c.file and platform.deleteFile(c.file))
-      if not done then
-        left[#left + 1] = c.dir or c.file
+    local function remove(path, dir)
+      if not (platform.exists(path) or platform.dirExists(path)) then return end
+      if allowedFn(path) and not platform.isLink(path) then
+        if dir and platform.deleteDir(path) then return end
+        if not dir and platform.deleteFile(path) then return end
       end
+      left[#left + 1] = path
+    end
+    if publishing then
+      -- Only the new layout owns this history. Do not recurse into the circuit.
+      local folder = paths.join(layoutDir, 'ai', backup.DIR)
+      if allowedFn(folder) and platform.dirExists(folder) and not platform.isLink(folder) then
+        local tree = M.listTree(folder, function() return false end, 2000)
+        if tree then
+          for _, f in ipairs(tree.files) do remove(paths.join(folder, f), false) end
+          for i = #tree.dirs, 1, -1 do remove(paths.join(folder, tree.dirs[i]), true) end
+          remove(folder, true)
+        else
+          left[#left + 1] = folder
+        end
+      end
+      -- Files generated after the initial copy (e.g. new hints or pit lane).
+      for i = #missing, 1, -1 do remove(missing[i].path, missing[i].dir) end
+    end
+    for k = #created, 1, -1 do
+      local item = created[k]
+      remove(item.dir or item.file, item.dir ~= nil)
     end
     return left
   end
+  local function abort(err)
+    local left = rollback()
+    if #left > 0 then
+      err = {
+        key = 'save.copy.err.partial',
+        params = { message = err.params and err.params.message or err.key, left = table.concat(left, ', ') },
+      }
+    end
+    return false, err
+  end
   for q, op in ipairs(ops) do
-    local okOp, oe
+    if beforeMarker and q == #ops then
+      for _, dir in ipairs({ 'ai', 'data' }) do
+        local path = paths.join(layoutDir, dir)
+        if not platform.dirExists(path) then missing[#missing + 1] = { path = path, dir = true } end
+      end
+      for _, f in ipairs(backup.FILES) do
+        local path = paths.join(layoutDir, f.dir, f.name)
+        if not platform.exists(path) then missing[#missing + 1] = { path = path } end
+      end
+      publishing = true
+      local ran,ok,err=pcall(beforeMarker)
+      if not ran then return abort({key='save.copy.err.write',params={message=tostring(ok)}}) end
+      if not ok then return abort(err) end
+    end
+    local okOp,oe
+    local destination=op.mk or op.dst or op.write
+    if not allowedFn(destination) or platform.isLink(destination) then
+      return abort({key='save.copy.err.outside',params={path=destination}})
+    end
     if op.mk then
       if platform.dirExists(op.mk) then
-        okOp = true
+        okOp = q ~= 1 and not platform.isLink(op.mk)
+        oe = op.mk
       else
         okOp, oe = platform.createDir(op.mk)
         if okOp then
@@ -404,14 +421,17 @@ function M.run(ops, allowedFn, progress)
       okOp, oe = platform.copyFile(op.src, op.dst, true)
       if okOp then
         created[#created + 1] = { file = op.dst }
+        local size=platform.fileSize(op.src)
+        if not size or platform.fileSize(op.dst)~=size then okOp,oe=false,op.dst end
       end
     else
       if platform.exists(op.write) then
         okOp, oe = false, 'fichier déjà présent : ' .. op.write
       else
+        -- Un disque plein peut laisser un fichier tronqué même en cas d'échec.
+        created[#created+1]={file=op.write}
         okOp, oe = platform.writeFile(op.write, op.data)
         if okOp then
-          created[#created + 1] = { file = op.write }
           if platform.readFile(op.write) ~= op.data then
             okOp, oe = false, 'relecture différente : ' .. op.write
           end
@@ -419,15 +439,11 @@ function M.run(ops, allowedFn, progress)
       end
     end
     if not okOp then
-      local left = rollback()
-      return false,
-        {
-          key = #left > 0 and 'save.copy.err.partial' or 'save.copy.err.write',
-          params = { message = tostring(oe), left = table.concat(left, ', ') },
-        }
+      return abort({ key = 'save.copy.err.write', params = { message = tostring(oe) } })
     end
     if progress then
-      progress(q, op)
+      local ran,why=pcall(progress,q,op)
+      if not ran then return abort({key='save.copy.err.write',params={message=tostring(why)}}) end
     end
     if q % 50 == 0 or op.src then
       platform.yield()
@@ -454,55 +470,26 @@ end
 ---@param opts {name:string?, validate:table<string,function>?, resetSource:backup.State?}
 ---@return layout_copy.Result
 function M.save(layout, name, contents, opts)
-  local target, te = M.target(layout, name)
+  local target, te = M.target(layout, name, opts and opts.naming)
   if not target then
     return { ok = false, error = te }
   end
+  opts=opts or {}
   local state = M.state(target, layout)
+  if opts.expectedState and opts.expectedState~=state then
+    return {ok=false,error={key='course.changed'},target=target}
+  end
   if state == 'foreign' then
     return { ok = false, error = { key = 'save.copy.err.exists', params = { id = target.id } }, target = target }
   end
   local empty = next(contents) == nil
+  if opts.grid and state~='new' then return {ok=false,error={key='grid.newName'}} end
   if empty and state ~= 'new' then
     return { ok = false, error = { key = 'save.err.nothing' }, target = target }
   end
-  local created = false
-  if state == 'new' then
-    local ok, ce = M.create(layout, target)
-    if not ok then
-      return { ok = false, error = ce, target = target }
-    end
-    created = true
-  end
-  -- Le tracé copié a ses propres sauvegardes : son origine est la copie de l'original (R1), puis R5 et R6.
-  local st, be = backup.open(target.dir)
-  if not st then
-    return {
-      ok = false,
-      created = created,
-      target = target,
-      error = { key = 'save.copy.err.backup', params = { message = tostring(be and be.message) } },
-    }
-  end
-  local res = { ok = true, written = {} }
-  if not empty then
-    res = versions.save(st, contents, { mode = 'version', name = opts.name or name, validate = opts.validate })
-    if not res.ok then
-      return {
-        ok = false,
-        created = created,
-        target = target,
-        error = { key = 'save.copy.err.write', params = { message = tostring(res.error), left = '' } },
-      }
-    end
-  end
-  -- Remise à l'origine du tracé source, seulement après une copie réussie : l'état actuel du source est
-  -- archivé par versions.restore avant toute écriture (R5), et la copie garde les corrections.
-  local reset
-  if opts.resetSource then
-    reset = versions.restore(opts.resetSource, { origin = 'latest' })
-  end
-  return { ok = true, created = created, target = target, written = res.written, warn = res.error, reset = reset }
+  return guard.save(layout,target,false,state=='new',contents,opts,function(check)
+    return M.create(layout,target,opts.grid,check)
+  end)
 end
 
 return M

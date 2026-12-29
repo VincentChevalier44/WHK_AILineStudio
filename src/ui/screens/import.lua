@@ -1,8 +1,8 @@
 -- Écran 01 « Importer » (maquette Accueil, PDR §2.1, §7, §15.3) : présentation, bibliothèque des circuits,
 -- détection du tracé choisi, sauvegarde de l'origine. Colonnes logiques : 300 | souple | 420.
 local app_info = require('src/core/app_info')
+local backup = require('src/core/backup')
 local draw = require('src/ui/draw')
-local geometry = require('src/core/geometry')
 local hints = require('src/core/hints_io')
 local i18n = require('src/i18n/init')
 local jobs = require('src/core/jobs')
@@ -26,7 +26,34 @@ M.WHEEL_STEP = 57 -- px logiques par cran de molette
 M.BADGE_W = 64 -- px logiques : badge « en jeu »
 M.LENGTH_SAME_M = 50 -- m : tracés d'un circuit tenus pour de même longueur
 
+M.ORIGIN_RECHECK_S = 2 -- s : présence d'une origine sur le disque relue au plus à ce rythme, pas à chaque image
+
+M.LENGTH_W = 84 -- px logiques : colonne longueur, élargie quand le texte ne tient pas (écart « 2.64–5.14 km »)
+
 local FILTERS = { 'all', 'warn', 'ok', 'none' }
+
+-- Nombre de zones accordé (1 zone, 2 zones), « aucune » à zéro.
+local function zonesText(n)
+  if n == 0 then
+    return t('common.none')
+  end
+  return n == 1 and t('common.zone') or t('common.zones', { n = n })
+end
+
+-- Origine laissée par une session précédente : après un redémarrage, le tracé n'est pas encore importé mais sa
+-- sauvegarde existe déjà (essai en jeu du 29/12/2026 : l'écran annonçait encore « sera sauvegardée »).
+local originSeen = {}
+local function originOnDisk(dir)
+  if type(dir) ~= 'string' then
+    return false
+  end
+  local now, seen = os.clock(), originSeen[dir]
+  if not seen or now - seen.at >= M.ORIGIN_RECHECK_S then
+    seen = { at = now, yes = backup.exists(dir) }
+    originSeen[dir] = seen
+  end
+  return seen.yes
+end
 
 local function ui_(app)
   local st = app.state()
@@ -99,16 +126,16 @@ local function preview(app, layout)
   end
   u.previewFor, u.preview = layout, nil
   local job = jobs.start('preview', function()
-    local loaded = scan.load(layout, nil)
+    local loaded = scan.load(layout, nil, true)
     local info = { loaded = loaded }
     if loaded.fast then
-      info.lengthM = geometry.line(loaded.fast, true).total
+      info.lengthM = loaded.fast.length or (layout.ui and layout.ui.length)
     end
     return info
   end)
   job.onDone = function(j)
-    if u.previewFor == layout and j.ok then
-      u.preview = j.result
+    if u.previewFor == layout then
+      u.preview=j.ok and j.result or {failed=true}
     end
   end
   u.previewJob = job
@@ -121,7 +148,7 @@ local function left(app, x, y, w, h)
   draw.rect(x + w - 1, y, 1, h, c.line)
   local px0 = x + 24
   local cy = y + 28
-  draw.image(theme.ASSETS.helmet, px0, cy, 104, 104)
+  draw.image(theme.ASSETS.emblem, px0, cy, 104, 104)
   cy = cy + 104 + 20
   draw.text('WHK AI', 'title', 38, px0, cy, c.text)
   draw.text('LINESTUDIO', 'title', 38, px0, cy + 36, c.accentText)
@@ -142,12 +169,12 @@ local function left(app, x, y, w, h)
   end
   -- Bas de colonne : origine, soutien, version.
   local by = y + h - 22
-  draw.text(t('app.version', { version = app_info.VERSION }), 'mono', 11, px0, by - 14, c.text2b)
+  draw.text(app_info.label(t) .. '  ·  Assetto Corsa  ·  CSP', 'mono', 11, px0, by - 14, c.text2b)
   by = by - 14 - 12 - 46
   local clicked, hovered = draw.hit('##support', px0, by, lw, 46)
   draw.rect(px0, by, lw, 46, hovered and c.bgHover or c.bgField)
   draw.frame(px0, by, lw, 46, c.line)
-  draw.image(theme.ASSETS.whk, px0 + 10, by + 8, 30, 30)
+  widgets.plate('?',px0+10,by+10,false,28,26)
   draw.textBox(t('import.support'), 'body', 12.5, px0 + 50, by, lw - 60, 46, 'start', 'center', true, c.text)
   if clicked and app.state().screens.settings then
     app.state().screens.settings.open(app, 'about')
@@ -164,16 +191,29 @@ local function visibleCircuits(app)
   local u, st = ui_(app)
   local lib = st.session.library or {}
   local q = (u.search or ''):lower()
+  local rev=st.session.statusRevision
+  local cache=u.filtered
+  if cache and cache.lib==lib and cache.q==q and cache.filter==u.filter and cache.rev==rev then return cache.out end
   local out = {}
   for _, g in ipairs(lib) do
     local status = circuitStatus(st.session, g)
     local kind = filterKind(status.kind)
     local passFilter = u.filter == 'all' or u.filter == kind
     local passSearch = q == '' or g.name:lower():find(q, 1, true) or g.circuit:lower():find(q, 1, true)
+    if passFilter and not passSearch then
+      for _,l in ipairs(g.layouts) do
+        local m=l.ui or {}
+        if table.concat({l.name or '',l.layout or '',m.country or '',m.city or '',
+          m.author or ''},' '):lower():find(q,1,true) then
+          passSearch=true; break
+        end
+      end
+    end
     if passFilter and passSearch then
       out[#out + 1] = { g = g, status = status }
     end
   end
+  u.filtered={lib=lib,q=q,filter=u.filter,rev=rev,out=out}
   return out
 end
 
@@ -266,7 +306,10 @@ local function middle(app, x, y, w, h)
     if sel then
       draw.rect(px0, ry, 3, M.ROW_H, c.accent)
     end
-    local nameW = cw - 14 - 84 - 150 - 24
+    -- Longueur jamais tronquée : la colonne s'élargit, le nom cède la place (essai en jeu du 29/12/2026).
+    local lenText = lengthText(app, g.lengthM, g.lengthMaxM)
+    local lenW = math.max(M.LENGTH_W, math.ceil((draw.measure(lenText, 'cond', 15))) + 4)
+    local nameW = cw - 14 - lenW - 150 - 24
     local inGame = M.inGameIndex(sess, g) ~= nil
     -- Badge « en jeu » à une place fixe, avant la longueur : jamais par-dessus le nom (essai en jeu).
     local badgeW = M.BADGE_W
@@ -281,12 +324,12 @@ local function middle(app, x, y, w, h)
     local meta = g.circuit .. ' · ' .. (n == 1 and t('import.layouts1') or t('import.layouts', { n = n }))
     draw.textBox(meta, 'mono', 10.5, px0 + 14, ry + 32, nameW, 14, 'start', 'center', false, c.text2b)
     draw.textBox(
-      lengthText(app, g.lengthM, g.lengthMaxM),
+      lenText,
       'cond',
       15,
-      px0 + cw - 150 - 12 - 84,
+      px0 + cw - 150 - 12 - lenW,
       ry,
-      84,
+      lenW,
       M.ROW_H,
       'end',
       'center',
@@ -332,6 +375,7 @@ local function elementRows(app, layout, info)
     if not layout.files[file].exists then
       return t('common.missing'), true
     end
+    if info and info.failed then return t('common.unreadable'),true end
     if not info then
       return loading
     end
@@ -351,7 +395,7 @@ local function elementRows(app, layout, info)
     add(
       t('import.el.hints'),
       c.accent,
-      not L and loading or (n > 0 and t('common.zones', { n = n }) or t('common.none'))
+      not L and loading or zonesText(n)
     )
   end
   v, a = splineValue('pit_lane', L and L.pit, L and L.pitError)
@@ -362,7 +406,7 @@ local function elementRows(app, layout, info)
   end
   if layout.hasLine then
     local nd = L and #L.drs or nil
-    add(t('import.el.drs'), c.drs, not L and loading or (nd > 0 and t('common.zones', { n = nd }) or t('common.none')))
+    add(t('import.el.drs'), c.drs, not L and loading or zonesText(nd))
     add(t('import.el.length'), c.text, info and lengthText(app, info.lengthM) or loading)
     add(t('import.el.edges'), c.text, L and L.fast and t('import.el.edgesValue') or (L and t('common.dash') or loading))
   end
@@ -453,6 +497,10 @@ local function right(app, x, y, w, h)
   elseif imported and imported.backupError then
     title, color = t('import.backup.blocked'), c.error
     path, note = imported.backupError.code, t('backup.err.' .. imported.backupError.code)
+  elseif not imported and originOnDisk(layout.dir) then
+    title, color = t('import.backup.done'), c.ok
+    path = t('import.backup.path', { folder = layout.layout ~= '' and layout.layout or layout.circuit })
+    note = t('import.backup.note')
   else
     title, color = t('import.backup.todo'), c.accent
     path = t('import.backup.path', { folder = layout.layout ~= '' and layout.layout or layout.circuit })
@@ -494,10 +542,9 @@ local function right(app, x, y, w, h)
       end
     end
   else
-    -- Création en roulant : écran En piste (J7) ; désactivé tant qu'il n'existe pas.
-    local can = st.screens.ontrack ~= nil
-    if widgets.button('##create', upper(t('import.goCreate')), px0, goY, cw, 44, 'gold', not can, 14) then
-      app.go('ontrack')
+    if widgets.button('##create', upper(t('maj.genImport')), px0, goY, cw, 44, 'gold', false, 14) then
+      if not sess.online and not sess.canWrite() then M.startSelftest(app, layout)
+      else M.startImport(app, layout) end
     end
   end
 end
@@ -517,9 +564,12 @@ function M.startImport(app, layout)
       })
       return
     end
-    if st.screens.diagnostic and j.result.loaded.fast then
-      app.go('diagnostic')
-    end
+    local loaded=j.result.loaded
+    local u=ui_(app)
+    u.previewFor,u.preview,u.filtered=nil,nil,nil
+    if not loaded.fast and loaded.fastError and loaded.fastError.code=='E_ABSENT' then
+      app.go('editor')
+    else app.go('diagnostic') end
   end
   app.run(job)
 end
@@ -530,7 +580,7 @@ function M.startSelftest(app, layout)
   local st = app.state()
   local job = jobs.start('selftest', function(j)
     j:report(0.05, 'import.selftest.running')
-    local ok, steps = selftest.t01(layout.dir)
+    local ok, steps = selftest.t01(layout.dir, not layout.hasLine)
     local failed
     for _, s in ipairs(steps) do
       if not s.ok then

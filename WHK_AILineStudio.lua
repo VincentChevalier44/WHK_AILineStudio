@@ -8,12 +8,13 @@ platform.set(platform_csp.impl())
 
 -- Mise à jour interrompue (jeu fermé, plantage pendant la copie) : reprise avant de charger le reste de l'app, qui
 -- pourrait être à moitié copié (PDR §15.8).
-local updater = require('src/core/updater')
+local paths = require('src/core/paths')
 local probe = require('src/game/probe')
 local appDir, stateDir = probe.folder(ac.FolderID.ScriptOrigin), probe.folder(ac.FolderID.ExtCfgState)
 local recovered
-if appDir and stateDir then
-  local ok, r = pcall(updater.recover, appDir, stateDir)
+local marker=stateDir and paths.join(stateDir,'WHK_AILineStudio-update','installing.json')
+if appDir and marker and platform.exists(marker) then
+  local ok, r = pcall(function() return require('src/core/updater').recover(appDir,stateDir) end)
   recovered = ok and r or nil
   if recovered and recovered.restart then
     platform.restartApp()
@@ -41,6 +42,7 @@ local started, startError = pcall(function()
   app.init({
     tracksDir = probe.tracksDir(),
     settingsDir = probe.settingsDir(),
+    documentsDir = probe.documentsDir(),
     appsDir = probe.appsDir(),
     controlsPath = probe.controlsPath(),
     appDir = appDir,
@@ -60,7 +62,7 @@ local lastError
 local log = require('src/core/log')
 -- Relevé des E/S de CSP au démarrage (diagnostic en jeu : inventaire des circuits, tailles de fichiers).
 pcall(function()
-  log.info('io', platform_csp.selfCheck(probe.tracksDir()))
+  log.info('io', platform_csp.selfCheck(nil))
 end)
 
 -- Erreur attrapée : affichée, et notée une fois dans le journal (pas à chaque frame).
@@ -83,7 +85,8 @@ end
 
 -- Rendu 3D de la ligne (manifest : [RENDER_CALLBACKS] TRANSPARENT = draw3D).
 function script.draw3D()
-  if not started then
+  if not started or not app.wants3D() then
+    perf.draw3D=0
     return
   end
   local t0 = clock()
@@ -137,6 +140,11 @@ local function drawWindow(id)
   end
   local ok, e = pcall(app.draw, size.x, size.y)
   measure('draw', t0)
+  -- Échantillon de l'éditeur réellement dessiné, conservé en ouvrant À propos.
+  if ok and cur and cur.screen=='editor' and cur.ws and t0 >= (perf.nextSample or 0) then
+    perf.nextSample = t0 + 0.5
+    perf.editorFps, perf.editorMs = sim.fps(), perf.draw
+  end
   if not ok then
     caught(e)
   end

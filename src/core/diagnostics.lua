@@ -1,4 +1,4 @@
--- Diagnostic (PDR §8, contrat docs/interfaces.md) : contexte, exécution des contrôles D01…D17, note.
+-- Diagnostic (PDR §8, contrat docs/interfaces.md) : contexte, exécution des contrôles D01…D21, note.
 -- Pur : aucune lecture ni écriture de fichier ; un contrôle qui échoue est signalé « non évalué », sans arrêter
 -- les autres.
 local geometry = require('src/core/geometry')
@@ -24,7 +24,7 @@ M.IDS = {
   'D14',
   'D15',
   'D16',
-  'D17',
+  'D17', 'D18', 'D19', 'D20', 'D21',
 }
 M.WEIGHTS = { grave = 12, review = 6, advice = 3, block = 0, info = 0 } -- points retirés à la note (§8)
 M.SEVERITY_ORDER = { block = 1, grave = 2, review = 3, advice = 4, info = 5 }
@@ -54,7 +54,7 @@ function M.edgesFromSides(ref)
   local e = ref.doc.extra
   -- Bords nuls partout : pas d'information (pit_lane, ideal_line, ligne enregistrée).
   local any = false
-  for i = 0, ref.n - 1, math.max(1, math.floor(ref.n / 64)) do
+  for i = 0, ref.n - 1 do
     if e[i].v[F.sideLeft] > 0 or e[i].v[F.sideRight] > 0 then
       any = true
       break
@@ -67,8 +67,8 @@ function M.edgesFromSides(ref)
   function edges.widthAt(s)
     return ref:extraAt(s, F.sideLeft), ref:extraAt(s, F.sideRight)
   end
-  function edges.margin(x, z)
-    local pr = ref:project(x, z)
+  function edges.margin(x, z, y)
+    local pr = ref:project(x, z, nil, y)
     if not pr then
       return nil
     end
@@ -90,9 +90,16 @@ function M.context(bundle, loaded, opts)
   local ctx = {}
   ctx.fast = bundle.fast and geometry.line(bundle.fast, true) or nil
   ctx.pit = bundle.pit and geometry.line(bundle.pit, false) or nil
-  ctx.turns = ctx.fast and ctx.fast:turns() or {}
-  ctx.drs = loaded.drs or {}
+  ctx.turns = ctx.fast and ctx.fast.total>0 and ctx.fast:turns() or {}
+  ctx.drs = bundle.drs and require('src/core/drs_io').read(require('src/core/hints_io').write(bundle.drs))
+    or loaded.drs or {}
+  if bundle.drs then
+    ctx.drsIssue=require('src/core/drs_io').inspect(require('src/core/ini_io').parse(
+      require('src/core/hints_io').write(bundle.drs)))
+  end
+  ctx.ideal = loaded.ideal
   ctx.errors = {
+    drs=loaded.drsError,
     fast = not bundle.fast and (loaded.fastError or { code = 'E_ABSENT' }) or nil,
     pit = not bundle.pit and loaded.pitError or nil,
   }
@@ -111,7 +118,10 @@ function M.context(bundle, loaded, opts)
     return geometry.line(d, closed)
   end
   ctx.origin = { fast = originLine('fast', true), pit = originLine('pit', false) }
-  ctx.edges = opts.edges or M.edgesFromSides(ctx.origin.fast)
+  -- Ligne d'origine sauvegardée au premier import (D21) : le document de travail part du fichier en jeu, qui peut
+  -- déjà avoir été modifié (copie « Spa F1 2026 – WHK »).
+  ctx.pristineFast = opts.pristineFast or loaded.pristineFast
+  ctx.edges = opts.edges or M.edgesFromSides(ctx.origin.fast) or M.edgesFromSides(ctx.fast)
   -- Distances aux bords recalculées après un déplacement de points (edit.refresh, edges.sideMargin) : bords de
   -- l'origine, sauf là où ceux du document courant en diffèrent de plus de EDGE_CHANGED_M (gauche ou droite) : ils
   -- ont alors été corrigés (F15, F17, marges) et sont gardés. Sans cela, toute retouche ultérieure (F03 sur tout le
@@ -119,7 +129,8 @@ function M.context(bundle, loaded, opts)
   -- Donington GP, bords de 393 m revenus sur 364 points. Dans un trou de la ligne courante (F01), les largeurs
   -- concordent et l'origine reste la référence. Les contrôles (D05, F05, F10, garde de l'éditeur) gardent
   -- edges.margin, d'après l'origine seule.
-  if ctx.edges and ctx.edges.source == 'sides' and ctx.fast and ctx.fast ~= ctx.origin.fast then
+  if ctx.edges and ctx.edges.ref~=ctx.fast and ctx.edges.source == 'sides'
+    and ctx.fast and ctx.fast ~= ctx.origin.fast then
     local cur = M.edgesFromSides(ctx.fast)
     if cur then
       local o = ctx.edges
@@ -127,8 +138,8 @@ function M.context(bundle, loaded, opts)
       for k, v in pairs(o) do
         e[k] = v
       end
-      function e.sideMargin(x, z)
-        local po, pc = o.ref:project(x, z), cur.ref:project(x, z)
+      function e.sideMargin(x, z, y)
+        local po, pc = o.ref:project(x, z, nil, y), cur.ref:project(x, z, nil, y)
         if pc then
           local cl, cr = cur.widthAt(pc.s)
           local ol, or_ = nil, nil
@@ -139,7 +150,7 @@ function M.context(bundle, loaded, opts)
             return pc.s, cl - pc.lateral, cr + pc.lateral
           end
         end
-        return o.margin(x, z)
+        return o.margin(x, z, y)
       end
       ctx.edges = e
     end
@@ -154,7 +165,8 @@ function M.context(bundle, loaded, opts)
     pits = game.pits,
     starts = game.starts,
     pitboxesDeclared = game.pitboxesDeclared or (layout and layout.ui and layout.ui.pitboxes) or nil,
-    pitSpeedKmh = game.pitSpeedKmh or loaded.pitSpeedKmh or 80,
+    pitSpeedKmh = game.pitSpeedKmh or loaded.pitSpeedKmh
+      or require('src/core/diagnostics/d13').DEFAULT_LIMIT_KMH,
     pitSpeedKnown = game.pitSpeedKnown or loaded.pitSpeedKnown or false,
     pitLimiter = game.pitLimiter,
     whiteLines = game.whiteLines,
@@ -251,6 +263,7 @@ end
 function M.run(bundle, ctx, ignored, only)
   local problems, hidden, skipped = {}, {}, {}
   for _, id in ipairs(only or M.IDS) do
+    require('src/core/platform').yield()
     local mod = M.module(id)
     if not mod then
       skipped[#skipped + 1] = { id = id, reason = { key = 'diag.common.unavailable' } }
@@ -275,7 +288,13 @@ function M.run(bundle, ctx, ignored, only)
     end
   end
   table.sort(problems, order)
-  return { problems = problems, ignored = hidden, skipped = skipped, score = M.score(problems) }
+  local failed={}
+  for _,q in ipairs(skipped) do
+    local k=q.reason and q.reason.key
+    if k=='diag.common.error' or k=='diag.common.unavailable' then failed[#failed+1]=q.id end
+  end
+  return {problems=problems,ignored=hidden,skipped=skipped,failed=failed,
+    checked=#(only or M.IDS)-#skipped,score=#failed==0 and M.score(problems) or nil}
 end
 
 ---Le diagnostic contient-il un problème bloquant pour l'enregistrement (§14 : D01, D05, D08, D14) ?
@@ -284,8 +303,11 @@ end
 function M.blocking(result)
   local out = {}
   local BLOCKING = { D01 = true, D05 = true, D08 = true, D14 = true }
+  for _,id in ipairs(result.failed or {}) do
+    if BLOCKING[id] then out[#out+1]={id=id,severity='block',title={key='studio.incomplete'}} end
+  end
   for _, p in ipairs(result.problems) do
-    if BLOCKING[p.id] then
+    if BLOCKING[p.id] and (p.id~='D14' or p.severity=='block') then
       out[#out + 1] = p
     end
   end

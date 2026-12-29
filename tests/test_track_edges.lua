@@ -251,7 +251,8 @@ return function(test)
     mockfs.uninstall()
     t.eq(#files, 1)
     t.ok(files[1]:lower():find('track.kn5', 1, true) ~= nil, 'track.kn5 retenu')
-    t.eq(#skipped, 1)
+    t.eq(#skipped, 2)
+    t.eq(skipped[2],'..\\..\\evil.kn5')
     t.eq(skipped[1], 'moved.kn5')
     -- Sans models.ini : <circuit>.kn5.
     mockfs.new():install()
@@ -261,7 +262,37 @@ return function(test)
     t.ok(files[1]:lower():find('ring.kn5', 1, true) ~= nil, 'modèle principal')
   end)
 
-  -- D15 ---------------------------------------------------------------------------------------------------------
+  test('modèles : un objet mobile et le décor décalé ne créent ni sol ni obstacle statique',function()
+  local fs=ringFs()
+  fs:put(CIRCUIT..'\\models.ini','[MODEL_0]\nFILE=ring.kn5\n[DYNAMIC_OBJECT_0]\nFILE=ghost.kn5\n'
+    ..'[MODEL_1]\nFILE=flag.kn5\nPOSITION=2,0,0\n[MODEL_2]\nFILE=flag.kn5\nROTATION=0,5,0\n')
+  fs:put(CIRCUIT..'\\flag.kn5',kn5file({ring('Flag',1,2,4)}))
+  local a=te.forLayout(LAYOUT,TRACKS,ringLine())
+  fs:put(CIRCUIT..'\\flag.kn5',kn5file({ring('1ROAD',1,2,4)}))
+  local b=te.forLayout(LAYOUT,TRACKS,ringLine())
+  local c=te.compute({layout='',circuit='ring',layoutDir=CIRCUIT,circuitDir=CIRCUIT},nil)
+  mockfs.uninstall()
+  t.ok(a.result.usable and not a.result.partial)
+  t.eq(#a.result.failedModels,0)
+  t.ok(b.result.index and b.result.partial and not b.result.usable)
+  t.eq(#b.result.skippedModels,2)
+  t.ok(c.index and c.partial and not c.usable)
+end)
+
+test('modèles : sections dupliquées et fichier illisible interdisent la correction de largeur',function()
+  local fs=ringFs()
+  fs:put(CIRCUIT..'\\models.ini','[MODEL_0]\nFILE=ring.kn5\n[MODEL_5]\nFILE=a.kn5\n[MODEL_5]\nFILE=b.kn5\n')
+  local a=te.forLayout(LAYOUT,TRACKS,ringLine())
+  fs:put(CIRCUIT..'\\models.ini','[MODEL_0]\nFILE=ring.kn5\n[MODEL_5]\nFILE=absent.kn5\n')
+  local b=te.forLayout(LAYOUT,TRACKS,ringLine())
+  mockfs.uninstall()
+  t.eq(table.concat(a.result.skippedModels,','),'a.kn5,b.kn5')
+  t.ok(a.result.partial and not a.result.usable)
+  t.ok(b.result.partial and not b.result.usable)
+  t.eq(#b.result.failedModels,1)
+end)
+
+-- D15 ---------------------------------------------------------------------------------------------------------
   test('D15 : passage aberrant signalé une fois, grave, avec F15 ; ligne saine et NaN ignorés', function()
     local doc = ringLine()
     local line = geometry.line(doc, true)
@@ -530,6 +561,16 @@ return function(test)
         end
         t.eq(nb.fast.points[i].x, doc.points[i].x)
       end
+      -- Ligne corrigée analysée avec la MÊME mesure (aperçu « après », analyse suivant la correction) : écarts
+      -- recalculés avec les nouveaux bords, plus de D17 ; la ligne mesurée elle-même garde les valeurs de la mesure.
+      t.eq(#d17.check(ctxFor(nb.fast, rs)), 0)
+      local nm, ns, gap = d17.gaps(nb.fast, geometry.line(nb.fast, true), re)
+      t.ok(nm < d17.NARROW_MEDIAN_MIN_M and ns < d17.NARROW_SHARE_MIN, 'écarts après correction')
+      t.ok(gap < 0.5, 'écart aux vrais bords après correction ' .. tostring(gap))
+      local m0, s0, g0 = d17.gaps(doc, geometry.line(doc, true), re)
+      t.eq(m0, re.narrowMedian)
+      t.eq(s0, re.narrowShare)
+      t.eq(g0, re.median)
       -- Ligne corrigée : plus de D17 avec une mesure refaite.
       local rs2 = measure(nb.fast)
       t.eq(rs2.result.basis, 'file')
@@ -546,6 +587,80 @@ return function(test)
       t.eq(skip.key, 'diag.D17.skip.loading')
     end
   )
+
+  test('F17 : dégagement asphalté (saut puis retour) écarté, élargissement progressif ou long gardé', function()
+    local n = 400
+    local line = { n = n, s = {}, total = n, closed = true }
+    local meas = {}
+    for i = 0, n - 1 do
+      line.s[i] = i
+      -- Gauche : palier de dégagement 5 → 18 m sur [100 ; 160[ ; droite : élargissement progressif 4 → 12 m.
+      local l = (i >= 100 and i < 160) and 18 or 5
+      local r = 4 + math.min(8, math.max(0, i - 200) * 0.1)
+      meas[i] = { l, r }
+    end
+    -- Palier à cheval sur le point 0 : [390 ; 10[.
+    for i = 390, 399 do meas[i][1] = 18 end
+    for i = 0, 9 do meas[i][1] = 18 end
+    -- Bords du fichier : 5 m à gauche, 4 m à droite partout.
+    local orig = {}
+    for i = 0, n - 1 do
+      orig[i] = { 5, 4 }
+    end
+    local runL, runR = f17.runoffs(meas, 1, line, orig), f17.runoffs(meas, 2, line, orig)
+    t.eq(runL[99], nil)
+    t.eq(runL[100], true)
+    t.eq(runL[159], true)
+    t.ok(runL[160] ~= true)
+    t.eq(runL[395], true)
+    t.eq(runL[5], true)
+    for i = 0, n - 1 do
+      t.ok(runR[i] ~= true)
+    end
+    -- Palier plus long que PLATEAU_MAX_M : vraie piste plus large, gardée.
+    local long = { n = 2000, s = {}, total = 2000, closed = false }
+    local m2 = {}
+    for i = 0, 1999 do
+      long.s[i] = i
+      m2[i] = { (i >= 100 and i < 1000) and 15 or 5, 5 }
+    end
+    local o2 = {}
+    for i = 0, 1999 do
+      o2[i] = { 5, 5 }
+    end
+    local r2 = f17.runoffs(m2, 1, long, o2)
+    t.ok(r2[150] ~= true)
+  end)
+
+  test('F17 : mesure isolée entre deux zones sans mesure écartée, suites longues et bords du tableau gardés', function()
+    local n = 200
+    local line = { n = n, s = {}, total = n, closed = true }
+    local acc = {}
+    for i = 0, n - 1 do
+      line.s[i] = i
+      acc[i] = 5
+    end
+    -- Sans mesure sur [20 ; 40[ et [60 ; 80[, sauf un écho sur [30 ; 33[ ; suite de 20 m sur [40 ; 60[ gardée.
+    for i = 20, 79 do acc[i] = nil end
+    for i = 30, 32 do acc[i] = 14 end
+    for i = 40, 59 do acc[i] = 8 end
+    -- Écho à cheval sur le point 0 : [198 ; 2[ entre [190 ; 198[ et [2 ; 10[ sans mesure.
+    for i = 190, 197 do acc[i] = nil end
+    for i = 2, 9 do acc[i] = nil end
+    local iso = f17.isolated(acc, line)
+    t.eq(iso[30], true)
+    t.eq(iso[32], true)
+    t.eq(iso[199], true)
+    t.eq(iso[1], true)
+    t.eq(iso[45], nil)
+    t.eq(iso[100], nil)
+    -- Tour ouvert : une suite sans point sans mesure après elle n'est pas bordée.
+    local open = { n = 10, s = {}, total = 10, closed = false }
+    local a2 = {}
+    for i = 0, 9 do open.s[i] = i end
+    a2[8], a2[9] = 3, 3
+    t.eq(next(f17.isolated(a2, open)), nil)
+  end)
 
   test(
     'F17 : côté par côté, zones ouvertes et bords non mesurés gardés, refus au-delà de la moitié du tour',
@@ -667,5 +782,231 @@ return function(test)
         diff.kept
       )
     )
+  end)
+
+  test('BTGB installé : aires des stands (IS_PITLANE) en zone ouverte, D17 et F17', function()
+    local base = 'D:\\SteamLibrary\\steamapps\\common\\assettocorsa\\content\\tracks'
+    local dir = base .. '\\ks_nordschleife\\AE NordTouristBTGB'
+    local data = platform.readFile(dir .. '\\ai\\fast_lane.ai')
+    if not data then
+      io.write('    (BTGB absent : test sauté)\n')
+      return
+    end
+    local doc = assert(spline.read(data))
+    local rs = te.forLayout({ circuit = 'ks_nordschleife', layout = 'AE NordTouristBTGB', dir = dir }, base, doc)
+    t.eq(rs.state, 'ready')
+    t.eq(rs.result.basis, 'track')
+    t.ok(rs.result.cover >= te.COVER_MIN_SHARE, 'couverture ' .. tostring(rs.result.cover))
+    local bundle, ctx = ctxFor(doc, rs)
+    local probs = d17.check(bundle, ctx)
+    t.eq(#probs, 1)
+    local nb, diff = f17.apply(bundle, probs[1], ctx, 1)
+    t.ok(nb, diff and diff.key)
+  end)
+
+  test('D21 : côté élargi au-delà de l’origine et de la vraie piste signalé, F21 le ramène ; tracé non modifié, '
+    .. 'élargissement jusqu’à la vraie piste : rien', function()
+    local d21 = require('src/core/diagnostics/d21')
+    local f21 = require('src/core/fixes/f21')
+    local origin = ringLine(function()
+      return HALF
+    end)
+    local rs = measure(origin)
+    t.eq(rs.state, 'ready')
+    local function check(doc, orig, state)
+      local bundle = { fast = doc, hints = hints.read('') }
+      local ctx = diagnostics.context(bundle, {}, { realEdges = state or rs, origin = { fast = orig } })
+      return bundle, ctx, d21.check(bundle, ctx)
+    end
+    local _, _, none = check(origin, origin)
+    t.eq(#none, 0)
+    -- Côté droit annoncé 5 m plus large que la piste sur les points 40 à 80 (environ 125 m).
+    local wide = spline.clone(origin)
+    for i = 40, 80 do
+      wide.extra[i].v[F.sideRight] = HALF + 5
+    end
+    local bundle, ctx, probs = check(wide, origin)
+    t.eq(#probs, 1)
+    t.eq(probs[1].fixId, 'F21')
+    t.eq(probs[1].metrics.side, 2)
+    t.near(probs[1].metrics.excess, 5, 0.3)
+    t.ok(probs[1].metrics.length > 100, 'longueur ' .. probs[1].metrics.length)
+    local nb, diff = f21.apply(bundle, probs[1], ctx, 1)
+    t.ok(nb, diff and diff.key)
+    for i = 0, N - 1 do
+      local v, v0 = nb.fast.extra[i].v, wide.extra[i].v
+      t.ok(v[F.sideRight] <= HALF + 0.3, ('bord droit %d : %.2f'):format(i, v[F.sideRight]))
+      t.ok(v[F.sideRight] <= v0[F.sideRight], 'jamais élargi')
+      for f = 0, 17 do
+        if f ~= F.sideRight then
+          t.ok(v[f] == v0[f] or (v[f] ~= v[f] and v0[f] ~= v0[f]), 'champ inchangé ' .. f)
+        end
+      end
+      t.eq(nb.fast.points[i].x, wide.points[i].x)
+    end
+    local _, _, after = check(nb.fast, origin)
+    t.eq(#after, 0)
+    -- Bords d'origine trop étroits (1,5 m) élargis jusqu'à la vraie piste (cas de F17) : rien.
+    local narrow = ringLine(function()
+      return 1.5
+    end)
+    local rsN = measure(narrow)
+    local full = spline.clone(narrow)
+    for i = 0, N - 1 do
+      full.extra[i].v[F.sideLeft], full.extra[i].v[F.sideRight] = HALF, HALF
+    end
+    local _, _, legit = check(full, narrow, rsN)
+    t.eq(#legit, 0)
+    -- Mesure en cours : non évalué.
+    local _, _, skipped, skip = nil, nil, d21.check(check(wide, origin, { state = 'loading' }))
+    t.eq(skipped, nil)
+    t.eq(skip.key, 'diag.D17.skip.loading')
+  end)
+
+  test('Spa F1 2026 – WHK installée : origine sauvegardée lue, D21 couvre les tête-à-queue du 22/12, F21 en un clic',
+    function()
+    local backup = require('src/core/backup')
+    local json = require('src/core/json')
+    local base = 'D:\\SteamLibrary\\steamapps\\common\\assettocorsa\\content\\tracks'
+    local dir = base .. '\\spa\\layout_f1_2026_whk_whk'
+    local f = io.open(dir .. '\\ai\\fast_lane.ai', 'rb')
+    local m = io.open(dir .. '\\ai\\WHK_AILineStudio\\manifest.json', 'rb')
+    if not f or not m then
+      if f then f:close() end
+      if m then m:close() end
+      return -- copie absente : rien à vérifier
+    end
+    local data = f:read('*a')
+    local manifest = json.decode(m:read('*a'))
+    f:close()
+    m:close()
+    -- État de sauvegarde construit en lecture seule (backup.open remettrait en état des fichiers du tracé).
+    local st = { ctx = backup.layout(dir), manifest = manifest,
+      current = { fast_lane = { sha256 = platform.sha256(data) } } }
+    local pristine = backup.pristineFast(st)
+    t.ok(pristine, 'origine sauvegardée lue')
+    local doc = spline.read(data)
+    local rs = te.forLayout({ circuit = 'spa', layout = 'layout_f1_2026_whk_whk', dir = dir }, base, doc)
+    t.eq(rs.state, 'ready')
+    -- Chemin de l'app : origine du document de travail = fichier en jeu, origine sauvegardée dans loaded.
+    local bundle = { fast = doc, hints = hints.read('') }
+    local loaded = { pristineFast = pristine }
+    local ctx = diagnostics.context(bundle, loaded, { realEdges = rs, origin = { fast = doc } })
+    local d21 = require('src/core/diagnostics/d21')
+    local probs = d21.check(bundle, ctx)
+    if #probs == 0 then
+      io.write('    Spa WHK : bords déjà ramenés, rien à vérifier\n')
+      return
+    end
+    -- Endroits des tête-à-queue relevés par AdvancedIA (m depuis la ligne).
+    for _, s in ipairs({ 2488, 3320, 4500, 6709, 6760 }) do
+      local hit = false
+      for _, p in ipairs(probs) do
+        if p.where.sFrom <= s and s <= p.where.sTo then
+          hit = true
+        end
+      end
+      t.ok(hit, 'passage signalé à ' .. s .. ' m')
+    end
+    local nb, diff = require('src/core/fixes/f21').apply(bundle, probs[1], ctx, 1)
+    t.ok(nb, diff and diff.key)
+    t.eq(diff.passages, #probs)
+    local c2 = diagnostics.context(nb, loaded, { realEdges = rs, origin = { fast = doc } })
+    t.eq(#d21.check(nb, c2), 0)
+  end)
+
+  test('D21 : excès continu sur toute la boucle, même si le seuil fort est franchi seulement à la couture', function()
+    local d21 = require('src/core/diagnostics/d21')
+    local f21 = require('src/core/fixes/f21')
+    local origin = ringLine(function() return HALF end)
+    local wide = spline.clone(origin)
+    local rs = measure(origin)
+    for i = 0, N - 1 do
+      wide.extra[i].v[F.sideLeft] = HALF + 5
+      wide.extra[i].v[F.sideRight] = HALF + ((i < 3 or i >= N - 3) and 5 or 1)
+    end
+    local bundle = { fast = wide, hints = hints.read('') }
+    local ctx = diagnostics.context(bundle, {}, { realEdges = rs, origin = { fast = origin } })
+    local probs = d21.check(bundle, ctx)
+    t.eq(#probs, 2, 'les deux côtés sont à corriger')
+    for _, problem in ipairs(probs) do
+      t.near(problem.metrics.length, ctx.fast.total, 1e-4)
+    end
+    local out = assert(f21.apply(bundle, probs[1], ctx, 1))
+    for i = 0, N - 1 do
+      t.ok(out.fast.extra[i].v[F.sideLeft] <= HALF + 0.3)
+      t.ok(out.fast.extra[i].v[F.sideRight] <= HALF + 0.3)
+    end
+    local c2 = diagnostics.context(out, {}, { realEdges = rs, origin = { fast = origin } })
+    t.eq(#d21.check(out,c2), 0)
+  end)
+
+  test('D21 : ne propose aucune réduction sur une zone sans mesure, même hors des bords originaux',function()
+    local d21 = require('src/core/diagnostics/d21')
+    local origin = ringLine(function() return HALF end)
+    local wide = spline.clone(origin)
+    for i = 30, 50 do wide.extra[i].v[F.sideLeft] = HALF + 5 end
+    local rs = { state='ready', result={usable=true} }
+    local b = { fast=wide, hints=hints.read('') }
+    local c = diagnostics.context(b, {}, { realEdges=rs, origin={fast=origin} })
+    local measureAt = te.measureAt
+    te.measureAt = function() return nil, nil end
+    local ok, probs = pcall(d21.check, b, c)
+    te.measureAt = measureAt
+    t.ok(ok, tostring(probs))
+    t.eq(#probs,0)
+  end)
+
+  test('D21 : la référence sauvegardée respecte le sens ouvert puis fermé sans fuite de contexte',function()
+    local d21 = require('src/core/diagnostics/d21')
+    local origin = ringLine(function() return HALF end)
+    local ctx = { pristineFast=origin, fast=geometry.line(spline.clone(origin),false) }
+    t.ok(not d21.reference(ctx).closed)
+    ctx.fast = geometry.line(spline.clone(origin),true)
+    t.ok(d21.reference(ctx).closed)
+  end)
+    test('D21 : une boucle de largeur excessive avec un point faible est parcourue une seule fois', function()
+        local d21 = require('src/core/diagnostics/d21')
+        local doc = ringLine(function() return HALF end)
+        local line = geometry.line(doc, true)
+        local allowed = {}
+        for i = 0, N - 1 do
+            doc.extra[i].v[F.sideLeft] = HALF + (i == N - 2 and 1 or 5)
+            allowed[i] = { HALF, HALF }
+        end
+        local calls, segLen = 0, line.segLen
+        function line:segLen(i)
+            calls = calls + 1
+            assert(calls <= 3 * N, 'passage déjà traité')
+            return segLen(self, i)
+        end
+        local runs = d21.passages(line, allowed)
+        t.eq(#runs, 1)
+        t.ok(runs[1].full)
+        t.eq(runs[1].i1, 0)
+        t.eq(runs[1].i2, N - 1)
+        t.eq(runs[1].len, line.total)
+    end)
+  test('D21 : recalcul après déplacement sur le même document et changement de topologie',function()
+    local d21 = require('src/core/diagnostics/d21')
+    local origin = geometry.line(ringLine(function() return HALF end),true)
+    local line = geometry.line(spline.clone(origin.doc),true)
+    local re, calls = {usable=true},0
+    local measureAt = te.measureAt
+    te.measureAt = function() calls=calls+1;return HALF,HALF end
+    local ok,err=xpcall(function()
+      d21.allowed(line,origin,re)
+      t.eq(calls,N)
+      d21.allowed(line,origin,re)
+      t.eq(calls,N,'seconde lecture en cache')
+      line.doc.points[0].x=line.doc.points[0].x+0.01
+      line:update()
+      d21.allowed(line,origin,re)
+      t.eq(calls,2*N,'nouvelle géométrie')
+      d21.allowed(geometry.line(line.doc,false),origin,re)
+      t.eq(calls,3*N,'nouvelle topologie')
+    end,debug.traceback)
+    te.measureAt = measureAt
+    assert(ok,err)
   end)
 end

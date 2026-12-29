@@ -46,6 +46,8 @@ local FILTERS = { 'all', 'grave', 'review', 'advice' }
 local FILTER_OF = { block = 'grave', grave = 'grave', review = 'review', advice = 'advice', info = 'advice' }
 local CATS = { 'f1', 'gt3', 'touring' }
 
+M.NOTE_MIN_W = 40 -- unités : largeur minimale de la note du pied de page
+
 -- Mesures affichées dans le tableau Valeur / Avant / Après, par contrôle (au plus 4), avec leur format
 -- (paramètres typés, voir i18n.format). Libellés : diag.metric.<nom>.
 M.METRICS = {
@@ -57,7 +59,8 @@ M.METRICS = {
   D06 = { { 'accel', 'mps2' }, { 'limit', 'mps2' }, { 'vFrom', 'kmh' }, { 'vTo', 'kmh' } },
   D07 = { { 'decel', 'mps2' }, { 'limit', 'mps2' }, { 'vFrom', 'kmh' }, { 'vTo', 'kmh' } },
   D08 = { { 'crossings', 'int' } },
-  D09 = { { 'gap', 'm' } },
+  D09 = { { 'gap', 'm' }, {'angle','deg'}, {'height','m'}, {'tolerance','m'} },
+  D18 = {{'count','int'}}, D19={{'count','int'}}, D20={{'gap','m'},{'count','int'}},
   D10 = { { 'share', 'pct' }, { 'tightLen', 'm' }, { 'zoneLen', 'm' } },
   D11 = { { 'boxes', 'int' }, { 'starts', 'int' } },
   D12 = { { 'start', 'pct' }, { 'finish', 'pct' }, { 'value', 'pct' } },
@@ -66,6 +69,7 @@ M.METRICS = {
   D15 = { { 'length', 'm' }, { 'maxWidth', 'm' }, { 'medianWidth', 'm' } },
   D16 = { { 'speed', 'kmh' } },
   D17 = { { 'fileWidth', 'm' }, { 'realWidth', 'm' }, { 'edgeGap', 'm' } },
+  D21 = { { 'length', 'm' }, { 'excess', 'm' } },
 }
 
 local function ui_(app)
@@ -97,7 +101,9 @@ end
 function M.startRealEdges(app, cur)
   local loaded, lay = cur.loaded, cur.layout
   local tracksDir = app.state().session.tracksDir
-  if loaded.realEdges or not loaded.fast or not lay or not tracksDir then
+  local initial = app.state().ws
+  local fast = loaded.fast or (initial and initial.loaded == loaded and initial.bundle.fast)
+  if loaded.realEdges or not fast or not lay or not tracksDir then
     return
   end
   -- Une seule table, complétée sur place à la fin de la mesure : les contextes déjà construits (diagnostic,
@@ -105,7 +111,12 @@ function M.startRealEdges(app, cur)
   local rs = { state = 'loading' }
   loaded.realEdges = rs
   local job = jobs.start('realEdges', function(j)
-    return trackEdges.forLayout(lay, tracksDir, loaded.fast, j)
+    local state = trackEdges.forLayout(lay, tracksDir, fast, j)
+    if loaded.pit and state.state == 'ready' then
+      local pit = require('src/core/geometry').line(loaded.pit, false)
+      require('src/core/diagnostics/d13').surfaces(pit, state)
+    end
+    return state
   end)
   job.onDone = function(j)
     local res = (j.ok and type(j.result) == 'table') and j.result
@@ -114,12 +125,36 @@ function M.startRealEdges(app, cur)
     -- Le diagnostic est refait : l'aperçu de F15 dépend de la mesure.
     local ws = app.state().ws
     if ws and ws.loaded == loaded then
+      local re=rs.result
+      if re and re.anchors and not re.partial then
+        loaded.game=loaded.game or {}
+        local game={}
+        for k,v in pairs(ws.game) do game[k]=v end
+        for key,prefix in pairs({pits='AC_PIT_',starts='AC_START_'}) do
+          if not game[key] then
+            local points,ids={},{}
+            for name in pairs(re.anchors) do
+              local id=name:match('^'..prefix..'(%d+)$')
+              if id then ids[#ids+1]={n=tonumber(id),name=name} end
+            end
+            table.sort(ids,function(a,b) return a.n<b.n end)
+            for _,id in ipairs(ids) do points[#points+1]=re.anchors[id.name] end
+            if #points>0 then
+              game[key],loaded.game[key]=points,points
+            end
+          end
+        end
+        local row=require('src/core/garage_capacity').row(re.anchors)
+        if #row>0 then game.pits=row;loaded.game.pits=row end
+        ws.game=game
+      end
       ws.resultVersion = -1
     end
     if rs.state == 'ready' then
       log.info('edges.ready', { median = rs.result.median, share = rs.result.share, usable = rs.result.usable })
     else
-      log.warn('edges.failed', { key = rs.err and rs.err.key })
+      local detail = rs.err and rs.err.params and rs.err.params.message
+      log.warn('edges.failed', {key=rs.err and rs.err.key,detail=detail})
     end
   end
   app.run(job)
@@ -132,12 +167,23 @@ function M.workspace(app)
     return nil
   end
   if not st.ws or st.ws.layout ~= cur.layout or st.ws.loaded ~= cur.loaded then
+    if st.ws then
+      local old=ui_(app)
+      for _,k in ipairs({'previewJob','job','safeJob'}) do
+        if old[k] and not old[k].done then old[k]:cancel() end
+      end
+      st.ui.editor=nil
+      st.ui.verify=nil
+      require('src/ui/surface_map').reset()
+      require('src/ui/real_view').reset()
+    end
     st.ws = workspace.new(cur, settings.cats(st.settings))
     M.startRealEdges(app, cur)
     local lay = cur.layout or {}
     workspace.applyPrefs(st.ws, trackPrefs.load(st.settings.dir, lay.circuit or '', lay.layout or ''))
     local u = ui_(app)
     u.fitted, u.sel, u.preview = false, nil, nil
+    u.lastAuto,u.listResult,u.listFixed,u.safeJob,u.job=nil,nil,nil,nil,nil
   end
   return st.ws
 end
@@ -272,7 +318,8 @@ local function computePreview(ws, p)
     return pv
   end
   pv.bundle, pv.diff = nb, diff
-  local actx = diagnostics.context(nb, ws.loaded, { origin = ws.origin, originLines = ws.originLines, cats = ws.cats })
+  local actx = diagnostics.context(nb,ws.loaded,{origin=ws.origin,originLines=ws.originLines,
+    cats=ws.cats,game=ws.game,calib=ws.prefs and ws.prefs.calib})
   pv.ctx = actx
   local after = diagnostics.run(nb, actx, nil, { p.id })
   pv.after = false
@@ -291,12 +338,12 @@ end
 local function preview(app, ws, u, e)
   local p = e.p
   local key = p.uid .. '#' .. ws.version
-  if u.preview and u.preview.key == key then
+  if u.preview and u.preview.key == key and u.preview.result==ws.result then
     return u.preview
   end
-  local pv = { key = key }
+  local pv = { key = key, result=ws.result }
   u.preview = pv
-  if e.status ~= 'open' or not p.fixId or not fixes.available(p) then
+  if not workspace.fresh(ws) or e.status ~= 'open' or not p.fixId or not fixes.available(p) then
     return pv
   end
   pv.pending = true
@@ -328,7 +375,8 @@ end
 ---Applique la correction d'un problème au document de travail (commande annulable).
 function M.applyFix(app, ws, p, pv)
   local nb, diff
-  if pv and pv.bundle and pv.key == p.uid .. '#' .. ws.version then
+  if ws.readOnly or app.state().ws~=ws or not workspace.fresh(ws) then return false end
+  if pv and pv.bundle and pv.result==ws.result and pv.key == p.uid .. '#' .. ws.version then
     nb, diff = pv.bundle, pv.diff
   else
     local ctx = workspace.fresh(ws) and ws.result.ctx or workspace.context(ws)
@@ -353,29 +401,42 @@ end
 ---Applique toutes les corrections sûres disponibles, en une seule commande annulable (tâche de fond).
 function M.applySafe(app, ws)
   local u = ui_(app)
-  local start = ws.bundle
+  if ws.readOnly or not workspace.fresh(ws) or (ws.result.failed and #ws.result.failed>0)
+    or (u.safeJob and not u.safeJob.done) then
+    return
+  end
+  local start,revision,version=ws.bundle,ws.analysisRevision,ws.version
   local job = jobs.start('safeFixes', function(j)
-    local tried, done, bundle = {}, {}, ws.bundle
+    local tried, done, bundle = {}, {}, start
     for pass = 1, M.SAFE_MAX_PASSES do
       j:report(math.min(0.95, pass / 12), 'diag.ui.safeRunning', { n = #done })
-      local ctx =
-        diagnostics.context(bundle, ws.loaded, { origin = ws.origin, originLines = ws.originLines, cats = ws.cats })
-      local r = diagnostics.run(bundle, ctx, ws.ignored)
+      if ws.version~=version or ws.analysisRevision~=revision or app.state().ws~=ws then break end
+      local current=pass==1 and workspace.fresh(ws) and ws.result
+      local ctx=current and current.ctx or diagnostics.context(bundle,ws.loaded,
+        {origin=ws.origin,originLines=ws.originLines,cats=ws.cats,game=ws.game,calib=ws.prefs and ws.prefs.calib})
+      local r=current or diagnostics.run(bundle,ctx,ws.ignored)
+      if r.failed and #r.failed>0 then error(t('studio.incomplete')..' · '..table.concat(r.failed,', '),0) end
       local nextP
-      for _, p in ipairs(r.problems) do
-        if p.safe and not tried[p.uid] and fixes.available(p) then
-          nextP = p
-          break
+      for _,p in ipairs(r.problems) do
+        if p.safe and not tried[p.uid] and fixes.available(p) then nextP=p;break end
+      end
+      if not nextP then break end
+      if nextP.fixId=='F06' then
+        local group={}
+        for _,p in ipairs(r.problems) do
+          if p.safe and p.fixId=='F06' and not tried[p.uid] then
+            group[#group+1]=p;tried[p.uid]=true
+          end
         end
-      end
-      if not nextP then
-        break
-      end
-      tried[nextP.uid] = true
-      local nb = fixes.apply(nextP, bundle, ctx, 1)
-      if nb then
-        bundle = nb
-        done[#done + 1] = nextP
+        local nb,_,changed=fixes.get('F06').batch(bundle,group,ctx,1)
+        if nb then
+          bundle=nb
+          for _,p in ipairs(changed) do done[#done+1]=p end
+        end
+      else
+        tried[nextP.uid]=true
+        local nb=fixes.apply(nextP,bundle,ctx,1)
+        if nb then bundle=nb;done[#done+1]=nextP end
       end
     end
     return { bundle = bundle, done = done }
@@ -391,11 +452,14 @@ function M.applySafe(app, ws)
       return
     end
     -- Le document n'a pas changé pendant la tâche : sinon on n'écrase rien.
-    if ws.bundle ~= start then
+    if ws.bundle ~= start or ws.version~=version or ws.analysisRevision~=revision
+      or app.state().ws~=ws or ws.readOnly then
       return
     end
     local res = j.result
+    u.lastAuto=ws.version
     if #res.done > 0 and workspace.commit(ws, { key = 'diag.ui.cmdSafe', params = { n = #res.done } }, res.bundle) then
+      u.lastAuto=ws.version
       for _, p in ipairs(res.done) do
         workspace.markFixed(ws, p)
       end
@@ -410,11 +474,11 @@ local function scoreRing(x, y, size, score, color)
   local r = size / 2
   local cx, cy = x + r, y + r
   draw.circle(cx, cy, r, c.line2)
-  if score > 0 then
+  if score and score > 0 then
     draw.arc(cx, cy, r - 3, -math.pi / 2, -math.pi / 2 + 2 * math.pi * score / 100, color, 6)
   end
   draw.circle(cx, cy, r - 6, c.bgField)
-  draw.textBox(tostring(score), 'display', 20, x, y, size, size, 'center', 'center', false, c.text)
+  draw.textBox(score and tostring(score) or '—', 'display', 20, x, y, size, size, 'center', 'center', false, c.text)
 end
 
 local function left(app, ws, list, x, y, w, h)
@@ -427,12 +491,16 @@ local function left(app, ws, list, x, y, w, h)
   local open = r and #r.problems or 0
   local score = r and r.score or 0
   local col = score >= 90 and c.ok or (score >= 70 and c.warn or c.error)
-  scoreRing(px0, cy, 58, r and score or 0, r and col or c.line2)
+  local complete = r and (not r.failed or #r.failed==0)
+  scoreRing(px0, cy, 58, complete and score, complete and col or c.line2)
   local tx = px0 + 74
-  draw.textBox(upper(t('diag.ui.quality')), 'label', 10, tx, cy + 2, cw - 74, 14, 'start', 'center', false, c.text3)
+  draw.textBox(upper(t('diag.ui.quality'))..(r and ('  %d/%d'):format(r.checked or 0,#diagnostics.IDS)
+    or ''), 'label', 10, tx, cy + 2, cw - 74, 14, 'start', 'center', false, c.text3)
   local title, hint
   if not r then
     title, hint = t('diag.ui.analysing'), t('diag.ui.analysingHint')
+  elseif r.failed and #r.failed>0 then
+    title,hint=t('studio.incomplete'),table.concat(r.failed,', ')
   elseif open == 0 then
     title, hint = t('diag.ui.healthy'), t('diag.ui.healthyHint')
   else
@@ -467,6 +535,7 @@ local function left(app, ws, list, x, y, w, h)
     )
     if clicked then
       workspace.setCat(ws, cat, not on)
+      settings.setCats(app.state().settings, ws.cats)
     end
   end
   cy = cy + 40
@@ -571,41 +640,18 @@ local function left(app, ws, list, x, y, w, h)
       })
     end
   end
-  -- Corrections sûres.
-  local safeN = 0
-  if r then
-    for _, p in ipairs(r.problems) do
-      if p.safe and fixes.available(p) then
-        safeN = safeN + 1
-      end
-    end
-  end
   local busy = u.safeJob and not u.safeJob.done
-  local label
-  if busy then
-    label = t('diag.ui.safeRunning', { n = 0 })
-  elseif safeN > 0 then
-    label = t('diag.ui.applySafe', { n = safeN })
-  else
-    label = t('diag.ui.safeNone')
+  local auto = complete and u.safeCount>0 and not ws.readOnly and u.lastAuto~=ws.version
+  local review = not auto and complete and not ws.readOnly and workspace.dirty(ws)
+  local label = busy and t('diag.ui.safeRunning',{n=u.safeJob.label and u.safeJob.label.params
+    and u.safeJob.label.params.n or 0})
+    or auto and t('diag.ui.applySafe',{n=u.safeCount})
+    or t(review and 'diag.ui.review' or 'diag.ui.manual')
+  if widgets.button('##safe',upper(label),px0,by,cw,42,'gold',busy or not workspace.fresh(ws),13) then
+    if auto then M.applySafe(app,ws) else app.go(review and 'verify' or 'editor') end
   end
-  local ro = ws.readOnly
-  if
-    widgets.button(
-      '##safe',
-      upper(label),
-      px0,
-      by,
-      cw,
-      42,
-      safeN > 0 and 'gold' or 'dark',
-      safeN == 0 or busy or ro,
-      14
-    )
-  then
-    M.applySafe(app, ws)
-  end
-  draw.textBox(t('diag.ui.safeNote'), 'body', 11.5, px0, by + 48, cw, 36, 'start', 'start', true, c.text2b)
+  local note = auto and 'diag.ui.safeNote' or review and 'diag.ui.reviewNote' or 'diag.ui.safeNone'
+  draw.textBox(t(note),'body',11.5,px0,by+48,cw,36,'start','start',true,c.text2b)
   return cur
 end
 
@@ -638,6 +684,10 @@ local function passageBounds(line, p)
   return { cx - half, cz - half, cx + half, cz + half }
 end
 
+-- Écart minimal entre deux sommets dessinés dans les petites vues avant/après (unités logiques) : deux fois moins
+-- de sommets que la carte principale, sans différence visible à cette taille.
+M.PREVIEW_DECIMATE = 3
+
 local function beforeAfter(app, ws, e, pv, x, y, w, h)
   local u = ui_(app)
   draw.rect(x, y, w, h, c.bgPanel)
@@ -662,6 +712,7 @@ local function beforeAfter(app, ws, e, pv, x, y, w, h)
   end
   u.vBefore = u.vBefore or view2d.new()
   u.vAfter = u.vAfter or view2d.new()
+  u.vBefore.decimate, u.vAfter.decimate = M.PREVIEW_DECIMATE, M.PREVIEW_DECIMATE
   local after = pv.bundle and pv.ctx and pv.ctx[key] or nil
   -- Vues zoomables et déplaçables (molette, glisser, double-clic : recadrer), liées l'une à l'autre ; recadrées sur
   -- le passage quand il change ou que le panneau change de taille.
@@ -690,10 +741,6 @@ local function beforeAfter(app, ws, e, pv, x, y, w, h)
   local snap = { u.vBefore.cx, u.vBefore.cz, u.vBefore.k }
   map2d.interact('##baBefore', u.vBefore, fitBoth)
   map2d.interact('##baAfter', u.vAfter, fitBoth)
-  -- La molette sur les vues fait aussi défiler la fenêtre ImGui (boutons qui disparaissent) : défilement annulé.
-  if ui.getScrollY and ui.setScrollY and ui.getScrollY() ~= 0 then
-    ui.setScrollY(0, false, false)
-  end
   local vb, va = u.vBefore, u.vAfter
   if vb.cx ~= snap[1] or vb.cz ~= snap[2] or vb.k ~= snap[3] then
     va.cx, va.cz, va.k = vb.cx, vb.cz, vb.k
@@ -704,6 +751,8 @@ local function beforeAfter(app, ws, e, pv, x, y, w, h)
     local v = side == 1 and u.vBefore or u.vAfter
     local vx = px0 + (side - 1) * (pw + gap)
     local L = { edges = key == 'fast' and ctx.edges ~= nil }
+    if settings.get(app.state().settings,'diagnosticSurface') and ctx.realEdges and ctx.realEdges.state=='ready'
+        and (side==1 or after) then L.cachedSurface=ctx.realEdges.result end
     if key == 'fast' then
       L.fast = side == 1 and line or (after or nil)
       L.edges = L.edges and L.fast ~= nil
@@ -835,7 +884,13 @@ local function right(app, ws, e, pv, x, y, w, h)
     draw.textBox(fixText, 'body', 13.5, px0, cy, cw, fh, 'start', 'start', true, c.text)
     cy = cy + fh + 10
     -- Tableau des valeurs (problème corrigé : « — » ; sans aperçu : vide).
-    local after = e.status == 'fixed' and false or (pv.bundle and pv.after or nil)
+    -- « a and false or b » rend toujours b : problème corrigé ou résolu par l'aperçu = false (« — »).
+    local after
+    if e.status == 'fixed' then
+      after = false
+    elseif pv.bundle then
+      after = pv.after
+    end
     local rows = metricRows(p, after)
     local tableBottom = y + h - M.ACTIONS_H - 8
     local fitRows = math.max(0, math.floor((tableBottom - cy - 18) / 32))
@@ -902,15 +957,21 @@ local function right(app, ws, e, pv, x, y, w, h)
     local canApply = e.status == 'open' and pv.bundle ~= nil and not ws.readOnly
     local label = e.status == 'fixed' and t('diag.ui.st.fixed')
       or (not p.fixId and t('diag.ui.noAutoFix'))
-      or t('diag.ui.apply')
-    if widgets.button('##apply', upper(label), px0, ay, cw, 42, 'green', not canApply, 14) then
+      or (p.id == 'D06' and t('fix.F06.auto') or t('diag.ui.apply'))
+    if p.id == 'D11' then
+      local st = app.state()
+      if widgets.button('##fixMissingPits', upper(t('diag.D11.autoFix')), px0, ay, cw, 42, 'green',
+          not st.screens.verify or ws.readOnly or e.status~='open',12) then
+        st.screens.verify.prepareBoxes(app)
+      end
+    elseif widgets.button('##apply', upper(label), px0, ay, cw, 42, 'green', not canApply, 14) then
       M.applyFix(app, ws, p, pv)
     end
     local hw = (cw - 6) / 2
     local ry = ay + 42 + 8
     local hasEditor = app.state().screens.editor ~= nil
     if widgets.button('##hand', upper(t('diag.ui.byHand')), px0, ry, hw, 34, 'dark', not hasEditor, 12) then
-      app.state().ui.editorFocus = { line = p.where.line, s = p.where.sFrom }
+      app.state().ui.editorFocus = { line = p.where.line, s = p.where.sFrom, id=p.id }
       app.go('editor')
     end
     local ign = e.status == 'ignored'
@@ -930,9 +991,24 @@ end
 
 local function center(app, ws, list, cur, pv, x, y, w, h)
   local u = ui_(app)
-  local mapH = h - M.BEFORE_AFTER_H
+  local store=app.state().settings
+  local surface=settings.get(store,'diagnosticSurface')
+  local hasSurface=ws.loaded.realEdges and ws.loaded.realEdges.state=='ready'
+  draw.rect(x,y,w,31,c.bgPanel)
+  if widgets.toggle('##diagSurface',surface,x+10,y+6,false) then
+    surface=not surface
+    settings.set(store,'diagnosticSurface',surface)
+  end
+  local label=t('editor.layer.surface')
+  if surface and not hasSurface then
+    label=label..' · '..t(ws.loaded.realEdges and ws.loaded.realEdges.state=='error'
+      and 'editor.layer.surfaceNone' or 'editor.layer.surfaceLoading')
+  end
+  draw.textBox(label,'body',12,x+52,y+3,w-60,24,'start','center',false,surface and c.text or c.text3)
+  local mapH=h-u.previewH-12
+  local mapY=y+31
   local v = u.view
-  v:frame(x + 10, y + 12, w - 20, mapH - 24)
+  v:frame(x+8,mapY+6,w-16,mapH-43)
   local r = ws.result
   local ctx = r and r.ctx
   local function fit()
@@ -942,7 +1018,8 @@ local function center(app, ws, list, cur, pv, x, y, w, h)
       v:fit(b, 24)
     end
   end
-  if ctx and not u.fitted then
+  if ctx and (not u.fitted or u.fitW~=v.w or u.fitH~=v.h) then
+    u.fitW,u.fitH=v.w,v.h
     fit()
     u.fitted = true
   end
@@ -980,6 +1057,7 @@ local function center(app, ws, list, cur, pv, x, y, w, h)
       speed = true,
       edges = false,
       drs = ctx.drs,
+      surfaces=surface and ctx.realEdges and ctx.realEdges.state=='ready' and ctx.realEdges.result or nil,
       highlight = hl,
       markers = markers,
     }
@@ -997,17 +1075,19 @@ local function center(app, ws, list, cur, pv, x, y, w, h)
       { c.ok, t('diag.ui.st.fixed') },
     }
     for _, it in ipairs(items) do
+      if lx+draw.measure(it[2],'body',11)+22>v.x+v.w-(v.w>490 and 178 or 8) then break end
       draw.circle(lx + 5, ly + 7, 5, it[1])
       draw.text(it[2], 'body', 11, lx + 14, ly, c.text2)
       lx = lx + 24 + draw.measure(it[2], 'body', 11)
     end
-    map2d.speedLegend(v.x + v.w - 172, v.y + v.h - 30, 160)
+    if v.w>490 then map2d.speedLegend(v.x+v.w-172,v.y+v.h-30,160) end
     map2d.lineLegend(L, v.x + 6, v.y + v.h - 32, v.w - 12)
   end
-  beforeAfter(app, ws, cur, pv, x, y + mapH, w, M.BEFORE_AFTER_H)
+  beforeAfter(app,ws,cur,pv,x,y+mapH+12,w,u.previewH)
+  require('src/ui/splitter').handle(u,store,'diagnosticPreviewH',x,y+mapH,w,12,'y',u.previewH,150,h-240)
 end
 
-local function footer(ws, x, y, w, h)
+local function footer(app, ws, x, y, w, h)
   draw.rect(x, y, w, h, c.bgHeader)
   draw.rect(x, y, w, 1, c.line)
   local ctx = ws.result and ws.result.ctx
@@ -1016,25 +1096,54 @@ local function footer(ws, x, y, w, h)
   local boxes = game.pits and #game.pits or (ws.layout.ui and ws.layout.ui.pitboxes) or 0
   local txt = t('diag.ui.footer', {
     points = ctx and ctx.fast and ctx.fast.n or 0,
-    drs = #(ws.loaded.drs or {}),
+    drs = #(ctx and ctx.drs or ws.loaded.drs or {}),
     boxes = boxes,
     layout = ws.layout.name or '',
   })
   draw.textBox(txt, 'mono', 10.5, x + 32, y, w * 0.6, h, 'start', 'center', false, c.text2b)
+  if widgets.button('##rebuild',t('rebuild.title'),x+w-346,y+2,152,h-4,'gold',false,11) then
+    app.state().ui.rebuild=true;app.go('editor')
+  end
+  if widgets.button('##cfg',t('audit.config'),x+w-188,y+2,178,h-4,'dark',not ws.layout.dir,11) then
+    local job=jobs.start('layoutAudit',function()
+      return require('src/core/layout_audit').inventory(ws.layout,ws.loaded)
+    end)
+    job.onDone=function(j)
+      if app.state().ws~=ws then return end
+      local rows=j.ok and j.result or {}
+      local function page(offset)
+        local body={t('audit.legend')}
+        for k=offset,math.min(offset+11,#rows),2 do
+          body[#body+1]=rows[k]..'      '..(rows[k+1] or '')
+        end
+        body[#body+1]=t('audit.speed')..'  '..tostring(game.pitSpeedKmh or ws.loaded.pitSpeedKmh
+          or 80)..' km/h · '..((game.pitSpeedKnown or ws.loaded.pitSpeedKnown) and (game.localPitLimit
+            and t('pits.local') or 'CSP') or t('audit.default'))
+        if game.pitLimiterForced~=nil then
+          body[#body+1]=t(game.pitLimiterForced and 'audit.forced' or 'audit.free')
+        end
+        body[#body+1]=t('audit.boxes')..'  '..(game.pits and #game.pits
+          or '—')..' / '..(game.starts and #game.starts or '—')
+        local buttons={{label=t('common.ok')}}
+        if offset>1 then buttons[#buttons+1]={label='‹',action=function() page(offset-12) end} end
+        if offset+12<=#rows then buttons[#buttons+1]={label='›',style='gold',action=function() page(offset+12) end} end
+        app.dialog({width=690,title=t('audit.config')..('  %d/%d'):format(math.ceil(offset/12),
+          math.max(1,math.ceil(#rows/12))),
+          body=j.ok and table.concat(body,'\n') or tostring(j.error),buttons=buttons})
+      end
+      page(1)
+    end
+    app.run(job)
+  end
   local note = ws.readOnly and t('diag.ui.readOnly') or t('diag.ui.footer2')
-  draw.textBox(
-    note,
-    'body',
-    11,
-    x + w * 0.5,
-    y,
-    w * 0.5 - 20,
-    h,
-    'end',
-    'center',
-    false,
-    ws.readOnly and c.warnText or c.text3
-  )
+  -- Entre le texte de gauche et le bouton « Reconstruction » (x + w − 346), sans les chevaucher.
+  -- Place trop étroite (fenêtre minimale, long nom de tracé) : note omise plutôt que dessinée par-dessus.
+  local noteX = x + 32 + math.min(w * 0.6, (draw.measure(txt, 'mono', 10.5))) + 16
+  local noteW = x + w - 354 - noteX
+  if noteW >= M.NOTE_MIN_W then
+    draw.textBox(note, 'body', 11, noteX, y, noteW, h, 'end', 'center', false,
+      ws.readOnly and c.warnText or c.text3)
+  end
 end
 
 ---Dessine l'écran.
@@ -1047,17 +1156,38 @@ function M.draw(app, x, y, w, h)
   ensureAnalysis(app, ws)
   local u = ui_(app)
   local bodyH = h - M.FOOTER_H
-  local list = entries(ws, u.filter)
+  if u.listResult~=ws.result or u.listFilter~=u.filter or u.listFixed~=ws.fixed or u.fixedN~=#ws.fixed then
+    u.listResult,u.listFilter,u.listFixed,u.fixedN=ws.result,u.filter,ws.fixed,#ws.fixed
+    u.entries,u.safeCount=entries(ws,u.filter),0
+    if ws.result then
+      for _,p in ipairs(ws.result.problems) do
+        if p.safe and fixes.available(p) then u.safeCount=u.safeCount+1 end
+      end
+    end
+  end
+  local list=u.entries
   local cur = selected(u, list)
   if cur then
     u.sel = cur.p.uid
   end
   local pv = cur and ws.result and preview(app, ws, u, cur) or {}
-  left(app, ws, list, x, y, M.LEFT_W, bodyH)
-  local midW = w - M.LEFT_W - M.RIGHT_W
-  center(app, ws, list, cur, pv, x + M.LEFT_W, y, midW, bodyH)
-  right(app, ws, cur, pv, x + M.LEFT_W + midW, y, M.RIGHT_W, bodyH)
-  footer(ws, x, y + bodyH, w, M.FOOTER_H)
+  local store=app.state().settings
+  local gap=12
+  local sides=w-2*gap-math.min(400,math.max(230,w-2*gap-610))
+  local lw=math.max(300,math.min(settings.get(store,'diagnosticLeftW'),sides-310))
+  local rw=math.max(310,math.min(settings.get(store,'diagnosticRightW'),sides-lw))
+  u.previewH=math.max(150,math.min(settings.get(store,'diagnosticPreviewH'),bodyH-240))
+  local midW=w-lw-rw-2*gap
+  left(app,ws,list,x,y,lw,bodyH)
+  right(app,ws,cur,pv,x+w-rw,y,rw,bodyH)
+  local handle=require('src/ui/splitter').handle
+  handle(u,store,'diagnosticLeftW',x+lw,y,gap,bodyH,'x',lw,300,sides-rw)
+  handle(u,store,'diagnosticRightW',x+w-rw-gap,y,gap,bodyH,'x',rw,310,sides-lw)
+  footer(app, ws, x, y + bodyH, w, M.FOOTER_H)
+  -- Cartes en dernier : sur un long circuit (Nordschleife, 21 700 points), la carte et l'avant/après dézoomés
+  -- dépassent la limite de sommets ImGui de la fenêtre ; tout ce qui était dessiné après (boutons du panneau
+  -- de droite, pied de page) disparaissait. Dessinés avant, les boutons ne sont plus touchés.
+  center(app,ws,list,cur,pv,x+lw+gap,y,midW,bodyH)
 end
 
 M.ensureAnalysis = ensureAnalysis

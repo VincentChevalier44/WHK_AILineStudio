@@ -16,6 +16,9 @@
 --    nouveaux nœuds AC_PIT_n ajoutés à la fin (même orientation et même octet « actif » que le dernier box ;
 --    hauteur = sol mesuré + hauteur médiane des boxes existants au-dessus de leur sol). Relu et vérifié.
 local ffi = require('ffi')
+local ini = require('src/core/ini_io')
+local json = require('src/core/json')
+local atomic = require('src/core/atomic')
 local te = require('src/core/track_edges')
 local kn5 = require('src/core/kn5_io')
 local platform = require('src/core/platform')
@@ -495,21 +498,25 @@ function M.findSlots(boxes, need, index, walls, opts)
 end
 
 -- Remplace la valeur d'un champ JSON texte ou nombre ("pitboxes": "30" ou 30) sans toucher au reste.
-local function setJsonNumber(text, field, n)
-  local a, b, q = text:find('"' .. field .. '"%s*:%s*(")')
-  if a then
-    local c = text:find('"', b + 1, true)
-    return c and (text:sub(1, b) .. tostring(n) .. text:sub(c)) or nil
+local function setJsonNumber(text,field,n,add)
+  if type(n)~='number' or n<0 or n%1~=0 then return nil end
+  local doc,r=json.trackField(text,field)
+  if not doc then return nil end
+  local v=tostring(n)
+  if r.first then
+    if type(doc[field])=='string' then v='"'..v..'"' end
+    return text:sub(1,r.first-1)..v..text:sub(r.last+1)
   end
-  local a2, b2 = text:find('"' .. field .. '"%s*:%s*%d+')
-  if a2 then
-    local num = text:sub(a2, b2):match('%d+$')
-    return text:sub(1, b2 - #num) .. tostring(n) .. text:sub(b2 + 1)
+  if add then
+    return text:sub(1,r.root)..'"'..field..'":'..v..(next(doc) and ',' or '')..text:sub(r.root+1)
   end
-  return q
 end
 
 M.setJsonNumber = setJsonNumber
+function M.withCount(text,n)
+  if not text or not n then return text end
+  return setJsonNumber(text,'pitboxes',n,true)
+end
 
 ---@class pit_boxes.CopyOpts
 ---@field copyDir string
@@ -538,30 +545,56 @@ function M.addToCopy(o)
   if not iniPath then
     return nil, { key = 'pits.err.noModels' }
   end
-  local files = te.modelFiles(o.copyDir, o.circuit, o.layout)
-  -- Fichier qui porte les boxes ; places de grille comptées sur tous les modèles du tracé.
+  local function incomplete() return nil,{key='pits.err.incomplete'} end
+  local iniText=platform.readFile(iniPath)
+  if not iniText then return incomplete() end
+  local keys=te.layoutKeys(o.acRoot,o.copyDir,o.layoutDir)
+  local match=te.keyMatcher(keys)
+  local function want(name)
+    return match(name)~=nil or name:upper():match('^%d+WALL')~=nil
+  end
+  local files,skipped,sections=te.modelFiles(o.copyDir,o.circuit,o.layout,want)
+  if #skipped>0 or #files==0 then return incomplete() end
   local pitFile, pitData, pitTree, boxes, starts = nil, nil, nil, {}, 0
-  for _, f in ipairs(files) do
-    local size = platform.fileSize(f) or 0
-    if size > 0 and size <= M.MAX_KN5_BYTES then
-      local data = platform.readFile(f)
-      local tree = data and M.readTree(data)
-      if tree then
-        starts = starts + #numbered(tree, 'START')
-        local pits = numbered(tree, 'PIT')
-        if #pits > 0 then
-          if pitFile then
-            return nil, { key = 'pits.err.split' }
-          end
-          pitFile, pitData, pitTree = f, data, tree
-          for _, e in ipairs(pits) do
-            local w = e.node.world
-            boxes[#boxes + 1] = { x = w[13], y = w[14], z = w[15], node = e.node }
-          end
-        end
+  local meshes,walls,ids,section={},{},{}
+  for i,f in ipairs(files) do
+    local r=kn5.load(f,want)
+    if not r or r.partial then return incomplete() end
+    for _,m in ipairs(r.meshes) do
+      if m.name:upper():match('^%d+WALL') or match(m.name)=='WALL' then
+        walls[#walls+1]=m
+      else
+        meshes[#meshes+1]={name=m.name,key=match(m.name),mesh=m}
       end
     end
+    local hasPits=false
+    for name in pairs(r.anchors) do
+      local k=tonumber(name:match('^AC_START_(%d+)$'))
+      if k then
+        if ids[k] or k>=256 then return incomplete() end
+        ids[k],starts=true,starts+1
+      elseif name:match('^AC_PIT_%d+$') then
+        hasPits=true
+      end
+    end
+    if hasPits then
+      if pitFile then return nil,{key='pits.err.split'} end
+      local size=platform.fileSize(f)
+      if not size or size<=0 or size>M.MAX_KN5_BYTES then return incomplete() end
+      pitData=platform.readFile(f)
+      pitTree=pitData and #pitData==size and M.readTree(pitData)
+      if not pitTree then return incomplete() end
+      pitFile,section=f,sections[i]
+      for j,e in ipairs(numbered(pitTree,'PIT')) do
+        if e.n~=j-1 then return incomplete() end
+        local w=e.node.world
+        boxes[j]={x=w[13],y=w[14],z=w[15],node=e.node}
+      end
+      if #boxes==0 then return incomplete() end
+    end
+    platform.yield()
   end
+  for i=0,starts-1 do if not ids[i] then return incomplete() end end
   if not pitFile then
     return nil, { key = 'pits.err.noPits' }
   end
@@ -574,30 +607,12 @@ function M.addToCopy(o)
     return res
   end
   -- Modèle physique de la copie : surfaces praticables et murs.
-  local texts = {}
-  if o.acRoot then
-    texts[#texts + 1] = platform.readFile(paths.join(o.acRoot, 'system', 'data', 'surfaces.ini'))
-  end
-  texts[#texts + 1] = platform.readFile(paths.join(o.layoutDir, 'data', 'surfaces.ini'))
-  local keys = te.surfaceKeys(texts)
-  local match = te.keyMatcher(keys)
-  local meshes, walls = {}, {}
-  for _, f in ipairs(files) do
-    local r = kn5.load(f, function(n)
-      return match(n) ~= nil or n:match('^%d+WALL') ~= nil
-    end)
-    for _, m in ipairs(r and r.meshes or {}) do
-      if m.name:match('^%d+WALL') then
-        walls[#walls + 1] = m
-      else
-        meshes[#meshes + 1] = { name = m.name, key = match(m.name), mesh = m }
-      end
-    end
-  end
   if #meshes == 0 then
     return nil, { key = 'edges.err.noPhysics' }
   end
-  local slots = M.findSlots(boxes, need, te.buildIndex(meshes), walls)
+  local index=te.buildIndex(meshes)
+  if not index or index.n==0 or index.excluded>0 then return incomplete() end
+  local slots=M.findSlots(boxes,need,index,walls)
   if #slots == 0 then
     return res
   end
@@ -631,54 +646,39 @@ function M.addToCopy(o)
   local base = paths.basename(pitFile)
   local newName = base:gsub('%.[kK][nN]5$', '') .. M.SUFFIX .. '.kn5'
   local newPath = paths.join(o.copyDir, newName)
-  local iniText = platform.readFile(iniPath)
-  -- models_*.ini : seule la valeur FILE= qui nomme ce .kn5 change (lignes et fins de ligne gardées).
-  local replaced, nrep
-  if iniText then
-    local out = {}
-    nrep = 0
-    for line, eol in iniText:gmatch('([^\r\n]*)(\r?\n?)') do
-      if line == '' and eol == '' then
-        break
-      end
-      local pre, v, post = line:match('^(%s*[Ff][Ii][Ll][Ee]%s*=%s*)(.-)(%s*)$')
-      if pre and v:lower() == base:lower() then
-        line = pre .. newName .. post
-        nrep = nrep + 1
-      end
-      out[#out + 1] = line .. eol
-    end
-    replaced = table.concat(out)
-  end
-  if not iniText or nrep == 0 or replaced == iniText then
-    return nil, { key = 'pits.err.models' }
-  end
-  if not newPath or platform.exists(newPath) or not o.allowed(newPath) or not o.allowed(iniPath) then
+  -- Le même fichier peut aussi être cité par une section DYNAMIC_OBJECT_n.
+  local doc=ini.parse(iniText)
+  if not section or not ini.findSection(doc,section) then return nil,{key='pits.err.models'} end
+  ini.set(doc,section,'FILE',newName)
+  local replaced=ini.serialize(doc)
+  if not newPath or platform.exists(newPath) or not o.allowed(newPath) or not o.allowed(iniPath)
+    or (o.uiFile and not o.allowed(o.uiFile)) then
     return nil, { key = 'save.copy.err.outside', params = { path = tostring(newPath) } }
   end
-  local ok, we = platform.writeFile(newPath, newData)
-  if not ok or platform.readFile(newPath) ~= newData then
-    platform.deleteFile(newPath)
-    return nil, { key = 'pits.err.write', params = { message = tostring(we) } }
+  local after=#boxes+#add
+  local ui=o.uiFile and platform.readFile(o.uiFile)
+  local nui=ui and M.withCount(ui,after)
+  if (o.uiFile and not nui) or platform.readFile(iniPath)~=iniText or platform.readFile(pitFile)~=pitData then
+    return incomplete()
   end
-  ok, we = platform.writeFile(iniPath, replaced)
-  if not ok or platform.readFile(iniPath) ~= replaced then
-    -- Retour à l'état d'avant : models_*.ini d'origine de la copie, nouveau .kn5 retiré.
-    platform.writeFile(iniPath, iniText)
-    platform.deleteFile(newPath)
-    return nil, { key = 'pits.err.write', params = { message = tostring(we) } }
-  end
-  res.after = #boxes + #add
-  res.added = #add
-  res.file = newName
-  -- Nombre de places annoncé à Content Manager : le nombre réel de boxes (sinon il proposerait trop de voitures).
-  if o.uiFile and o.allowed(o.uiFile) then
-    local ui = platform.readFile(o.uiFile)
-    local nui = ui and setJsonNumber(ui, 'pitboxes', res.after)
-    if nui and nui ~= ui then
-      platform.writeFile(o.uiFile, nui)
+  -- Le nouveau KN5 reste inactif jusqu'à la publication du fichier models*.ini.
+  local ok,we=atomic.write(o.copyDir,newPath,newData)
+  if ok then
+    local change=ui~=nui
+    if change then ok,we=atomic.write(o.copyDir,o.uiFile,nui) end
+    if ok then
+      ok,we=atomic.write(o.copyDir,iniPath,replaced)
+      if not ok and change and platform.readFile(o.uiFile)==nui then
+        local restored,msg=atomic.write(o.copyDir,o.uiFile,ui)
+        if not restored then we=tostring(we)..' / '..tostring(msg) end
+      end
+    end
+    if not ok and platform.readFile(iniPath)==iniText and platform.readFile(newPath)==newData then
+      platform.deleteFile(newPath)
     end
   end
+  if not ok then return nil,{key='pits.err.write',params={message=tostring(we)}} end
+  res.after,res.added,res.file=after,#add,newName
   return res
 end
 

@@ -100,10 +100,11 @@ return function(test)
     b.onDone = function()
       done[#done + 1] = 'b'
     end
-    -- Budget de 8 ms pour la frame : a consomme 10 ms, b n'est pas repris.
+    -- Budget de 8 ms pour la frame : une tranche par tâche, sans affamer b.
     local list = jobs.stepAll({ a, b }, clock, 0.008)
     t.eq(#list, 2)
-    t.eq(table.concat(log), 'aa')
+    t.eq(table.concat(log), 'ab')
+    t.eq(list[1],b,'priorité inversée au prochain passage')
     b:cancel()
     for _ = 1, 5 do
       list = jobs.stepAll(list, clock, 0.008)
@@ -122,7 +123,7 @@ return function(test)
 
   test('traductions : FR complet, mêmes paramètres, pack validé', function()
     local en = i18n.reference()
-    t.ok(i18n.setLanguage('fr'))
+    local strings={}
     for _, d in ipairs(i18n.DOMAINS) do
       local okEn, modEn = pcall(require, 'src/i18n/en/' .. d)
       local okFr, modFr = pcall(require, 'src/i18n/fr/' .. d)
@@ -130,6 +131,8 @@ return function(test)
       if okEn then
         for k, v in pairs(modEn) do
           t.ok(modFr[k], 'clé FR manquante : ' .. k)
+          t.ok(not strings[k], 'clé en double : '..k)
+          strings[k]=modFr[k]
           t.eq(i18n.placeholders(modFr[k]), i18n.placeholders(v), 'paramètres de ' .. k)
         end
         for k in pairs(modFr) do
@@ -137,6 +140,10 @@ return function(test)
         end
       end
     end
+    local text=require('src/core/json').encode({lang='fr',name='Français',version='2.0.0',strings=strings})
+    t.ok(i18n.parsePack(text,true))
+    t.eq(i18n.loadPack(text),'fr')
+    t.ok(i18n.setLanguage('fr'))
     t.eq(i18n.t('step.edit'), 'Éditer')
     t.eq(i18n.t('import.status.warn', { n = 3 }), '3 problèmes')
     t.eq(i18n.t('clé.absente'), 'clé.absente')
@@ -154,6 +161,8 @@ return function(test)
     t.eq(i18n.loadPack('{"lang":"en","strings":{}}'), nil)
     t.eq(i18n.loadPack('{"lang":"../x","strings":{}}'), nil)
     t.eq(i18n.loadPack('pas du json'), nil)
+    i18n.unloadPack('it')
+    i18n.unloadPack('fr')
     i18n.setLanguage('en')
   end)
 
@@ -170,8 +179,10 @@ return function(test)
     t.eq(i18n.format(25, 'kmh'), '56 mph')
     t.eq(i18n.format(10, 'm'), '33 ft')
     i18n.setUnits('metric')
-    i18n.setLanguage('fr')
+    t.eq(i18n.loadPack('{"lang":"fr","strings":{"common.ok":"OK"}}'),'fr')
+    t.ok(i18n.setLanguage('fr'))
     t.eq(i18n.format(7.24, 'm'), '7,2 m')
+    i18n.unloadPack('fr')
     t.eq(i18n.placeholders('a {gap:m} b {v:kmh} {n}'), 'gap:m,n,v:kmh')
     i18n.setLanguage('en')
   end)
@@ -237,7 +248,7 @@ return function(test)
     local fs = mockfs.new():install()
     fs:put(
       CFG .. '\\settings.ini',
-      '; mes notes\r\n[SETTINGS]\r\nretention=500\r\nlanguage=xx\r\n'
+      '; mes notes\r\n[SETTINGS]\r\nretention=500\r\nlanguage=x1\r\n'
         .. 'lineWidth=nan\r\nshowGhost=0\r\nautre=garde\r\n'
     )
     local s = settings.load(CFG)
@@ -258,6 +269,13 @@ return function(test)
     t.eq(settings.get(again, 'pointStep'), 1)
     t.eq(settings.cats(again).gt3, true)
     t.eq(settings.cats(again).f1, false)
+    for mask = 0, 7 do
+      local cats = { f1 = mask >= 4, gt3 = mask % 4 >= 2, touring = mask % 2 == 1 }
+      settings.setCats(again, cats)
+      t.ok(settings.save(again))
+      local reload = settings.cats(settings.load(CFG))
+      for k, v in pairs(cats) do t.eq(reload[k], v) end
+    end
     -- Sans dossier : valeurs par défaut, aucune écriture.
     local none = settings.load(nil)
     t.eq(settings.get(none, 'units'), 'metric')

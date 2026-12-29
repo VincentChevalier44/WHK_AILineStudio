@@ -37,8 +37,9 @@ end
 function M.measure(line, z)
   local n, total = line.n, line.total
   local e = line.doc.extra
-  local zoneLen = drs.span(z) * total
+  local zoneLen = drs.span(z,line.closed) * total
   local sA = z.start * total
+  if not line.closed then zoneLen = math.max(0, math.min(zoneLen, total - sA)) end
   local res = {
     zoneLen = zoneLen,
     tightLen = 0,
@@ -51,7 +52,7 @@ function M.measure(line, z)
   -- off : position du début du segment k par rapport au début de la zone (≤ 0 pour le premier segment).
   local off = line.s[k] - line:wrapS(sA)
   local steps = 0
-  while off < zoneLen and steps <= n do
+  while off < zoneLen and steps <= n and (line.closed or k < n - 1) do
     local segLen = line.s[k + 1] - line.s[k]
     local a, b = math.max(off, 0), math.min(off + segLen, zoneLen)
     if b > a then

@@ -170,4 +170,29 @@ return function(test)
     t.ok(c2 - c < 0.5, ('vue + virages : %.0f ms'):format((c2 - c) * 1e3))
     t.ok(c3 - c2 < 0.5, ('1000 projections : %.0f ms'):format((c3 - c2) * 1e3))
   end)
+
+  test('projection, cellules denses et franchissement en hauteur, tampon réutilisé puis géométrie modifiée',function()
+    local pts = {}
+    for i=0,120 do pts[#pts+1]={x=i/2-30,y=0,z=0} end
+    for i=120,0,-1 do pts[#pts+1]={x=i/2-30,y=12,z=0} end
+    local line=geometry.line(synth.doc(pts),false)
+    local result={}
+    line:prepareProjection()
+    for i=-59,59 do
+      local x=i/2+0.125
+      local low=line:project(x,1,2,0)
+      local high=line:project(x,1,2,12,result)
+      t.eq(high,result)
+      t.eq(low.i,i+60)
+      t.eq(high.i,180-i)
+      t.near(low.dist,1,1e-8)
+      t.near(high.dist,1,1e-8)
+      t.eq(line:project(x,4,2,nil,result),nil)
+      t.near(low.t,0.25,1e-8)
+    end
+    for i=0,line.n-1 do line.doc.points[i].z=10 end
+    line:update()
+    t.eq(line:project(0,0,1,nil,result),nil)
+    t.eq(line:project(0,10,1,nil,result),result)
+  end)
 end

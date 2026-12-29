@@ -51,6 +51,22 @@ function M.settingsDir()
   return d .. '\\apps\\whk_ailinestudio'
 end
 
+---Dossier Documents/Assetto Corsa (parent de cfg) : marqueurs de la suite (src/core/spotter_markers.lua).
+---@return string?
+function M.documentsDir()
+  if ac.FolderID.ACDocuments ~= nil then
+    local docs = M.folder(ac.FolderID.ACDocuments)
+    if type(docs) == 'string' and docs ~= '' then
+      return (docs:gsub('[\\/]+$', ''))
+    end
+  end
+  local d = M.folder(ac.FolderID.Cfg)
+  if type(d) ~= 'string' or not d:lower():match('[\\/]cfg[\\/]?$') then
+    return nil
+  end
+  return (d:gsub('[\\/]cfg[\\/]?$', ''))
+end
+
 ---Fichier des commandes d'Assetto Corsa (Documents/Assetto Corsa/cfg/controls.ini), lu pour les conflits de
 ---raccourcis (§15.6).
 ---@return string?
@@ -79,11 +95,14 @@ function M.env()
   return 'csp-' .. tostring(code or 'inconnu')
 end
 
----Session en ligne ? (lecture seule, PDR §3)
+local function offlineConfirmed()
+  return require('src/game/sim').offline(ac.getSim())
+end
+
+---Session en ligne ou inconnue, lecture seule.
 ---@return boolean
 function M.online()
-  local sim = try(ac.getSim)
-  return sim ~= nil and sim.isOnlineRace == true
+  return try(offlineConfirmed)~=true
 end
 
 ---Circuit et tracé chargés dans le jeu.
@@ -127,13 +146,14 @@ end
 ---vitesse des stands (V-08, lue dans la simulation ; sinon la valeur par défaut, affichée comme telle).
 ---@return table
 function M.game()
-  local limit = require('src/game/sim').pitsSpeedLimit()
+  local limit,forced = require('src/game/sim').pitsSpeedLimit()
   return {
     pits = M.nodes('AC_PIT_?'),
     starts = M.nodes('AC_START_?'),
     -- V-08 : ac.getSim().pitsSpeedLimit (km/h ; 80 par défaut, modifiable par le serveur).
     pitSpeedKmh = limit,
     pitSpeedKnown = limit ~= nil,
+    pitLimiterForced = forced,
   }
 end
 

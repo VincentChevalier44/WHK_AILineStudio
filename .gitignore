@@ -1,6 +1,16 @@
-# Copies de fichiers de circuits (Kunos, mods) : jamais publiées
-tests/fixtures/**/*.ai
-tests/fixtures/**/*.ini
-# Sorties temporaires des tests
+# Les données du jeu et les copies locales restent hors du dépôt.
+tests/fixtures/
 tests/tmp/
+.local-backups/
 *.tmp
+*.log
+*.whk.old
+*.whk.keep
+__pycache__/
+*.pyc
+.env
+.env.*
+# Les binaires de diffusion et les traductions sont joints aux publications.
+dist/
+languages/*.json
+languages/*.sha256

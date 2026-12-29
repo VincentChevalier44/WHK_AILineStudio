@@ -48,7 +48,9 @@ local function fold(s)
   s = s:lower()
   s = s:gsub('\195([\128-\158])', function(c)
     local b = c:byte()
-    return b == 0x97 and nil or ('\195' .. string.char(b + 0x20))
+    -- × (C3 97) n'a pas de minuscule : gardé tel quel.
+    if b == 0x97 then return nil end
+    return '\195' .. string.char(b + 0x20)
   end)
   return (
     s:gsub('([\196\197])([\128-\191])', function(a, c)
@@ -104,23 +106,10 @@ end
 
 -- Coupe une chaîne à max octets (points de suspension compris) sans laisser un caractère UTF-8 incomplet.
 local ELLIPSIS = '…'
+local utf8Text = require('src/core/utf8_text')
 local function cut(s, max)
-  if #s <= max then
-    return s
-  end
-  s = s:sub(1, max - #ELLIPSIS)
-  local i = #s
-  while i > 1 and s:byte(i) >= 0x80 and s:byte(i) < 0xC0 do
-    i = i - 1
-  end
-  local lead = s:byte(i)
-  if lead >= 0xC0 then
-    local need = lead >= 0xF0 and 4 or lead >= 0xE0 and 3 or 2
-    if #s - i + 1 < need then
-      s = s:sub(1, i - 1)
-    end
-  end
-  return s .. ELLIPSIS
+  if #s <= max then return s end
+  return utf8Text.cut(s, max - #ELLIPSIS) .. ELLIPSIS
 end
 
 -- Segments de profil, avec ou sans lettre de lecteur (UNC, file:///C%3A/…) : « \Users\<nom> »,
@@ -481,12 +470,9 @@ end
 ---Vidage périodique (à appeler à chaque frame ou régulièrement) : écrit si l'intervalle est écoulé.
 ---@param t integer?   -- secondes (défaut : platform.now)
 function M.update(t)
-  pcall(function()
-    t = t or now()
-    if S.dir and (#S.buffer > 0 or S.dropped > 0) and (not S.lastFlush or t - S.lastFlush >= M.FLUSH_INTERVAL_S) then
-      flushNow()
-    end
-  end)
+  if not S.dir or (#S.buffer == 0 and S.dropped == 0) then return end
+  if type(t)~="number" or t~=t then t=now() end
+  if not S.lastFlush or t - S.lastFlush >= M.FLUSH_INTERVAL_S then M.flush() end
 end
 
 ---Vide le tampon tout de suite (fermeture de l'app, export). Ne lève jamais d'erreur.

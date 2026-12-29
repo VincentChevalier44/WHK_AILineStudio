@@ -14,19 +14,7 @@ return function(test)
   test('CSP : T-01, origine, enregistrement, réouverture, restauration sur une copie réelle', function()
     local cwd = realfs.cwd()
     local src = cwd .. '\\tests\\fixtures\\ks_laguna_seca'
-    local tmp = cwd .. '\\tests\\tmp'
-    local L = tmp .. '\\rehearsal_laguna'
-    local q, sh = csp_io.q, csp_io.sh
-    if not csp_io.readAll(src .. '\\ai\\fast_lane.ai') then
-      error('copie de circuit absente : ' .. src)
-    end
-    -- Dossier de travail sous tests\tmp uniquement (vérifié avant toute suppression).
-    assert(L:sub(1, #tmp + 1) == tmp .. '\\' and not L:find('%.%.'), 'dossier de travail hors de tests\\tmp')
-    sh('rmdir /s /q ' .. q(L))
-    sh('mkdir ' .. q(L))
-    for _, d in ipairs({ 'ai', 'data', 'ui' }) do
-      sh('xcopy /e /i /q /y ' .. q(src .. '\\' .. d) .. ' ' .. q(L .. '\\' .. d))
-    end
+    local L = csp_io.stage(src)
     -- Tracé sans ligne idéale (comme fn_snetterton/200) : un fichier absent doit être vu absent (essai en jeu).
     os.remove(L .. '\\data\\ideal_line.ai')
     local realIo = io
@@ -96,7 +84,7 @@ return function(test)
     rawset(_G, 'io', realIo)
     rawset(_G, 'ac', hadAc)
     platform.reset()
-    sh('rmdir /s /q ' .. q(L))
+    csp_io.cleanup()
     if not ok then
       error(err, 0)
     end

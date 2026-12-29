@@ -760,6 +760,12 @@ local function call(f, key)
   return ok and v == true
 end
 
+-- Toutes les commandes globales exigent Ctrl+Alt. En roulant sans modificateur,
+-- une seule lecture du clavier suffit et il n'y a pas de liste à construire.
+function M.globalHeld(keyboard)
+  return call(keyboard.down, K.Control) and call(keyboard.down, K.Menu)
+end
+
 ---Raccourcis déclenchés cette frame. keyboard = { down(key), pressed(key) } fourni par l'interface
 ---(ac.isKeyDown / ac.isKeyPressed pour la portée globale, ui.keyboardButtonDown / ui.keyboardButtonPressed pour la
 ---fenêtre). Les modificateurs doivent correspondre exactement : Ctrl+F7 ne déclenche pas Ctrl+Alt+F7, et

@@ -42,25 +42,6 @@ function M.new()
   return fs
 end
 
--- Zips simulés : les « données » d'un zip sont une chaîne unique (son empreinte SHA-256 est réelle), dont les
--- entrées sont gardées dans ce registre.
-local zips = {}
-
----Fabrique un zip simulé. entries : liste { nom, contenu } (contenu nil : entrée de dossier).
----@param entries {[1]:string, [2]:string?}[]
----@return string data
-function M.zip(entries)
-  local parts, files, names = { 'MOCKZIP' }, {}, {}
-  for _, e in ipairs(entries) do
-    names[#names + 1] = e[1]
-    files[e[1]] = e[2]
-    parts[#parts + 1] = e[1] .. '=' .. sha256.hex(e[2] or '')
-  end
-  local data = table.concat(parts, '\n')
-  zips[data] = { names = names, files = files }
-  return data
-end
-
 ---Rend les réponses HTTP gardées (mode asynchrone), dans l'ordre.
 function FS:flushWeb()
   local q = self.webQueue or {}
@@ -386,25 +367,6 @@ function FS:impl()
         answer()
       end
       return true
-    end,
-    zipList = function(data)
-      local z = zips[data]
-      if not z then
-        return nil, 'zip illisible'
-      end
-      local out = {}
-      for i, n in ipairs(z.names) do
-        out[i] = n
-      end
-      return out
-    end,
-    zipRead = function(data, entry)
-      local z = zips[data]
-      local text = z and z.files[entry]
-      if type(text) ~= 'string' then
-        return nil, 'entrée absente'
-      end
-      return text
     end,
     pauseWatching = function(paused)
       fs.watchPaused = paused

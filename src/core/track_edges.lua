@@ -50,10 +50,10 @@ M.COVER_MIN_SHARE = 0.95 -- part minimale des points où les deux bords sont mes
 M.YIELD_EVERY = 8 -- points sondés entre deux points de reprise
 M.TRI_BATCH = 4000 -- triangles indexés entre deux points de reprise
 
----Lit les clés de surfaces (KEY, FRICTION, IS_VALID_TRACK, DAMPING) d'un ou plusieurs surfaces.ini ; les suivants
+---Lit les clés de surfaces (KEY, friction, validité, stands) d'un ou plusieurs surfaces.ini ; les suivants
 ---remplacent les précédents, clé par clé. DAMPING sert seulement au fond de carte (track_surfaces).
 ---@param texts string[]
----@return table<string, {friction:number, valid:boolean, damping:number}>
+---@return table<string, {friction:number, valid:boolean, pitlane:boolean, damping:number}>
 function M.surfaceKeys(texts)
   local keys = {}
   for _, text in ipairs(texts) do
@@ -61,15 +61,36 @@ function M.surfaceKeys(texts)
     for _, sec in ipairs(ini.sections(doc)) do
       local k = ini.get(doc, sec.name, 'KEY')
       if k and k ~= '' then
+        local valid=tonumber(ini.get(doc,sec.name,'IS_VALID_TRACK') or '')
         keys[k:upper()] = {
           friction = tonumber(ini.get(doc, sec.name, 'FRICTION') or '') or 0,
-          valid = (tonumber(ini.get(doc, sec.name, 'IS_VALID_TRACK') or '') or 0) ~= 0,
+          valid = (valid or 0) ~= 0,
+          pitlane = tonumber(ini.get(doc, sec.name, 'IS_PITLANE') or '') == 1,
+          declared = valid==1 or valid==0,
           damping = tonumber(ini.get(doc, sec.name, 'DAMPING') or '') or 0,
         }
       end
     end
   end
   return keys
+end
+
+function M.layoutKeys(acRoot,circuitDir,layoutDir)
+  local texts = {}
+  if acRoot then
+    local sys = paths.join(acRoot, 'system', 'data', 'surfaces.ini')
+    texts[#texts + 1] = sys and platform.readFile(sys) or nil
+  end
+  local trackSurf = paths.join(layoutDir, 'data', 'surfaces.ini')
+  if not paths.same(layoutDir,circuitDir) then
+    local common=paths.join(circuitDir,'data','surfaces.ini')
+    if common then texts[#texts+1]=platform.readFile(common) or nil end
+  end
+  local tt = trackSurf and platform.readFile(trackSurf)
+  if tt then
+    texts[#texts + 1] = tt
+  end
+  return M.surfaceKeys(texts)
 end
 
 ---Fonction nom de maillage → clé de surface (nil si le maillage n'est pas physique).
@@ -84,7 +105,7 @@ function M.keyMatcher(keys)
     return #a > #b
   end)
   return function(name)
-    local rest = name:match('^%d+(.*)$')
+    local rest = name:upper():match('^%s*%d+[_%s%-]*(.*)$')
     if not rest or rest == '' then
       return nil
     end
@@ -110,12 +131,38 @@ local function zero(v)
   return true
 end
 
----Modèles .kn5 du tracé, chemins absolus, et ceux écartés pour décalage.
+-- Les sections DYNAMIC_OBJECT_n décrivent des objets mobiles, pas le sol du circuit.
+local function modelPath(dir,name)
+  if not name:lower():match('%.kn5$') or name:find('^[/\\]') then return nil end
+  local path=dir
+  for part in name:gmatch('[^/\\]+') do
+    if not paths.checkSegment(part) then return nil end
+    path=paths.join(path,part)
+    if not path then return nil end
+  end
+  return paths.checkInside(dir,path) and path or nil
+end
+
+-- Ne pas transformer un modèle sans connaître sa convention de rotation. Un décor décalé ne
+-- rend pas la mesure partielle si le KN5 entier a pu être écarté, sans charger ses sommets.
+local function scenery(path,want)
+  local relevant=false
+  local info=kn5.load(path,function(name)
+    if want(name) then relevant=true end
+    return false
+  end)
+  platform.yield()
+  return info and not info.partial and not relevant and not next(info.anchors)
+    and not next(info.marks) and #info.doors==0 or false
+end
+
+---Modèles statiques .kn5 du tracé, chemins absolus, et fichiers non vérifiés.
 ---@param circuitDir string
 ---@param circuit string
 ---@param layout string   -- '' : tracé à la racine
----@return string[] files, string[] skipped
-function M.modelFiles(circuitDir, circuit, layout)
+---@param want function? -- maillages à préserver en plus des points de repère
+---@return string[] files, string[] skipped, string[] sections
+function M.modelFiles(circuitDir, circuit, layout, want)
   local candidates = {}
   if layout ~= '' then
     candidates[#candidates + 1] = paths.join(circuitDir, 'models_' .. layout .. '.ini')
@@ -125,23 +172,38 @@ function M.modelFiles(circuitDir, circuit, layout)
     local text = p and platform.readFile(p)
     if text then
       local doc = ini.parse(text)
-      local files, skipped = {}, {}
-      for _, sec in ipairs(ini.sections(doc)) do
-        local f = ini.get(doc, sec.name, 'FILE')
-        local fp = f and f ~= '' and paths.checkSegment(f) and paths.join(circuitDir, f)
-        if fp then
-          if zero(ini.get(doc, sec.name, 'POSITION')) and zero(ini.get(doc, sec.name, 'ROTATION')) then
-            files[#files + 1] = fp
+      local files, skipped, seen, decorations, names = {}, {}, {}, {}, {}
+      local sections=ini.sections(doc)
+      for _,sec in ipairs(sections) do
+        local id=sec.name:upper():match('^MODEL_(%d+)$')
+        if id then seen[id]=(seen[id] or 0)+1 end
+      end
+      for _, sec in ipairs(sections) do
+        local id=sec.name:upper():match('^MODEL_(%d+)$')
+        if id then
+          local function value(key)
+            local i=ini.findKeyLine(doc,sec,key)
+            return i and ini.lineValue(doc.lines[i])
+          end
+          local f=(value('FILE') or ''):gsub('^%s*"',''):gsub('"%s*$',''):gsub('^%.[/\\]','')
+          local fp=modelPath(circuitDir,f)
+          if not fp or seen[id]>1 then
+            skipped[#skipped+1]=f=='' and sec.name or f
+          elseif zero(value('POSITION')) and zero(value('ROTATION')) then
+            files[#files+1]=fp
+            names[#files]=sec.name
           else
-            skipped[#skipped + 1] = f
+            local key=fp:lower()
+            if want and decorations[key]==nil then decorations[key]=scenery(fp,want) end
+            if not decorations[key] then skipped[#skipped+1]=f end
           end
         end
       end
-      return files, skipped
+      return files, skipped, names
     end
   end
   local main = paths.join(circuitDir, circuit .. '.kn5')
-  return main and { main } or {}, {}
+  return main and { main } or {}, {}, {}
 end
 
 -- Index spatial des triangles : positions dans un tableau float, cases de CELL_M (clé numérique).
@@ -149,35 +211,107 @@ local function cellKey(gx, gz)
   return (gx + 1048576) * 2097152 + (gz + 1048576)
 end
 
--- Cases couvertes par le triangle t (rectangle englobant), appel de fn(clé de case) pour chacune.
+-- Les clés d'un niveau occupent 2^42 valeurs. Chaque triangle appartient à un
+-- seul niveau. Une case mesure 4 m puis 32 m, 256 m… pour les grandes faces.
+local LEVEL_STRIDE=4398046511104
+local LEVEL_SCALE=8
+local INDEX_LIMIT={key='edges.err.indexLimit'}
+local OVERLAP={key='edges.err.overlap'}
+M.MAX_REFERENCES=32000000
+
+-- Plage horizontale d'un côté du triangle à l'intérieur d'une bande de la grille.
+local function clipSide(lo,hi,ax,az,bx,bz,bottom,top)
+  if bz<az then ax,az,bx,bz=bx,bz,ax,az end
+  if az>top or bz<bottom then return lo,hi end
+  local left,right=ax,bx
+  if az<bottom then left=ax+(bx-ax)*((bottom-az)/(bz-az)) end
+  if bz>top then right=ax+(bx-ax)*((top-az)/(bz-az)) end
+  return math.min(lo,left,right), math.max(hi,left,right)
+end
+
+-- Les longues diagonales couvrent parfois plus de dix mille cases dans leur
+-- rectangle mais seulement quelques centaines au sol. Découper par rangée
+-- avant d'allouer les listes. surfaceAt tranche ensuite par barycentres.
 local function eachCell(P, t, fn)
   local C = M.CELL_M
   local o = t * 9
-  local x0 = math.floor(math.min(P[o], P[o + 3], P[o + 6]) / C)
-  local x1 = math.floor(math.max(P[o], P[o + 3], P[o + 6]) / C)
-  local z0 = math.floor(math.min(P[o + 2], P[o + 5], P[o + 8]) / C)
-  local z1 = math.floor(math.max(P[o + 2], P[o + 5], P[o + 8]) / C)
-  for gx = x0, x1 do
-    for gz = z0, z1 do
-      fn(cellKey(gx, gz))
+  local ax,az,bx,bz,cx,cz=P[o]/C,P[o+2]/C,P[o+3]/C,P[o+5]/C,P[o+6]/C,P[o+8]/C
+  local x0,x1=math.floor(math.min(ax,bx,cx)),math.floor(math.max(ax,bx,cx))
+  local z0,z1=math.floor(math.min(az,bz,cz)),math.floor(math.max(az,bz,cz))
+  local cells=(x1-x0+1)*(z1-z0+1)
+  local level=0
+  if cells>64 then
+    if math.max(x1-x0,z1-z0)>65536 then error(INDEX_LIMIT,0) end
+    while cells>64 do
+      ax,az,bx,bz,cx,cz=ax/LEVEL_SCALE,az/LEVEL_SCALE,bx/LEVEL_SCALE,bz/LEVEL_SCALE,cx/LEVEL_SCALE,cz/LEVEL_SCALE
+      x0,x1=math.floor(x0/LEVEL_SCALE),math.floor(x1/LEVEL_SCALE)
+      z0,z1=math.floor(z0/LEVEL_SCALE),math.floor(z1/LEVEL_SCALE)
+      cells=(x1-x0+1)*(z1-z0+1)
+      level=level+1
     end
   end
+  local base=level*LEVEL_STRIDE
+  if cells<=16 or x0==x1 or z0==z1 then
+    for gz=z0,z1 do
+      for gx=x0,x1 do fn(base+cellKey(gx,gz),t) end
+    end
+    return level
+  end
+  -- Inclure les deux côtés d'une arête sur la grille et la tolérance de surfaceAt.
+  local dx,dz=(x1-x0+1)*0.000003,(z1-z0+1)*0.000003
+  for gz=z0,z1 do
+    local bottom,top=gz-dz,gz+1+dz
+    local lo,hi=clipSide(math.huge,-math.huge,ax,az,bx,bz,bottom,top)
+    lo,hi=clipSide(lo,hi,bx,bz,cx,cz,bottom,top)
+    lo,hi=clipSide(lo,hi,cx,cz,ax,az,bottom,top)
+    for gx=math.max(x0,math.floor(lo-dx)),math.min(x1,math.floor(hi+dx)) do
+      fn(base+cellKey(gx,gz),t)
+    end
+  end
+  return level
 end
 
----Construit l'index des triangles physiques (hors murs). Stockage compact (tableaux FFI) : positions, numéro de
----surface par triangle, et listes de triangles par case mises bout à bout (début et nombre par case).
----@param meshes {name:string, key:string, mesh:kn5.Mesh}[]
----@return table index
-function M.buildIndex(meshes)
-  local nt = 0
-  for _, m in ipairs(meshes) do
-    nt = nt + math.floor(m.mesh.nIdx / 3)
+local function validPoint(p)
+  return math.abs(p.x)<4000000 and math.abs(p.y)<4000000 and math.abs(p.z)<4000000
+end
+
+-- Contrôle de cohérence avant allocation. L'aire projetée totale divisée par
+-- celle du rectangle englobant donne le nombre moyen de surfaces superposées.
+-- 128 est un garde-fou interne très au-delà d'un échangeur, pas une règle d'AC.
+local function overlapping(mesh)
+  if mesh.nIdx<768 then return false end
+  local I,v=mesh.idx,mesh.v
+  local x,z,X,Z,area=math.huge,math.huge,-math.huge,-math.huge,0
+  for i=0,mesh.nIdx-3,3 do
+    local a,b,c=v[I[i]],v[I[i+1]],v[I[i+2]]
+    x,X=math.min(x,a.x,b.x,c.x),math.max(X,a.x,b.x,c.x)
+    z,Z=math.min(z,a.z,b.z,c.z),math.max(Z,a.z,b.z,c.z)
+    area=area+math.abs((b.x-a.x)*(c.z-a.z)-(c.x-a.x)*(b.z-a.z))
+    if i%24576==24573 then platform.yield() end
   end
+  return area>256*math.max(1,(X-x)*(Z-z))
+end
+
+local function buildIndex(meshes)
+  local nt,excluded=0,0
+  local usable={}
+  for _,m in ipairs(meshes) do
+    local n=math.floor(m.mesh.nIdx/3)
+    if overlapping(m.mesh) then
+      excluded=excluded+n
+    else
+      nt=nt+n
+      usable[#usable+1]=m
+    end
+    if excluded>=1000000 then return nil,OVERLAP end
+  end
+  if excluded>0 and excluded>=nt then return nil,OVERLAP end
+  if nt>M.MAX_REFERENCES then return nil,INDEX_LIMIT end
   local P = ffi.new('float[?]', math.max(1, nt * 9))
   local kid = ffi.new('uint16_t[?]', math.max(1, nt))
   local names, nameId = {}, {}
   local t = 0
-  for _, m in ipairs(meshes) do
+  for _, m in ipairs(usable) do
     local id = nameId[m.key]
     if not id then
       names[#names + 1] = m.key
@@ -187,48 +321,60 @@ function M.buildIndex(meshes)
     local v, idx = m.mesh.v, m.mesh.idx
     for q = 0, m.mesh.nIdx - 3, 3 do
       local a, b, c = v[idx[q]], v[idx[q + 1]], v[idx[q + 2]]
-      local o = t * 9
-      P[o], P[o + 1], P[o + 2] = a.x, a.y, a.z
-      P[o + 3], P[o + 4], P[o + 5] = b.x, b.y, b.z
-      P[o + 6], P[o + 7], P[o + 8] = c.x, c.y, c.z
-      kid[t] = id
-      t = t + 1
-      if t % M.TRI_BATCH == 0 then
+      if validPoint(a) and validPoint(b) and validPoint(c) then
+        local o = t * 9
+        P[o], P[o + 1], P[o + 2] = a.x, a.y, a.z
+        P[o + 3], P[o + 4], P[o + 5] = b.x, b.y, b.z
+        P[o + 6], P[o + 7], P[o + 8] = c.x, c.y, c.z
+        kid[t] = id
+        t = t + 1
+      end
+      if q % (3*M.TRI_BATCH) == 0 then
         platform.yield()
       end
     end
     platform.yield()
   end
   -- Deux passes : nombre de triangles par case, puis remplissage.
-  local count = {}
+  local count,start = {},{}
   local total = 0
-  for q = 0, t - 1 do
-    eachCell(P, q, function(ck)
-      count[ck] = (count[ck] or 0) + 1
-      total = total + 1
-    end)
-    if q % M.TRI_BATCH == 0 then
-      platform.yield()
-    end
+  local function add(ck)
+    count[ck] = (count[ck] or 0) + 1
+    total = total + 1
+    if total>M.MAX_REFERENCES then error(INDEX_LIMIT,0) end
+    if total%8192==0 then platform.yield() end
   end
-  local start, fill = {}, {}
-  local off = 0
+  local levels=0
+  for q = 0, t - 1 do levels=math.max(levels,eachCell(P,q,add)) end
+  local off,num = 0,0
   for ck, c in pairs(count) do
-    start[ck] = off
-    fill[ck] = off
-    off = off + c
+    start[ck],count[ck] = off,0
+    off,num = off+c,num+1
+    if num%4096==0 then platform.yield() end
   end
   local list = ffi.new('int32_t[?]', math.max(1, total))
-  for q = 0, t - 1 do
-    eachCell(P, q, function(ck)
-      list[fill[ck]] = q
-      fill[ck] = fill[ck] + 1
-    end)
-    if q % M.TRI_BATCH == 0 then
-      platform.yield()
-    end
+  local filled = 0
+  local function insert(ck,q)
+    local n=count[ck]
+    list[start[ck]+n] = q
+    count[ck] = n+1
+    filled=filled+1
+    if filled%8192==0 then platform.yield() end
   end
-  return { P = P, kid = kid, names = names, start = start, count = count, list = list, n = t }
+  for q = 0, t - 1 do eachCell(P,q,insert) end
+  return { P=P, kid=kid, names=names, start=start, count=count, list=list, n=t, excluded=excluded+nt-t,
+    references=total, levels=levels }
+end
+
+---Index compact des triangles physiques, hors murs. Les limites de mémoire
+---produisent un diagnostic exploitable sans renvoyer un index tronqué.
+---@param meshes {name:string, key:string, mesh:kn5.Mesh}[]
+---@return table? index, table? err
+function M.buildIndex(meshes)
+  local ok,result,err=pcall(buildIndex,meshes)
+  if ok then return result,err end
+  if result==INDEX_LIMIT then return nil,INDEX_LIMIT end
+  error(result,0)
 end
 
 ---Surface sous le point (x, z), à la hauteur la plus proche de y (nil : aucune surface à MAX_DY_M), et la
@@ -236,33 +382,36 @@ end
 ---@param index table
 ---@return string? key
 ---@return number? height
-function M.surfaceAt(index, x, y, z)
-  local ck = cellKey(math.floor(x / M.CELL_M), math.floor(z / M.CELL_M))
-  local first = index.start[ck]
-  if not first then
-    return nil
-  end
+function M.surfaceAt(index, x, y, z, maxHeight)
   local P, L = index.P, index.list
-  local best, bd, bh = nil, M.MAX_DY_M, nil
-  for k = first, first + index.count[ck] - 1 do
-    local t = L[k]
-    local o = t * 9
-    local ax, ay, az = P[o], P[o + 1], P[o + 2]
-    local bx, by, bz = P[o + 3], P[o + 4], P[o + 5]
-    local cx, cy, cz = P[o + 6], P[o + 7], P[o + 8]
-    local d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz)
-    if d > 1e-9 or d < -1e-9 then
-      local l1 = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d
-      local l2 = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d
-      local l3 = 1 - l1 - l2
-      if l1 >= -1e-6 and l2 >= -1e-6 and l3 >= -1e-6 then
-        local h = l1 * ay + l2 * by + l3 * cy
-        local dy = math.abs(h - y)
-        if dy < bd then
-          best, bd, bh = t, dy, h
+  local best, bd, bh = nil, maxHeight or M.MAX_DY_M, nil
+  local size=M.CELL_M
+  for level=0,index.levels or 0 do
+    local ck=level*LEVEL_STRIDE+cellKey(math.floor(x/size),math.floor(z/size))
+    local first=index.start[ck]
+    if first then
+      for k = first, first + index.count[ck] - 1 do
+        local t = L[k]
+        local o = t * 9
+        local ax, ay, az = P[o], P[o + 1], P[o + 2]
+        local bx, by, bz = P[o + 3], P[o + 4], P[o + 5]
+        local cx, cy, cz = P[o + 6], P[o + 7], P[o + 8]
+        local d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz)
+        if d > 1e-9 or d < -1e-9 then
+          local l1 = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d
+          local l2 = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d
+          local l3 = 1 - l1 - l2
+          if l1 >= -1e-6 and l2 >= -1e-6 and l3 >= -1e-6 then
+            local h = l1 * ay + l2 * by + l3 * cy
+            local dy = math.abs(h - y)
+            if dy<bd or (dy==bd and best and t<best) then
+              best, bd, bh = t, dy, h
+            end
+          end
         end
       end
     end
+    size=size*LEVEL_SCALE
   end
   if not best then
     return nil
@@ -310,26 +459,81 @@ function M.candidates(keys, lineFloor, lineCeil)
   return out
 end
 
--- Surfaces rencontrées le long d'un rayon, arrêté à la première hors de `broad`, codées par plages
--- { clé, nombre de pas } (2 à 4 plages d'habitude : peu de mémoire même sur 13 000 points). full = la route
--- continue jusqu'à la portée du sondage (pas de bord mesurable).
-local function probe(index, broad, x, y, z, dx, dz)
-  local ray = { n = 0, full = true }
-  local steps = math.floor(M.RANGE_M / M.STEP_M)
-  local last
-  for k = 0, steps - 1 do
-    local t = k * M.STEP_M
-    local key = M.surfaceAt(index, x + dx * t, y, z + dz * t)
-    if not key or not broad[key] then
-      ray.full = false
-      break
+-- Une rangée de sondes reste dans une seule case de 4 m. Les cases plus
+-- grossières ont le même alignement, donc la liste des triangles reste fixe.
+-- Rejeter une face quand les deux extrémités sont du même côté extérieur.
+-- L'interpolation est refaite à chaque point pour retenir l'étage le plus proche.
+local function probeCell(index,ck,y,xs,zs,heights,hits,last)
+  local first=index.start[ck]
+  if not first then return end
+  local P,L=index.P,index.list
+  local x0,z0,x1,z1=xs[0],zs[0],xs[last],zs[last]
+  for k=first,first+index.count[ck]-1 do
+    local t=L[k]
+    local o=t*9
+    local ax,ay,az=P[o],P[o+1],P[o+2]
+    local bx,by,bz=P[o+3],P[o+4],P[o+5]
+    local cx,cy,cz=P[o+6],P[o+7],P[o+8]
+    local a,b,c,d=bz-cz,cx-bx,cz-az,ax-cx
+    local det=a*d+b*(az-cz)
+    if math.abs(det)>1e-9 then
+      local u0,v0=(a*(x0-cx)+b*(z0-cz))/det,(c*(x0-cx)+d*(z0-cz))/det
+      local u1,v1=(a*(x1-cx)+b*(z1-cz))/det,(c*(x1-cx)+d*(z1-cz))/det
+      if math.abs(det)<1e-4 or (math.max(u0,u1)>=-2e-6 and math.max(v0,v1)>=-2e-6
+          and math.min(u0+v0,u1+v1)<=1.000002) then
+        for i=0,last do
+          local dx,dz=xs[i]-cx,zs[i]-cz
+          local u,v=(a*dx+b*dz)/det,(c*dx+d*dz)/det
+          local w=1-u-v
+          if u>=-1e-6 and v>=-1e-6 and w>=-1e-6 then
+            local dy=math.abs(u*ay+v*by+w*cy-y)
+            if dy<heights[i] or (dy==heights[i] and t<hits[i]) then
+              hits[i],heights[i]=t,dy
+            end
+          end
+        end
+      end
     end
-    if key == last then
-      ray[ray.n * 2] = ray[ray.n * 2] + 1
-    else
-      ray.n = ray.n + 1
-      ray[ray.n * 2 - 1], ray[ray.n * 2] = key, 1
-      last = key
+  end
+end
+
+-- Le tampon n'est utilisé qu'entre deux points de reprise. Aucune allocation par sonde.
+local function probe(index,broad,x,y,z,dx,dz)
+  local ray={n=0,full=true}
+  if not index.strip then
+    index.strip={ffi.new('double[64]'),ffi.new('double[64]'),ffi.new('double[64]'),ffi.new('int32_t[64]')}
+  end
+  local xs,zs,heights,hits=index.strip[1],index.strip[2],index.strip[3],index.strip[4]
+  local step,size=M.STEP_M,M.CELL_M
+  local steps=math.floor(M.RANGE_M/step)
+  local k,lastKey=0,nil
+  while k<steps do
+    local t=k*step
+    local u,v=x+dx*t,z+dz*t
+    local gx,gz=math.floor(u/size),math.floor(v/size)
+    local x0,z0=gx*size,gz*size
+    local length=0
+    repeat
+      xs[length],zs[length],heights[length],hits[length]=u,v,M.MAX_DY_M,-1
+      k,length=k+1,length+1
+      t=k*step
+      u,v=x+dx*t,z+dz*t
+    until length==64 or k==steps or u<x0 or u>=x0+size or v<z0 or v>=z0+size
+    for level=0,index.levels or 0 do
+      probeCell(index,level*LEVEL_STRIDE+cellKey(gx,gz),y,xs,zs,heights,hits,length-1)
+      gx,gz=math.floor(gx/LEVEL_SCALE),math.floor(gz/LEVEL_SCALE)
+    end
+    for i=0,length-1 do
+      local id=hits[i]
+      local key=id>=0 and index.names[index.kid[id]]
+      if not key or not broad[key] then ray.full=false;return ray end
+      if key==lastKey then
+        ray[ray.n*2]=ray[ray.n*2]+1
+      else
+        ray.n=ray.n+1
+        ray[ray.n*2-1],ray[ray.n*2]=key,1
+        lastKey=key
+      end
     end
   end
   return ray
@@ -367,6 +571,21 @@ function M.measureAt(re, x, y, z, nx, nz)
   return edgeFor(rl, re.set), edgeFor(rr, re.set)
 end
 
+---Rayons gauche et droit au point, sondés sur toutes les surfaces candidates (à lire ensuite avec M.edgeIn).
+---@param re table   -- résultat de M.compute
+---@return table left, table right
+function M.raysAt(re, x, y, z, nx, nz)
+  return probe(re.index, re.broad, x, y, z, nx, nz), probe(re.index, re.broad, x, y, z, -nx, -nz)
+end
+
+---Distance au bord d'un rayon pour un ensemble de surfaces (nil : non mesurable).
+---@param ray table
+---@param set table
+---@return number?
+function M.edgeIn(ray, set)
+  return edgeFor(ray, set)
+end
+
 local function median(t)
   if #t == 0 then
     return nil
@@ -389,40 +608,95 @@ function M.compute(opts, origin, excluded, job)
     end
   end
   report(0.02, 'edges.job.models')
-  local texts = {}
-  if opts.acRoot then
-    local sys = paths.join(opts.acRoot, 'system', 'data', 'surfaces.ini')
-    texts[#texts + 1] = sys and platform.readFile(sys) or nil
+  local keys=M.layoutKeys(opts.acRoot,opts.circuitDir,opts.layoutDir)
+  -- Use conventional numeric mesh names when surfaces.ini is packed or incomplete.
+  -- These keys are never treated as declared IS_VALID_TRACK boundaries.
+  for _,k in ipairs({'ROAD','ASPHALT','ASPH','TARMAC','TRACK','PITLANE','PIT','KERB','CURB',
+    'RUMBLE','KURB','GRASS','GRAVEL','SAND','WALL'}) do
+    local off=k=='GRASS' or k=='GRAVEL' or k=='SAND' or k=='WALL'
+    if not keys[k] then
+      keys[k]={friction=off and 0.4 or 0.96,valid=false,declared=false,inferred=true,damping=0}
+    end
   end
-  local trackSurf = paths.join(opts.layoutDir, 'data', 'surfaces.ini')
-  local tt = trackSurf and platform.readFile(trackSurf)
-  if tt then
-    texts[#texts + 1] = tt
+  -- A declared prefix takes priority over a more specific fallback name.
+  local declared={}
+  for k,v in pairs(keys) do if not v.inferred then declared[k]=v end end
+  local known,fallback=M.keyMatcher(declared),M.keyMatcher(keys)
+  local function match(name) return known(name) or fallback(name) end
+  local anchors,failed,partial={},{},false
+  local walls,doors={},{}
+  local function door(name)
+    local n=name:upper()
+    return n:find('GARAGE') and (n:find('DOOR') or n:find('PORTE')) or n:find('PIT[_%- ]*DOOR')
   end
-  local keys = M.surfaceKeys(texts)
-  if next(keys) == nil then
-    return nil, { key = 'edges.err.noSurfaces' }
+  local function want(name)
+    return match(name)~=nil or name:upper():match('^%d+WALL')~=nil or door(name)~=nil
   end
-  local match = M.keyMatcher(keys)
-  local files, skipped = M.modelFiles(opts.circuitDir, opts.circuit, opts.layout)
+  local files,skipped=M.modelFiles(opts.circuitDir,opts.circuit,opts.layout,want)
   local meshes = {}
   for _, f in ipairs(files) do
-    local res = kn5.load(f, function(name)
-      local k = match(name)
-      return k ~= nil and k ~= 'WALL'
-    end)
-    -- Un modèle illisible est ignoré : la concordance avec les bords du fichier tranchera.
+    platform.yield()
+    local res = kn5.load(f,want)
+    -- Une lecture incomplète permet l'affichage, jamais la correction des bords.
+    if not res then failed[#failed+1]=paths.basename(f) end
     if res then
+      if res.partial then partial=true end
+      for name,v in pairs(res.anchors or {}) do
+        if anchors[name] then partial=true end
+        anchors[name]=v
+      end
+      for _,p in ipairs(res.doors or {}) do doors[#doors+1]=p end
       for _, m in ipairs(res.meshes) do
-        meshes[#meshes + 1] = { name = m.name, key = match(m.name), mesh = m }
+        local k=match(m.name)
+        if k=='WALL' or m.name:upper():match('^%d+WALL') then
+          walls[#walls+1]=m
+        elseif k then
+          meshes[#meshes+1]={name=m.name,key=k,mesh=m}
+        elseif door(m.name) and m.n>2 and m.n<100000 then
+          local x,z,y,X,Z=math.huge,math.huge,math.huge,-math.huge,-math.huge
+          for i=0,m.n-1 do
+            local v=m.v[i]
+            x,y,z=math.min(x,v.x),math.min(y,v.y),math.min(z,v.z)
+            X,Z=math.max(X,v.x),math.max(Z,v.z)
+          end
+          local width=((X-x)^2+(Z-z)^2)^0.5
+          if width>=2 and width<=9 then doors[#doors+1]={x=(x+X)/2,y=y,z=(z+Z)/2} end
+        end
       end
     end
   end
   if #meshes == 0 then
+    if not next(declared) then return nil,{key='edges.err.noSurfaces'} end
     return nil, { key = 'edges.err.noPhysics' }
   end
   report(0.1, 'edges.job.index')
-  local index = M.buildIndex(meshes)
+  local present={}
+  for _,mesh in ipairs(meshes) do present[mesh.key]=true end
+  for k,v in pairs(keys) do if v.inferred and not present[k] then keys[k]=nil end end
+  local index,reason=M.buildIndex(meshes)
+  if not index then return nil,reason end
+  if index.n==0 then return nil,{key='edges.err.noPhysics'} end
+  partial=partial or index.excluded>0 or #skipped>0 or #failed>0
+  if not origin then
+    local b={math.huge,math.huge,-math.huge,-math.huge}
+    for i=0,index.n-1 do
+      local k=index.names[index.kid[i]]
+      local props=keys[k]
+      if props and (props.valid or props.friction>=0.85) then
+        local v,j=index.P,i*9
+        b[1]=math.min(b[1],v[j],v[j+3],v[j+6])
+        b[2]=math.min(b[2],v[j+2],v[j+5],v[j+8])
+        b[3]=math.max(b[3],v[j],v[j+3],v[j+6])
+        b[4]=math.max(b[4],v[j+2],v[j+5],v[j+8])
+      end
+      if i%8192==0 then platform.yield() end
+    end
+    if b[1]==math.huge then return nil,{key='edges.err.noPhysics'} end
+    return {index=index,keys=keys,bounds=b,anchors=anchors,usable=false,partial=partial,
+      walls=walls,doors=doors,skippedModels=skipped,failedModels=failed}
+  end
+  local inferred=index.excluded>0
+  for i = #meshes, 1, -1 do meshes[i] = nil end
   -- Surfaces qui portent la ligne : friction la plus basse parmi celles d'au moins LINE_KEY_MIN_SHARE des points.
   local onLine, sampled = {}, 0
   for i = 0, origin.n - 1, M.SAMPLE_EVERY do
@@ -438,6 +712,7 @@ function M.compute(opts, origin, excluded, job)
   for k, c in pairs(onLine) do
     if k ~= 'WALL' and c >= M.LINE_KEY_MIN_SHARE * sampled then
       lineKeys[k] = true
+      if keys[k].inferred then inferred=true end
       local f = keys[k].friction
       lineFloor = lineFloor and math.min(lineFloor, f) or f
       lineCeil = lineCeil and math.max(lineCeil, f) or f
@@ -445,7 +720,8 @@ function M.compute(opts, origin, excluded, job)
   end
   local cands = M.candidates(keys, lineFloor, lineCeil)
   if #cands == 0 then
-    return nil, { key = 'edges.err.noSurfaces' }
+    return {index=index,keys=keys,origin=origin,anchors=anchors,walls=walls,doors=doors,usable=false,
+      share=0,surfaces={},partial=partial,skippedModels=skipped,failedModels=failed}
   end
   local broad = {}
   for _, c in ipairs(cands) do
@@ -489,8 +765,10 @@ function M.compute(opts, origin, excluded, job)
         own = own + 1
       end
       -- Bord mesuré, ou route qui continue au-delà de la portée sur les seules surfaces qui portent la ligne (nappes de
-      -- route des tracés « freeroam » AE). Compter aussi les rayons traversant d'autres surfaces faisait choisir des
-      -- ensembles trop larges (hors-piste goudronné de Mexico, trottoirs de Barcelona city ; étalonnage 18/12/2026).
+      -- route des tracés « freeroam » AE) ou déclarées voie des stands (IS_PITLANE=1 : parkings et aires des stands
+      -- longés par la ligne du BTGB, 21/12/2026). Compter aussi les rayons traversant d'autres surfaces faisait
+      -- choisir des ensembles trop larges (hors-piste goudronné de Mexico, trottoirs de Barcelona city ; étalonnage
+      -- 18/12/2026).
       local function covered(ray)
         if edgeFor(ray, c.set) then
           return true
@@ -499,7 +777,8 @@ function M.compute(opts, origin, excluded, job)
           return false
         end
         for j = 1, ray.n do
-          if not lineKeys[ray[j * 2 - 1]] then
+          local k = ray[j * 2 - 1]
+          if not lineKeys[k] and not (keys[k] and keys[k].pitlane) then
             return false
           end
         end
@@ -543,7 +822,11 @@ function M.compute(opts, origin, excluded, job)
     end
   end
   if not best then
-    return nil, { key = 'edges.err.noComparison' }
+    -- Keep the physical index available to map and explicit limits analysis.
+    -- No inferred edges are offered to F15/F17 without a reliable comparison.
+    return {index=index,keys=keys,origin=origin,usable=false,share=0,surfaces={},
+      skippedModels=skipped,failedModels=failed,anchors=anchors,walls=walls,
+        doors=doors,partial=partial}
   end
   local left = ffi.new('double[?]', n)
   local right = ffi.new('double[?]', n)
@@ -590,11 +873,15 @@ function M.compute(opts, origin, excluded, job)
     basis = basis,
     narrowMedian = median(narrow),
     narrowShare = compared > 0 and narrowCount / compared or 0,
-    usable = basis == 'track' or (best.median ~= nil and best.median <= M.QUALITY_MEDIAN_MAX_M),
-    skippedModels = skipped,
+    inferred=inferred,
+    usable = not partial and not inferred
+      and (basis == 'track' or (best.median ~= nil and best.median <= M.QUALITY_MEDIAN_MAX_M)),
+    skippedModels = skipped, failedModels=failed, anchors=anchors, walls=walls, doors=doors,
+    partial=partial,
     origin = origin,
     left = left,
     right = right,
+    cands = cands, -- ensembles candidats (D21 choisit celui qui reproduit les bords d'origine)
   }
 end
 
@@ -608,7 +895,8 @@ end
 function M.forLayout(layout, tracksDir, fastDoc, job)
   local geometry = require('src/core/geometry')
   local d15 = require('src/core/diagnostics/d15')
-  local circuitDir = paths.join(tracksDir, layout.circuit)
+  local circuitDir=layout.dir and ((layout.layout or '')=='' and layout.dir or paths.dirname(layout.dir))
+    or paths.join(tracksDir,layout.circuit)
   if not circuitDir or not fastDoc then
     return { state = 'error', err = { key = 'fix.F15.unavailable' } }
   end

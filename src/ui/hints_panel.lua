@@ -161,7 +161,8 @@ function M.draw(app, ws, d, x, y, w, h, commit)
       cx2 = cx2 + cw * cols[k]
     end
     if clicked then
-      u.sel = on and nil or i
+      -- Deuxième clic sur la ligne choisie : désélection (« on and nil or i » rendait toujours i).
+      if on then u.sel = nil else u.sel = i end
       u.drag = nil
     end
     cy = cy + M.ROW_H

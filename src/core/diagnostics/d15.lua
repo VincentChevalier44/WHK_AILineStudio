@@ -54,7 +54,7 @@ function M.runs(line)
   -- Départ du parcours sur un point sain, pour qu'aucun passage ne soit coupé en deux par le point 0.
   local start
   for i = 0, n - 1 do
-    if width(i) <= extendAbove then
+    if not line.closed or width(i) <= extendAbove then
       start = i
       break
     end

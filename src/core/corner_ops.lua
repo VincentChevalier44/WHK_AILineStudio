@@ -30,8 +30,16 @@ end
 ---Vitesses et freinage d'un virage, lus dans la ligne.
 ---@param line geometry.Line
 ---@param turn geometry.Turn
+---@param reference geometry.Line?   -- ligne sur laquelle le virage a été détecté
 ---@return {vEntry:number, vApex:number, vExit:number, brakeS:number?, brakeDist:number?}
-function M.info(line, turn)
+function M.info(line, turn, reference)
+  -- Après rééchantillonnage, le numéro du point de corde n'a de sens que sur la
+  -- ligne courante. Sur l'origine, utiliser sa fraction de parcours et son indice local.
+  if reference and reference ~= line and reference.total > 0 then
+    local q = line.total / reference.total
+    local apex = turn.sApex * q
+    turn = {sStart=turn.sStart*q, sEnd=turn.sEnd*q, sApex=apex, apex=line:locate(apex)}
+  end
   local out = {
     vEntry = line:extraAt(turn.sStart, F.speed),
     vApex = line:extraAt(turn.sApex, F.speed),
@@ -130,8 +138,8 @@ end
 ---@param turn geometry.Turn
 ---@return number
 function M.placement(line, origin, turn)
-  local x, _, z = line:pos(turn.apex)
-  local pr = origin:project(x, z)
+  local x, y, z = line:pos(turn.apex)
+  local pr = origin:project(x, z, nil, y)
   if not pr then
     return 0
   end
@@ -239,21 +247,67 @@ end
 ---Temps au tour estimé d'après le champ speed (s) et temps cumulé par point (tableau double[n]).
 ---@param line geometry.Line
 ---@return number total, ffi.cdata* cumul
-function M.lapTime(line)
+function M.lapTime(line,cleaned)
   local e = line.doc.extra
   local n = line.n
+  local function value(i) return cleaned and cleaned[i] or e[i].v[F.speed] end
   local cum = ffi.new('double[?]', n)
   local t = 0
   for i = 1, n - 1 do
-    local v = math.max(M.MIN_SPEED_MS, (e[i - 1].v[F.speed] + e[i].v[F.speed]) / 2)
+    local v = math.max(M.MIN_SPEED_MS, (value(i-1) + value(i)) / 2)
     t = t + line:segLen(i - 1) / v
     cum[i] = t
   end
   if line.closed then
-    local v = math.max(M.MIN_SPEED_MS, (e[n - 1].v[F.speed] + e[0].v[F.speed]) / 2)
+    local v = math.max(M.MIN_SPEED_MS, (value(n-1) + value(0)) / 2)
     t = t + line:segLen(n - 1) / v
   end
   return t, cum
+end
+
+-- Même hypothèse d'accélération constante que pour la durée du segment entier.
+-- Le dernier segment d'un circuit se termine au temps du tour, pas au dernier point.
+function M.segmentTime(line, lap, cum, i, f, cleaned)
+  local finish = i+1 < line.n and cum[i+1] or lap
+  if f<=0 then return cum[i] end
+  if f>=1 then return finish end
+  local j = line:wrap(i+1)
+  local a = cleaned and cleaned[i] or line.doc.extra[i].v[F.speed]
+  local b = cleaned and cleaned[j] or line.doc.extra[j].v[F.speed]
+  if a~=b and a>=0 and b>=0 and a+b>=2*M.MIN_SPEED_MS then
+    local v = math.sqrt((1-f)*a*a + f*b*b)
+    f = f*(a+b)/(a+v)
+  end
+  return cum[i] + (finish-cum[i])*f
+end
+
+-- Mesure la même portion des deux lignes, du freinage le plus en amont
+-- à la sortie du virage. Des abscisses absolues ne sont pas comparables
+-- quand la longueur change ou si le freinage précède la ligne de départ.
+local function portionTime(line, lap, cum, start, span)
+  if line.total<=0 or span<=0 then return 0 end
+  local a,b = start*line.total, (start+span)*line.total
+  local ta = M.segmentTime(line,lap,cum,line:locate(a))
+  local tb = M.segmentTime(line,lap,cum,line:locate(b))
+  if line.closed then
+    return tb-ta+(math.floor(start+span)-math.floor(start))*lap
+  end
+  return tb-ta
+end
+
+function M.compareTurn(cur, orig, turn, lapC, cumC, lapO, cumO)
+  local ic,io = M.info(cur,turn), M.info(orig,turn,cur)
+  local delta = 0
+  if cur.total>0 and orig.total>0 then
+    local entry = cur:forward(turn.sStart,turn.sApex) / cur.total
+    local before = math.max(ic.brakeDist and ic.brakeDist/cur.total or entry,
+      io.brakeDist and io.brakeDist/orig.total or entry)
+    local after = cur:forward(turn.sApex,turn.sEnd) / cur.total
+    local start = turn.sApex/cur.total-before
+    delta = portionTime(cur,lapC,cumC,start,before+after) - portionTime(orig,lapO,cumO,start,before+after)
+  end
+  return {name=turn.name, brakeO=io.brakeDist, brakeC=ic.brakeDist,
+    apexO=io.vApex, apexC=ic.vApex, gain=delta}
 end
 
 ---Courbes du profil (PROFILE_SAMPLES points répartis sur le tour, en fraction) : vitesse, gaz, frein, temps
@@ -263,21 +317,30 @@ end
 ---@return {frac:number[], speed:number[], gas:number[], brake:number[], time:number[], total:number, lap:number}
 function M.profile(line)
   local k = M.PROFILE_SAMPLES
-  local lap, cum = M.lapTime(line)
-  local out = { frac = {}, speed = {}, gas = {}, brake = {}, time = {}, total = line.total, lap = lap }
+  local cleaned, seam
+  if line.closed then
+    local _
+    cleaned,_,seam=require('src/core/diagnostics/d06').cleanSpeeds(line)
+  end
+  line.seamArtifact=seam
+  local lap, cum = M.lapTime(line,cleaned)
+  local out = { left={},right={},closed=line.closed,frac = {}, speed = {}, gas = {}, brake = {},
+    time = {}, total = line.total, lap = lap, cleanSpeed=cleaned,seam=seam }
   for j = 0, k - 1 do
     local f = j / (k - 1)
     local s = math.min(line.total, f * line.total)
     local i, t = line:locate(s)
     out.frac[j + 1] = f
-    out.speed[j + 1] = line:extraAt(s, F.speed)
+    out.left[j+1]=line:extraAt(s,F.sideLeft)
+    out.right[j+1]=line:extraAt(s,F.sideRight)
+    out.speed[j + 1] = cleaned and (cleaned[i] + (cleaned[line:wrap(i+1)]-cleaned[i])*t) or line:extraAt(s, F.speed)
     out.gas[j + 1] = line:extraAt(s, F.gas)
     out.brake[j + 1] = line:extraAt(s, F.brake)
+
     if j == k - 1 then
       out.time[j + 1] = lap
     else
-      local i2 = math.min(line.n - 1, i + 1)
-      out.time[j + 1] = cum[i] + (cum[i2] - cum[i]) * t
+      out.time[j + 1] = M.segmentTime(line,lap,cum,i,t,cleaned)
     end
   end
   return out

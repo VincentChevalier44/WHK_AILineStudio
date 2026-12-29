@@ -52,7 +52,8 @@ M.MAX_CMD_BYTES = 2 ^ 40 -- borne de vraisemblance du coût mémoire d'une comma
 -- Champs Lua d'un document spline_io (en plus de points et extra). Un champ inconnu bloque la sauvegarde plutôt
 -- que d'être perdu en silence.
 local HEADER_FIELDS = { version = true, n = true, lapTime = true, sampleCount = true }
-local DOC_FIELDS = { hasGrid = 'int', gridOffset = 'int', gridSrc = 'string', grid = 'table', gridRaw = 'string' }
+local DOC_FIELDS = { hasGrid = 'int', gridOffset = 'int', gridSrc = 'string', grid = 'table', gridRaw = 'string',
+  pointToPoint='boolean' }
 DOC_FIELDS.gridRawPoints = 'string'
 -- Champs pouvant figurer dans les métadonnées d'une commande « plage » (jamais n : la taille ne change pas).
 local META_FIELDS = { version = 'int', lapTime = 'int', sampleCount = 'int' }
@@ -240,11 +241,55 @@ local function fingerprint(sess, doc, kind)
   return fp
 end
 
+local function objectOrigin(ws)
+  local l=ws.layout or {}
+  local tokens={}
+  local function add(s) tokens[#tokens+1]=tostring(s) end
+  -- Le relevé du jeu peut être enrichi après l’ouverture. Sur disque, utiliser
+  -- la configuration du tracé pour ne pas dépendre du moment de la mesure.
+  local disk=l.dir and l.circuit and l.layout~=nil
+  local g=disk and {} or (ws.loaded and ws.loaded.game) or ws.game or {}
+  for _,key in ipairs({'starts','pits'}) do
+    add(key)
+    for _,q in ipairs(g[key] or {}) do
+      add(('%.3f,%.3f,%.3f'):format(q.x or 0,q.y or 0,q.z or 0))
+      add(q.yaw or q.angle or 0)
+      add(q.sc or false)
+    end
+  end
+  if l.dir and l.circuit and l.layout then
+    local root=l.layout=='' and l.dir or paths.dirname(l.dir)
+    local ui=l.layout=='' and paths.join(root,'ui','ui_track.json') or paths.join(root,'ui',l.layout,'ui_track.json')
+    local function config(p)
+      if not platform.exists(p) then add('-');return end
+      local raw=platform.readFile(p)
+      if not raw then fail('Lecture impossible / '..p) end
+      add(platform.sha256(raw))
+    end
+    config(ui);config(paths.join(root,'models.ini'))
+    if l.layout~='' then config(paths.join(root,'models_'..l.layout..'.ini')) end
+    local files=require('src/core/track_edges').modelFiles(root,l.circuit,l.layout)
+    for _,p in ipairs(files) do
+      local attr=platform.attributes(p) or {}
+      add(p);add(attr.size);add(attr.mtime)
+      if paths.basename(p):lower():match('^whkgrid_') then
+        if not attr.size or attr.size>192*1024*1024 then fail('KN5 / '..p) end
+        local bytes=platform.readFile(p)
+        if not bytes or #bytes~=attr.size then fail('KN5 / '..p) end
+        add(hash(bytes))
+        platform.yield()
+      end
+    end
+  end
+  return platform.sha256(table.concat(tokens,'|'))
+end
+
 local function originPrints(sess, origin)
   return {
     fast = fingerprint(sess, origin.fast, 'spline'),
     pit = fingerprint(sess, origin.pit, 'spline'),
     hints = fingerprint(sess, origin.hints, 'hints'),
+    drs = fingerprint(sess, origin.drs, 'hints'),
   }
 end
 
@@ -476,7 +521,8 @@ local function bindOrigin(sess, origin)
 end
 
 local function sameRefs(a, b)
-  return a.fast == b.fast and a.pit == b.pit and a.hints == b.hints
+  return a.objects==b.objects and a.starts==b.starts and a.fast == b.fast and a.pit == b.pit
+    and a.hints == b.hints and a.drs == b.drs
 end
 
 local function doSave(sess, ws)
@@ -484,7 +530,8 @@ local function doSave(sess, ws)
   bindOrigin(sess, origin)
   -- Instantané : documents et commandes sont immuables, l'édition peut continuer pendant la tâche.
   local version = ws.version
-  local bundle = { fast = ws.bundle.fast, pit = ws.bundle.pit, hints = ws.bundle.hints }
+  local bundle = { fast = ws.bundle.fast, pit = ws.bundle.pit, hints = ws.bundle.hints,
+    drs = ws.bundle.drs, starts=ws.bundle.starts,objects=ws.bundle.objects }
   local undo, redo = {}, {}
   for i, c in ipairs(ws.stack.undoList) do
     undo[i] = c
@@ -504,10 +551,10 @@ local function doSave(sess, ws)
   local strHash = {}
   -- Blobs d'origine : jamais écrits, relus sur le document d'origine à la restauration.
   local originBlobs = {}
-  for _, k in ipairs({ 'fast', 'pit', 'hints' }) do
+  for _, k in ipairs({ 'fast', 'pit', 'hints', 'drs' }) do
     local o = origin[k]
     if o then
-      local d = describe(sess, o, k == 'hints' and 'hints' or 'spline', origin, strHash)
+      local d = describe(sess, o, (k == 'hints' or k == 'drs') and 'hints' or 'spline', origin, strHash)
       for h, b in pairs(d.blobs) do
         if b.body or b.hints then
           originBlobs[h] = true
@@ -585,9 +632,10 @@ local function doSave(sess, ws)
   docRef(bundle.fast, 'spline', cur)
   docRef(bundle.pit, 'spline', cur)
   docRef(bundle.hints, 'hints', cur)
+  docRef(bundle.drs, 'hints', cur)
   local curIdx = item(cur, nil, true)
-  local current, n = {}, 0
-  for _, k in ipairs({ 'fast', 'pit', 'hints' }) do
+  local current, n = {starts=bundle.starts,objects=bundle.objects}, 0
+  for _, k in ipairs({ 'fast', 'pit', 'hints', 'drs' }) do
     if bundle[k] ~= nil then
       n = n + 1
       current[k] = curIdx[n]
@@ -610,18 +658,18 @@ local function doSave(sess, ws)
         docRef(d.after, 'spline', list)
       end
     end
-    local h = cmd.parts.hints
-    if h then
-      refs[#refs + 1] = { key = 'hints', side = 'before', has = h.before ~= nil }
-      docRef(h.before, 'hints', list)
-      refs[#refs + 1] = { key = 'hints', side = 'after', has = h.after ~= nil }
-      docRef(h.after, 'hints', list)
+    for _, key in ipairs({'hints','drs'}) do
+      local h = cmd.parts[key]
+      if h then
+        refs[#refs + 1] = { key = key, side = 'before', has = h.before ~= nil }; docRef(h.before, 'hints', list)
+        refs[#refs + 1] = { key = key, side = 'after', has = h.after ~= nil }; docRef(h.after, 'hints', list)
+      end
     end
     local idx = item(list, c.blobs, false)
     if not idx then
       return nil
     end
-    local out = { label = c.label, bytes = c.bytes }
+    local out = { label = c.label, bytes = c.bytes, starts=cmd.parts.starts,objects=cmd.parts.objects }
     for key, p in pairs(c.parts) do
       local q = {}
       for k, v in pairs(p) do
@@ -629,9 +677,7 @@ local function doSave(sess, ws)
       end
       out[key] = q
     end
-    if h then
-      out.hints = {}
-    end
+    for _, key in ipairs({'hints','drs'}) do if cmd.parts[key] then out[key] = {} end end
     local j = 0
     for _, r in ipairs(refs) do
       local v = 0
@@ -673,6 +719,17 @@ local function doSave(sess, ws)
   end
 
   local now = platform.now()
+  local withGrid=bundle.starts or bundle.objects
+  for _,list in ipairs({undo,redo}) do
+    for _,cmd in ipairs(list) do
+      if cmd.parts.starts or cmd.parts.objects then withGrid=true;break end
+    end
+  end
+  if withGrid then
+    local stamp=objectOrigin(ws)
+    if sess.gridSource and stamp~=sess.gridSource then fail('KN5 / grille modifiée pendant la session') end
+    sess.gridSource,prints.objects=stamp,stamp
+  end
   local manifest = {
     format = M.FORMAT,
     app = appInfo.VERSION,
@@ -774,8 +831,8 @@ local function readManifest(settingsDir, circuit, layout)
   if type(o) ~= 'table' then
     return nil, 'corrupt', 'origine absente'
   end
-  for _, k in ipairs({ 'fast', 'pit', 'hints' }) do
-    if not (o[k] == false or isHash(o[k])) then
+  for _, k in ipairs({ 'fast', 'pit', 'hints', 'drs' }) do
+    if not (o[k] == false or isHash(o[k]) or (k == 'drs' and o[k] == nil)) then
       return nil, 'corrupt', 'empreinte d’origine invalide'
     end
   end
@@ -798,9 +855,10 @@ local function infoOf(m)
 end
 
 local function checkOrigin(sess, m, ws)
+  if m.origin.objects and m.origin.objects~=objectOrigin(ws) then return false end
   local prints = originPrints(sess, ws.origin)
-  for _, k in ipairs({ 'fast', 'pit', 'hints' }) do
-    if prints[k] ~= m.origin[k] then
+  for _, k in ipairs({ 'fast', 'pit', 'hints', 'drs' }) do
+    if not (k == 'drs' and m.origin[k] == nil) and prints[k] ~= m.origin[k] then
       return false
     end
   end
@@ -844,10 +902,10 @@ local function rebuild(sess, m, ws)
   -- Tables de données (infos de grille) : workspace.sameDoc les compare par référence ; une table égale à celle
   -- d'un document d'origine redevient cette table, et deux tables égales n'en font qu'une.
   local known, originByKey, tables = {}, {}, {}
-  for _, k in ipairs({ 'fast', 'pit', 'hints' }) do
+  for _, k in ipairs({ 'fast', 'pit', 'hints', 'drs' }) do
     local o = origin[k]
     if o then
-      local d = describe(sess, o, k == 'hints' and 'hints' or 'spline', origin, strHash)
+      local d = describe(sess, o, (k == 'hints' or k == 'drs') and 'hints' or 'spline', origin, strHash)
       originByKey[d.key] = o
       for h, b in pairs(d.blobs) do
         known[h] = docBlobBytes(o, b)
@@ -906,6 +964,9 @@ local function rebuild(sess, m, ws)
     end
     if e.z == true then
       return nil
+    elseif e.b ~= nil then
+      if kind~='boolean' or type(e.b)~='boolean' then corrupt('booléen invalide') end
+      return e.b
     elseif e.n ~= nil then
       if kind ~= 'int' or not isInt(e.n, -M.MAX_INT - 1, M.MAX_INT) then
         corrupt('nombre invalide')
@@ -1008,14 +1069,29 @@ local function rebuild(sess, m, ws)
     fast = docAt(cur.fast, 'spline', true),
     pit = docAt(cur.pit, 'spline', true),
     hints = docAt(cur.hints, 'hints', true),
+    drs = origin.drs,
   }
+
+  local function positions(a)
+    if a==nil then return nil end
+    if not require('src/core/start_grid').valid(a) then corrupt('AC_START') end
+    return a
+  end
+  local function infrastructure(o)
+    if o~=nil and not require('src/core/start_grid').validObjects(o) then corrupt('KN5') end
+    return o
+  end
+  bundle.objects=infrastructure(cur.objects)
+  bundle.starts=positions(cur.starts)
+  if cur.drs ~= nil then bundle.drs=docAt(cur.drs,'hints',true) end
 
   -- Commandes.
   local function decCmd(e)
     if type(e) ~= 'table' then
       corrupt('commande invalide')
     end
-    onlyKeys(e, { label = true, bytes = true, fast = true, pit = true, hints = true })
+    onlyKeys(e, { label = true, bytes = true, fast = true, pit = true,
+      hints = true, drs = true, starts=true,objects=true })
     local label = e.label
     if
       type(label) ~= 'table'
@@ -1083,6 +1159,19 @@ local function rebuild(sess, m, ws)
       end
       onlyKeys(e.hints, { before = true, after = true })
       cmd.parts.hints = { before = docAt(e.hints.before, 'hints', true), after = docAt(e.hints.after, 'hints', true) }
+    end
+    if e.objects then
+      if type(e.objects)~='table' then corrupt('KN5') end
+      cmd.parts.objects={before=infrastructure(e.objects.before),after=infrastructure(e.objects.after)}
+    end
+    if e.starts then
+      if type(e.starts)~='table' then corrupt('AC_START') end
+      cmd.parts.starts={before=positions(e.starts.before),after=positions(e.starts.after)}
+    end
+    if e.drs ~= nil then
+      if type(e.drs) ~= 'table' then corrupt('DRS invalide') end
+      onlyKeys(e.drs, { before = true, after = true })
+      cmd.parts.drs = { before = docAt(e.drs.before, 'hints', true), after = docAt(e.drs.after, 'hints', true) }
     end
     if next(cmd.parts) == nil then
       corrupt('commande vide')
@@ -1178,6 +1267,7 @@ function M.load(settingsDir, circuit, layout, ws)
     ws.fixed = {}
     -- Les blobs relus sont marqués présents (sess.onDisk) : la prochaine sauvegarde ne les réécrit pas. Les
     -- empreintes des documents relus sont recalculées une fois, à la première sauvegarde.
+    sess.gridSource=m.origin.objects
     sess.lastSave, sess.savedVersion = platform.now(), ws.version
     local info = infoOf(m)
     return sess, info

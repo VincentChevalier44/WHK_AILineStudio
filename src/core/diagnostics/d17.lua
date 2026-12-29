@@ -12,6 +12,7 @@
 -- physique des dégagements de même surface (Le Mans, Silverstone 2005 : fichier 2 à 3 m plus étroit).
 local spline = require('src/core/spline_io')
 local platform = require('src/core/platform')
+local te = require('src/core/track_edges')
 
 local M = {}
 local F = spline.F
@@ -80,6 +81,95 @@ function M.stats(doc, re)
   }
 end
 
+-- La mesure des vrais bords (re) compare la piste aux bords de la ligne MESURÉE (re.origin). Pour une autre version
+-- de cette ligne (aperçu ou résultat d'une correction, analysés avec la même mesure), les écarts sont recalculés
+-- avec les bords de cette version, sur les mêmes points échantillonnés (track_edges.SAMPLE_EVERY) : vrais bords de
+-- la mesure aux mêmes points si la géométrie n'a pas bougé, sondés à nouveau aux points déplacés sinon. Les passages
+-- écartés par D15 lors de la mesure ne sont pas connus ici : ils sont comptés. Ligne mesurée elle-même, ou mêmes
+-- points et mêmes bords : valeurs de la mesure, inchangées.
+local function sameLine(doc, origin)
+  if origin.doc == doc then
+    return true
+  end
+  local od = origin.doc
+  if not od or od.n ~= doc.n then
+    return false
+  end
+  local e, oe = doc.extra, od.extra
+  for i = 0, doc.n - 1 do
+    local p, q = doc.points[i], od.points[i]
+    local v, w = e[i].v, oe[i].v
+    if p.x ~= q.x or p.z ~= q.z or v[F.sideLeft] ~= w[F.sideLeft] or v[F.sideRight] ~= w[F.sideRight] then
+      return false
+    end
+    if i % M.YIELD_EVERY == 0 then
+      platform.yield()
+    end
+  end
+  return true
+end
+
+local function samePoints(doc, origin)
+  local od = origin.doc
+  if not od or od.n ~= doc.n then
+    return false
+  end
+  for i = 0, doc.n - 1 do
+    local p, q = doc.points[i], od.points[i]
+    if p.x ~= q.x or p.z ~= q.z then
+      return false
+    end
+  end
+  return true
+end
+
+---Écarts entre les bords du fichier et les vrais bords : écart signé médian (vrai − fichier), part des bords plus
+---étroits de plus de track_edges.AGREE_M, écart absolu médian (bord non mesuré : infini, comme dans la mesure).
+---@param doc table        -- ligne analysée (bundle.fast)
+---@param line table       -- geometry.Line de doc
+---@param re table         -- résultat de la mesure (track_edges)
+---@return number? narrowMedian, number narrowShare, number? gapMedian
+function M.gaps(doc, line, re)
+  local origin = re.origin
+  if not origin or sameLine(doc, origin) then
+    return re.narrowMedian, re.narrowShare or 0, re.median
+  end
+  local fixed = samePoints(doc, origin)
+  local narrow, abs, narrowCount = {}, {}, 0
+  local e = doc.extra
+  for i = 0, doc.n - 1, te.SAMPLE_EVERY do
+    local rl, rr
+    if fixed then
+      rl, rr = re.left[i], re.right[i]
+    else
+      local x, y, z = line:pos(i)
+      local nx, nz = line:leftNormal(i)
+      rl, rr = te.measureAt(re, x, y, z, nx, nz)
+    end
+    rl, rr = rl or 0 / 0, rr or 0 / 0
+    local fl, fr = e[i].v[F.sideLeft], e[i].v[F.sideRight]
+    if fl == fl and fr == fr and fl < math.huge and fr < math.huge and (fl > 0 or fr > 0) then
+      abs[#abs + 1] = rl == rl and math.abs(rl - fl) or math.huge
+      abs[#abs + 1] = rr == rr and math.abs(rr - fr) or math.huge
+    end
+    for _, pair in ipairs({ { rl, fl }, { rr, fr } }) do
+      local real, file = pair[1], pair[2]
+      if real == real and file == file and file < math.huge then
+        local dd = real - file
+        narrow[#narrow + 1] = dd
+        if dd > te.AGREE_M then
+          narrowCount = narrowCount + 1
+        end
+      end
+    end
+    -- Sondage à chaque point déplacé : point de reprise à chaque fois (deux rayons par point).
+    if not fixed or i % M.YIELD_EVERY == 0 then
+      platform.yield()
+    end
+  end
+  return median(narrow), #narrow > 0 and narrowCount / #narrow or 0, median(abs)
+end
+
 ---Contrôle D17.
 ---@param bundle table
 ---@param ctx table
@@ -98,12 +188,11 @@ function M.check(bundle, ctx)
   if not re or not re.usable then
     return nil, { key = 'diag.D17.skip.unavailable' }
   end
-  if
-    re.basis ~= 'track'
-    or not re.narrowMedian
-    or re.narrowMedian < M.NARROW_MEDIAN_MIN_M
-    or (re.narrowShare or 0) < M.NARROW_SHARE_MIN
-  then
+  if re.basis ~= 'track' then
+    return {}
+  end
+  local narrowMedian, narrowShare, gap = M.gaps(bundle.fast, line, re)
+  if not narrowMedian or narrowMedian < M.NARROW_MEDIAN_MIN_M or narrowShare < M.NARROW_SHARE_MIN then
     return {}
   end
   local s = M.stats(bundle.fast, re)
@@ -119,9 +208,9 @@ function M.check(bundle, ctx)
       title = { key = 'diag.D17.title' },
       detail = {
         key = 'diag.D17.detail',
-        params = { fileWidth = fileWidth, realWidth = width, gap = re.median },
+        params = { fileWidth = fileWidth, realWidth = width, gap = gap },
       },
-      metrics = { fileWidth = fileWidth, realWidth = width, edgeGap = re.median },
+      metrics = { fileWidth = fileWidth, realWidth = width, edgeGap = gap },
       fixId = 'F17',
       safe = false,
     },

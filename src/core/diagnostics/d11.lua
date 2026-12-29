@@ -24,6 +24,7 @@ function M.check(_, ctx)
   if not boxes then
     return nil, { key = 'diag.D11.skip.noBoxes' }
   end
+  if require('src/core/garage_capacity').safetyIndex(game.pits) then boxes=boxes-1 end
   local starts = #game.starts
   if boxes >= starts then
     return {}

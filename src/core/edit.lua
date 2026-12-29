@@ -51,6 +51,7 @@ M.circumRadius = circumRadius
 ---@param edges table?  -- bords de référence (diagnostics.edgesFromSides ou bords du jeu) ; edges.sideMargin, si
 ---                       présent, donne les bords du document avant retouche et sert à la place de edges.margin
 function M.refresh(doc, closed, i0, i1, edges)
+  if doc.pointToPoint then closed = false end
   local n = doc.n
   local p, e = doc.points, doc.extra
   local span = closed and ((i1 - i0) % n) or (i1 - i0)
@@ -61,7 +62,7 @@ function M.refresh(doc, closed, i0, i1, edges)
       local i = wrap(n, closed, i0 + j)
       local ev = e[i].v
       if ev[F.sideLeft] ~= 0 or ev[F.sideRight] ~= 0 then
-        local s, mL, mR = margin(p[i].x, p[i].z)
+        local s, mL, mR = margin(p[i].x, p[i].z, p[i].y)
         if s then
           -- Au-delà d'un bord, la distance enregistrée est 0 (jamais négative).
           ev[F.sideLeft], ev[F.sideRight] = math.max(0, mL), math.max(0, mR)
@@ -123,6 +124,7 @@ end
 ---@param iters integer?
 ---@param edges table?   -- bords de référence : distances aux bords recalculées (voir refresh)
 function M.smooth(doc, closed, idx, intensity, k, iters, edges)
+  if doc.pointToPoint then closed = false end
   local n = doc.n
   local m = #idx
   if m < 3 then

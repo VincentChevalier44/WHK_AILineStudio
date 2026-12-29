@@ -3,19 +3,18 @@
 --
 -- Couche douce (herbe en halo autour du circuit) : une texture peinte une fois, puis floutée
 -- (gaussianBlurFrom) ; son contenu n'a pas de bord net, elle reste lisse même très agrandie.
--- Couche nette (route, vibreurs, dégagements verts, sable), trois niveaux selon le zoom :
+-- Couche nette (route, vibreurs, dégagements verts, sable), deux niveaux selon le zoom :
 --   * vue d'ensemble : tout le circuit dans une texture de OVERVIEW_MAX_PX au plus sur le grand côté, peinte une
 --     fois, réduite avec ses mipmaps (plus fine que l'écran : bords lisses) ;
 --   * détail : la zone visible (plus une marge) dans une texture à la résolution de l'écran, repeinte quand la vue
 --     ne bouge plus depuis SETTLE_S et que la vue d'ensemble est trop grossière pour le zoom ;
---   * tracé direct : quand la zone visible compte au plus VECTOR_MAX triangles, ils sont tracés à l'écran à chaque
---     image, nets à tout zoom. Si ce tracé dépasse VECTOR_BUDGET_S plusieurs images de suite, le seuil baisse.
--- Le peinture se fait par lots de BATCH triangles par image (une texture n'est pas effacée par update()), pour ne
+-- La peinture se fait par lots de BATCH triangles par image pour ne
 -- pas figer le jeu. Chaque triangle est élargi de SEAM_PX autour de son centre : sans cela, le lissage des bords
 -- d'ImGui laisse des fils clairs entre deux triangles voisins.
 -- Sans ui.ExtraCanvas (anciennes versions de CSP, tests hors jeu), le calque ne dessine rien.
-local draw = require('src/ui/draw')
 local jobs = require('src/core/jobs')
+local raster = require('src/ui/map_canvas')
+local blit = raster.blit
 local log = require('src/core/log')
 local scale = require('src/ui/scale')
 local theme = require('src/ui/theme')
@@ -24,32 +23,27 @@ local ts = require('src/core/track_surfaces')
 local M = {}
 local c = theme.c
 
-M.OVERVIEW_MAX_PX = 4096 -- px, grand côté de la vue d'ensemble
-M.OVERVIEW_MAX_AREA = 12e6 -- px², surface de la vue d'ensemble au plus (mémoire : 4 octets par px, plus les mips)
+M.OVERVIEW_MAX_PX = 3072 -- px, grand côté de la vue d'ensemble
+M.OVERVIEW_MAX_AREA = 6e6 -- px², surface de la vue d'ensemble au plus (mémoire : 4 octets par px, plus les mips)
 M.OVERVIEW_MIN_MPP = 0.1 -- m/px, finesse maximale de la vue d'ensemble (petits circuits)
 M.DETAIL_MAX_PX = 2048 -- px, grand côté de la texture de détail
 M.DETAIL_GAIN = 1.5 -- détail dès que l'écran est 1,5 fois plus fin que la vue d'ensemble
 M.DETAIL_MARGIN = 0.25 -- part de la zone visible ajoutée de chaque côté
-M.SETTLE_S = 0.3 -- s sans mouvement de la vue avant de repeindre le détail
-M.BATCH = 6000 -- triangles peints par image au plus
-M.BATCH_S = 0.004 -- s de peinture par image au plus (contrôlé tous les BATCH_CHECK triangles)
-M.BATCH_CHECK = 500
+M.SETTLE_S = 0.18 -- s sans mouvement de la vue avant de repeindre le détail
+M.BATCH = 1800 -- triangles peints par image au plus
+M.BATCH_S = 0.001 -- s de peinture par image au plus (contrôlé tous les BATCH_CHECK triangles)
+M.BATCH_CHECK = 128
 M.OVERVIEW_MIPS = 5 -- niveaux de réduction de la vue d'ensemble (bandes de 1 m sans scintillement)
 M.COVER_TOL = 1.25 -- écart de finesse accepté entre la texture de détail et celle qu'il faudrait
 M.SEAM_PX = 0.5 -- px d'élargissement des triangles
-M.VECTOR_MAX = 30000 -- triangles des cases visibles au plus pour le tracé direct (hors écran : non tracés)
-M.VECTOR_MIN = 2000 -- seuil le plus bas après réglage automatique
-M.VECTOR_BUDGET_S = 0.004 -- s de tracé direct par image au plus
-M.VECTOR_SLOW_FRAMES = 5 -- images lentes de suite avant de baisser le seuil
-M.VECTOR_SEAM_PX = 0.6 -- px d'élargissement en tracé direct
-M.JOB_SLICE_S = 0.003 -- s de construction par appel de M.map (jusqu'à trois appels par image)
+M.JOB_SLICE_S = 0.0012 -- s de construction par image
 M.LOG_DETAILS = 5 -- textures de détail notées dans le journal par circuit (essais en jeu)
 M.SOFT_MAX_PX = 2048 -- px, grand côté de la couche douce
 M.SOFT_MAX_AREA = 4e6 -- px², surface de la couche douce au plus
 M.SOFT_MIN_MPP = 0.25 -- m/px, finesse maximale de la couche douce
 M.SOFT_BLUR = 15 -- px, noyau du flou (7, 15, 23, 35, 63 ou 127)
 M.SOFT_MARGIN_M = 10 -- m ajoutés autour de la couche douce (le flou déborde)
-M.HALO_RINGS = 8 -- anneaux du dégradé de l'herbe, du fond vers l'herbe
+M.HALO_RINGS = 5 -- anneaux du dégradé de l'herbe, du fond vers l'herbe
 
 local clock = (os.preciseClock and function()
   return os.preciseClock()
@@ -105,7 +99,7 @@ local function canvas(w, h, mips)
 end
 
 -- Peintre : texture, coin monde (x0, z0), m/px, triangles à peindre (list : indices ; nil : tous), avancement.
-local function painter(x0, z0, x1, z1, mpp, list, mips)
+local function painter(x0, z0, x1, z1, mpp, mips)
   local w = math.max(1, math.ceil((x1 - x0) / mpp))
   local h = math.max(1, math.ceil((z1 - z0) / mpp))
   local cv = canvas(w, h, mips)
@@ -121,7 +115,6 @@ local function painter(x0, z0, x1, z1, mpp, list, mips)
     x1 = x0 + w * mpp,
     z1 = z0 + h * mpp,
     mpp = mpp,
-    list = list,
     pos = 0,
   }
 end
@@ -136,20 +129,34 @@ local function out(v, x, y, gx, gy)
   v:set(x, y)
 end
 
+-- CSP rend parfois le canevas sans appeler la fonction de dessin. Garder le
+-- même lot pour l'image suivante, puis se rabattre sur le fond disponible.
+local function commitBatch(p, drawn, last)
+  if drawn then
+    p.pos, p.skips = last, nil
+    return true
+  end
+  p.skips = (p.skips or 0) + 1
+  if p.skips >= 3 then p.failed = true end
+  return false
+end
+
 -- Peint le lot suivant ; renvoie vrai quand tout est peint.
 local function step(p, map)
-  local total = p.list and #p.list or map.n
+  local total = p.total or map.n
   if p.pos >= total then
     return true
   end
-  local X, C, cols = map.X, map.C, palette()
+  S.cols = S.cols or palette()
+  local X, C, cols = map.X, map.C, S.cols
   local x0, z0, k = p.x0, p.z0, 1 / p.mpp
   v1, v2, v3 = v1 or vec2(), v2 or vec2(), v3 or vec2()
   local last = math.min(total, p.pos + M.BATCH)
   local t0 = clock()
-  p.cv:update(function()
+  local drawn = false
+  local applied = p.cv:update(function()
     for j = p.pos + 1, last do
-      if (j - p.pos) % M.BATCH_CHECK == 0 and clock() - t0 > M.BATCH_S then
+      if (j - p.pos) % M.BATCH_CHECK == 0 and clock() - t0 > raster.budget(M.BATCH_S) then
         last = j - 1
         break
       end
@@ -164,8 +171,9 @@ local function step(p, map)
       out(v3, cx, cy, gx, gy)
       ui.drawTriangleFilled(v1, v2, v3, cols[C[t]])
     end
+    drawn = true
   end)
-  p.pos = last
+  if not commitBatch(p, drawn and applied ~= false, last) then return false end
   if last >= total then
     pcall(function()
       p.cv:mipsUpdate()
@@ -175,125 +183,7 @@ local function step(p, map)
   return false
 end
 
--- Pose une texture sous la vue : ses quatre coins monde passent par view:toScreen (rotation et zoom compris).
-local function blit(view, p)
-  local ax, ay = view:toScreen(p.x0, p.z0)
-  local bx, by = view:toScreen(p.x1, p.z0)
-  local cx, cy = view:toScreen(p.x1, p.z1)
-  local dx, dy = view:toScreen(p.x0, p.z1)
-  ui.drawImageQuad(
-    p.cv,
-    draw.vf(ax, ay),
-    draw.vf(bx, by),
-    draw.vf(cx, cy),
-    draw.vf(dx, dy),
-    rgbm(1, 1, 1, 1),
-    vec2(0, 0),
-    vec2(1, 0),
-    vec2(1, 1),
-    vec2(0, 1)
-  )
-end
 
--- Zone monde visible (emprise des quatre coins de la vue).
-local function visible(view)
-  local x0, z0, x1, z1 = math.huge, math.huge, -math.huge, -math.huge
-  local xs, ys = { view.x, view.x + view.w }, { view.y, view.y + view.h }
-  for k = 0, 3 do
-    local wx, wz = view:toWorld(xs[k % 2 + 1], ys[math.floor(k / 2) + 1])
-    x0, z0, x1, z1 = math.min(x0, wx), math.min(z0, wz), math.max(x1, wx), math.max(z1, wz)
-  end
-  return x0, z0, x1, z1
-end
-
--- Tracé direct des triangles visibles. Renvoie faux si la zone en compte trop (on garde les textures).
-local function vector(view, map, vx0, vz0, vx1, vz1)
-  local cell = ts.CELL_M
-  local ckey = ('%d|%d|%d|%d'):format(
-    math.floor(vx0 / cell),
-    math.floor(vz0 / cell),
-    math.floor(vx1 / cell),
-    math.floor(vz1 / cell)
-  )
-  if ckey ~= S.vecKey then
-    -- Estimation avant de construire la liste : nombre de triangles des cases touchées.
-    local n = #map.big
-    for ix = math.floor(vx0 / cell), math.floor(vx1 / cell) do
-      for iz = math.floor(vz0 / cell), math.floor(vz1 / cell) do
-        local list = map.cells[ts.cellKey(ix, iz)]
-        n = n + (list and #list or 0)
-      end
-    end
-    S.vecKey = ckey
-    S.vecList = n <= M.VECTOR_MAX * 2 and ts.query(map, vx0, vz0, vx1, vz1) or nil
-  end
-  local list = S.vecList
-  if not list or #list > M.VECTOR_MAX then
-    return false
-  end
-  local t0 = clock()
-  local sk, ox, oy = draw.transform()
-  local rot = view.rot or 0
-  local co, si = math.cos(rot) * view.k * sk, math.sin(rot) * view.k * sk
-  local bx, by = (view.x + view.w / 2) * sk + ox, (view.y + view.h / 2) * sk + oy
-  local cx, cz = view.cx, view.cz
-  local X, C, cols = map.X, map.C, palette()
-  local e = M.VECTOR_SEAM_PX
-  local l, r = view.x * sk + ox - 2, (view.x + view.w) * sk + ox + 2
-  local top, bot = view.y * sk + oy - 2, (view.y + view.h) * sk + oy + 2
-  v1, v2, v3 = v1 or vec2(), v2 or vec2(), v3 or vec2()
-  for j = 1, #list do
-    local t = list[j]
-    local o = t * 6
-    local dx, dz = X[o] - cx, X[o + 1] - cz
-    local ax, ay = bx + dx * co - dz * si, by + dx * si + dz * co
-    dx, dz = X[o + 2] - cx, X[o + 3] - cz
-    local px, py = bx + dx * co - dz * si, by + dx * si + dz * co
-    dx, dz = X[o + 4] - cx, X[o + 5] - cz
-    local qx, qy = bx + dx * co - dz * si, by + dx * si + dz * co
-    -- Hors de l'écran : pas tracé.
-    if
-      not (
-        (ax < l and px < l and qx < l)
-        or (ax > r and px > r and qx > r)
-        or (ay < top and py < top and qy < top)
-        or (ay > bot and py > bot and qy > bot)
-      )
-    then
-      local gx, gy = (ax + px + qx) / 3, (ay + py + qy) / 3
-      local d = math.sqrt((ax - gx) ^ 2 + (ay - gy) ^ 2)
-      if d > 1e-6 then
-        ax, ay = ax + (ax - gx) / d * e, ay + (ay - gy) / d * e
-      end
-      d = math.sqrt((px - gx) ^ 2 + (py - gy) ^ 2)
-      if d > 1e-6 then
-        px, py = px + (px - gx) / d * e, py + (py - gy) / d * e
-      end
-      d = math.sqrt((qx - gx) ^ 2 + (qy - gy) ^ 2)
-      if d > 1e-6 then
-        qx, qy = qx + (qx - gx) / d * e, qy + (qy - gy) / d * e
-      end
-      v1:set(ax, ay)
-      v2:set(px, py)
-      v3:set(qx, qy)
-      ui.drawTriangleFilled(v1, v2, v3, cols[C[t]])
-    end
-  end
-  -- Garde-fou : tracé trop lent plusieurs images de suite → seuil abaissé pour la session.
-  if clock() - t0 > M.VECTOR_BUDGET_S then
-    S.slow = (S.slow or 0) + 1
-    if S.slow >= M.VECTOR_SLOW_FRAMES and M.VECTOR_MAX > M.VECTOR_MIN then
-      M.VECTOR_MAX = math.max(M.VECTOR_MIN, math.floor(#list * 0.7))
-      S.slow = 0
-      log.info('surfaces.vectorMax', { max = M.VECTOR_MAX })
-    end
-  else
-    S.slow = 0
-  end
-  return true
-end
-
--- Couleurs des anneaux du halo : du fond de la carte (extérieur) à l'herbe (intérieur).
 local function ringColors(K)
   local a, b = c.bgField, c.surfGrass
   local cols = {}
@@ -338,9 +228,10 @@ local function stepSoft(p, map)
   if p.pos < total then
     local last = math.min(total, p.pos + M.BATCH)
     local t0 = clock()
-    p.cv:update(function()
+    local drawn = false
+    local applied = p.cv:update(function()
       for j = p.pos, last - 1 do
-        if (j - p.pos) % M.BATCH_CHECK == M.BATCH_CHECK - 1 and clock() - t0 > M.BATCH_S then
+        if (j - p.pos) % M.BATCH_CHECK == M.BATCH_CHECK - 1 and clock() - t0 > raster.budget(M.BATCH_S) then
           last = j
           break
         end
@@ -350,8 +241,9 @@ local function stepSoft(p, map)
         v1:set((halo.X[o] - x0) * k, (halo.X[o + 1] - z0) * k)
         ui.drawCircleFilled(v1, r, p.cols[ring + 1], math.max(12, math.min(48, math.ceil(r * 0.5))))
       end
+      drawn = true
     end)
-    p.pos = last
+    if not commitBatch(p, drawn and applied ~= false, last) then return false end
     if last < total then
       return false
     end
@@ -386,6 +278,7 @@ function M.state(re)
   if S.re == re and S.failed then
     return 'none'
   elseif S.re == re and S.map then
+    if S.map.n==0 then return 'none' end
     local softDone = not S.soft or S.soft.done
     return (softDone and (S.map.n == 0 or (S.ov and S.ov.pos >= S.map.n))) and 'ready' or 'loading'
   end
@@ -396,7 +289,12 @@ end
 ---qu'ils ne sont pas prêts. Sert aussi à la vue réelle (hauteurs).
 ---@param re table?
 ---@return track_surfaces.Map?
-function M.map(re)
+local frame
+function M.beginFrame(dt)
+  frame=(frame or 0)+1
+  raster.beginFrame(dt)
+end
+function M.map(re, photo)
   if not re or not re.index then
     return nil
   end
@@ -406,47 +304,91 @@ function M.map(re)
     S.job = jobs.start('surfaces', function()
       return ts.build(re.index, re.keys or {}, re.origin)
     end)
-    S.job.onDone = function(j)
-      if j.ok then
-        S.map = j.result
+    S.build = { frames=0, activeMs=0, peakMs=0, source=re.index.n }
+  end
+  local job = S.job
+  if job and (not frame or S.frame~=frame) then
+    S.frame=frame
+    if photo and not raster.claim(false, true) then return nil end
+    local start = clock()
+    local finished = job:step(clock, raster.budget(M.JOB_SLICE_S))
+    local ms = math.max(0, clock() - start) * 1000
+    local build = S.build
+    build.frames = build.frames + 1
+    build.activeMs, build.peakMs = build.activeMs + ms, math.max(build.peakMs,ms)
+    if finished then
+      S.job = nil
+      if job.ok then
+        S.map, build.triangles = job.result, job.result.n
+        log.info('surfaces.build', build)
       else
         S.failed = true
+        log.warn('surfaces.buildFailed', { detail=job.error })
       end
-      S.job = nil
     end
   end
-  if S.job then
-    -- Plusieurs appelants par image (libellé, calques, dessin) : tranche courte à chaque appel.
-    jobs.stepAll({ S.job }, nil, M.JOB_SLICE_S)
-  end
   return S.map
+end
+
+-- Lecture sans démarrer une tâche ni consommer le budget de l'image.
+function M.prepared(re)
+  if re and S.re==re then return S.map end
+end
+
+function M.metrics()
+  return S.build
 end
 
 ---Dessine le fond de carte dans la vue (à appeler après le fond uni, avant les lignes).
 ---@param view view2d.View
 ---@param re table   -- résultat de track_edges.compute (index, keys, origin)
 ---@param softOnly boolean?  -- couche douce seulement (la vue réelle couvre la couche nette)
-function M.draw(view, re, softOnly)
+-- Additional views share the overview. Never advance the painter or
+-- invalidate the main map's high-resolution crop for these panels.
+function M.cached(view,re,opacity)
+  if S.re~=re or not S.ov or S.failed then return end
+  blit(view,S.ov,opacity)
+  if view.k*scale.k > M.DETAIL_GAIN/S.ov.mpp then
+    if S.det then blit(view,S.det,opacity) end
+    if S.pending and S.pending.pos>0 then blit(view,S.pending,opacity) end
+  end
+end
+
+function M.draw(view, re, softOnly, photo)
   if not (ui and ui.ExtraCanvas and ui.drawImageQuad) or not re or not re.index then
     return
   end
-  local map = M.map(re)
+  local map = M.map(re, photo)
   if S.failed or not map then
     return
   end
+  -- Une texture stable ne réserve pas de temps de peinture. La photo peut alors
+  -- avancer même sur une image lente, sans dépasser une capture par image.
+  local settled = S.ov and S.ov.pos >= map.n and (S.soft == false or S.soft and S.soft.done)
+    and raster.settled(S, view)
+  if settled or not raster.claim(false, photo) then
+    if S.soft and S.soft.done then blit(view,S.soft) end
+    if not softOnly then M.cached(view,re) end
+    return
+  end
   -- Couche douce d'abord (herbe, sable), sous tout le reste.
-  if S.soft == nil then
+  if S.soft == nil and (softOnly or map.n==0 or (S.ov and S.ov.pos>=map.n)) then
     S.soft = softPainter(map) or false
     S.softT0 = clock()
   end
+  local paintingHalo = S.soft and not S.soft.done
   if S.soft then
-    if not S.soft.done then
-      if not stepSoft(S.soft, map) then
-        return
+    if paintingHalo then
+      local ok,done=pcall(stepSoft,S.soft,map)
+      if not ok or S.soft.failed then
+        dispose(S.soft.cv)
+        S.soft=false
+        log.warn('surfaces.haloSkipped',{detail=tostring(done)})
+      elseif done then
+        log.info('surfaces.soft',{s=clock()-S.softT0,mpp=S.soft.mpp})
       end
-      log.info('surfaces.soft', { s = clock() - S.softT0, mpp = S.soft.mpp })
     end
-    blit(view, S.soft)
+    if S.soft and S.soft.done then blit(view,S.soft) end
   end
   if map.n == 0 or softOnly then
     return
@@ -456,7 +398,8 @@ function M.draw(view, re, softOnly)
     local ext = math.max(map.x1 - map.x0, map.z1 - map.z0)
     local area = math.max(1, (map.x1 - map.x0) * (map.z1 - map.z0))
     local mpp = math.max(M.OVERVIEW_MIN_MPP, ext / M.OVERVIEW_MAX_PX, math.sqrt(area / M.OVERVIEW_MAX_AREA))
-    S.ov = painter(map.x0, map.z0, map.x1, map.z1, mpp, nil, M.OVERVIEW_MIPS)
+    S.ov = painter(map.x0, map.z0, map.x1, map.z1, mpp, M.OVERVIEW_MIPS)
+    if not S.ov then S.ov=painter(map.x0,map.z0,map.x1,map.z1,mpp*2,1) end
     if not S.ov then
       S.failed = true
       log.warn('surfaces.overviewFailed', { mpp = mpp })
@@ -465,62 +408,75 @@ function M.draw(view, re, softOnly)
     S.ov.t0 = clock()
     log.info('surfaces.overview', { mpp = mpp, tris = map.n })
   end
+  -- Le halo et le détail se partagent le même budget de dessin.
+  if paintingHalo and S.ov.pos >= map.n then
+    M.cached(view,re)
+    return
+  end
   local busy = not step(S.ov, map)
+  if S.ov.failed then
+    dispose(S.ov.cv)
+    S.ov, S.failed = nil, true
+    log.warn('surfaces.overviewFailed', { detail = 'canvas unavailable' })
+    return
+  end
+  if busy and (not S.ov.mip or S.ov.pos-S.ov.mip>15000) then
+    pcall(function() S.ov.cv:mipsUpdate() end)
+    S.ov.mip=S.ov.pos
+  end
   if not busy and S.ov.t0 then
     log.info('surfaces.overviewDone', { s = clock() - S.ov.t0 })
     S.ov.t0 = nil
   end
-  -- Tracé direct dès que la vue d'ensemble serait agrandie et que la zone visible est assez petite.
-  local pxPerM0 = view.k * scale.k
-  if not busy and pxPerM0 > 1 / S.ov.mpp then
-    local vx0, vz0, vx1, vz1 = visible(view)
-    if vector(view, map, vx0, vz0, vx1, vz1) then
-      return
-    end
-  end
   blit(view, S.ov)
   -- Détail : seulement si la vue d'ensemble est trop grossière pour le zoom, et vue immobile.
-  local pxPerM = view.k * scale.k
-  local key = ('%.3f|%.3f|%.5f|%.4f|%.1f|%.1f'):format(view.cx, view.cz, view.k, view.rot or 0, view.w, view.h)
-  local now = clock()
-  if key ~= S.viewKey then
-    S.viewKey, S.viewSince = key, now
-  end
-  if not busy and not S.detFailed and pxPerM > M.DETAIL_GAIN / S.ov.mpp then
-    local vx0, vz0, vx1, vz1 = visible(view)
-    local mw, mz = (vx1 - vx0) * M.DETAIL_MARGIN, (vz1 - vz0) * M.DETAIL_MARGIN
-    local x0, z0, x1, z1 = vx0 - mw, vz0 - mz, vx1 + mw, vz1 + mz
-    -- Finesse visée, même règle pour décider de repeindre et pour peindre (texture plafonnée à DETAIL_MAX_PX).
-    local mpp = math.max(1 / pxPerM, math.max(x1 - x0, z1 - z0) / M.DETAIL_MAX_PX)
-    local d = S.det
-    local covers = d
-      and d.x0 <= vx0
-      and d.z0 <= vz0
-      and d.x1 >= vx1
-      and d.z1 >= vz1
-      and d.mpp <= mpp * M.COVER_TOL
-      and d.mpp >= mpp / M.COVER_TOL
-    if not covers and not S.pending and now - S.viewSince >= M.SETTLE_S then
-      S.pending = painter(x0, z0, x1, z1, mpp, ts.query(map, x0, z0, x1, z1))
-      S.detFailed = S.pending == nil
-      S.logged = (S.logged or 0) + 1
-      if S.detFailed then
+  local create, keep, x0, z0, x1, z1, mpp, now = raster.crop(S, view, M)
+  if S.pending and not keep then dispose(S.pending.cv); S.pending=nil end
+  if not busy and create ~= nil then
+    if create and not S.pending then
+      local p = painter(x0, z0, x1, z1, mpp)
+      S.pending, S.detFailed = p, p == nil
+      if not p then
         log.warn('surfaces.detailFailed', { mpp = mpp })
-      elseif S.logged <= M.LOG_DETAILS then
-        S.pending.t0 = now
-        log.info('surfaces.detail', { mpp = mpp, tris = #S.pending.list })
+      else
+        S.logged = (S.logged or 0) + 1
+        if S.logged <= M.LOG_DETAILS then p.t0 = now end
+        p.selection = jobs.start('surfaceQuery', function()
+          -- L'agrandissement anti-fissures déborde d'une fraction de pixel.
+          local pad = M.SEAM_PX * mpp
+          p.list, p.total = ts.query(map, p.x0 - pad, p.z0 - pad, p.x1 + pad, p.z1 + pad, true)
+        end)
       end
     end
-    if S.pending and step(S.pending, map) then
+    local pending = S.pending
+    if pending and pending.selection then
+      local selection = pending.selection
+      if selection:step(clock, raster.budget(M.BATCH_S)) then
+        pending.selection = nil
+        if not selection.ok then
+          log.warn('surfaces.queryFailed', { message = selection.error })
+          dispose(pending.cv)
+          S.detFailed, S.pending = true, nil
+        elseif pending.t0 then
+          log.info('surfaces.detail', { mpp = mpp, tris = pending.total })
+        end
+      end
+    elseif pending and step(pending, map) then
+      pending.list = nil
       if S.pending.t0 then
         log.info('surfaces.detailDone', { s = clock() - S.pending.t0 })
       end
       dispose(S.det and S.det.cv)
       S.det, S.pending = S.pending, nil
+    elseif pending and pending.failed then
+      dispose(pending.cv)
+      S.pending, S.detFailed = nil, true
+      log.warn('surfaces.detailFailed', { detail = 'canvas unavailable' })
     end
-    if S.det then
-      blit(view, S.det)
-    end
+    if S.det then blit(view,S.det) end
+    if S.pending and S.pending.pos > 0 then blit(view,S.pending) end
+  elseif S.pending then
+    dispose(S.pending.cv); S.pending=nil
   end
 end
 

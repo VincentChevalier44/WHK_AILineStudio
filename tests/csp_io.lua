@@ -11,19 +11,36 @@ pcall(
 local M = {}
 
 local realIo, realOs = io, os
-local function q(p)
-  assert(not p:find('["%%!^&|<>]'), p)
-  return '"' .. p .. '"'
+local fs = require('tests/realfs')
+local isDir, isFile = fs.isDir, fs.isFile
+local win = ffi.load('kernel32')
+ffi.cdef[[
+  int __stdcall CreateDirectoryA(const char *path, void *security);
+  int __stdcall RemoveDirectoryA(const char *path);
+  uint32_t __stdcall GetCurrentProcessId(void);
+]]
+local tmp = fs.cwd() .. '\\tests\\tmp'
+local sandbox = tmp .. '\\rehearsal_laguna_' .. tostring(win.GetCurrentProcessId())
+
+local function checked(p)
+  assert((p == sandbox or p:sub(1, #sandbox + 1) == sandbox .. '\\') and not p:find('%.%.'))
+  assert(not p:find('[/%%]') and not p:find(':', 3, true))
+  local prefix = tmp
+  assert(not fs.isLink(tmp) and not fs.isLink(fs.cwd() .. '\\tests'))
+  for name in p:sub(#tmp + 2):gmatch('[^\\]+') do
+    prefix = prefix .. '\\' .. name
+    assert(not fs.isLink(prefix))
+  end
+  return p
 end
-local function sh(cmd)
-  local h = realIo.popen(cmd .. ' 2>nul')
-  local out = h:read('*a')
-  h:close()
-  return out
+local function mkdir(p)
+  checked(p)
+  if isDir(p) then return true end
+  local parent = p:match('^(.*)\\[^\\]+$')
+  if not isDir(parent) and not mkdir(parent) then return false end
+  return win.CreateDirectoryA(p, nil) ~= 0
 end
-local function isDir(p)
-  return sh('if exist ' .. q(p .. '\\*') .. ' (echo 1) else (echo 0)'):match('1') ~= nil
-end
+
 local function readAll(p)
   local f = realIo.open(p, 'rb')
   if not f then
@@ -33,9 +50,43 @@ local function readAll(p)
   f:close()
   return d
 end
-local function isFile(p)
-  return not isDir(p) and readAll(p) ~= nil
+-- Répertoire propre au processus. Une exécution interrompue ne peut faire
+-- supprimer le dossier d'une autre exécution, ni suivre une jonction.
+function M.stage(src)
+  checked(sandbox)
+  if not isDir(tmp) then assert(win.CreateDirectoryA(tmp, nil) ~= 0) end
+  assert(win.CreateDirectoryA(sandbox, nil) ~= 0, 'dossier de répétition déjà présent')
+  local function copy(from, to)
+    assert(not fs.isLink(from))
+    if isDir(from) then
+      assert(mkdir(to))
+      for _, name in ipairs(fs.list(from)) do copy(from .. '\\' .. name, to .. '\\' .. name) end
+    else
+      local data = assert(readAll(from))
+      local f = assert(realIo.open(checked(to), 'wb'))
+      assert(f:write(data))
+      assert(f:close())
+    end
+  end
+  for _, name in ipairs({ 'ai', 'data', 'ui' }) do
+    copy(src .. '\\' .. name, sandbox .. '\\' .. name)
+  end
+  return sandbox
 end
+
+function M.cleanup()
+  local function clear(p)
+    checked(p)
+    if isDir(p) then
+      for _, name in ipairs(fs.list(p)) do clear(p .. '\\' .. name) end
+      assert(win.RemoveDirectoryA(p) ~= 0, 'dossier de test non vidé')
+    else
+      assert(realOs.remove(p))
+    end
+  end
+  clear(sandbox)
+end
+
 M.calls = {}
 local function count(n)
   M.calls[n] = (M.calls[n] or 0) + 1
@@ -59,7 +110,7 @@ M.io = setmetatable({
   end,
   save = function(p, data)
     count('save')
-    local f = realIo.open(p, 'wb')
+    local f = realIo.open(checked(p), 'wb')
     if not f then
       return false
     end
@@ -69,8 +120,7 @@ M.io = setmetatable({
   end,
   createDir = function(p)
     count('createDir')
-    sh('mkdir ' .. q(p))
-    return isDir(p)
+    return mkdir(p)
   end,
   copyFile = function(a, b, failIfExists)
     count('copyFile')
@@ -81,7 +131,7 @@ M.io = setmetatable({
     if not d then
       return false
     end
-    local f = realIo.open(b, 'wb')
+    local f = realIo.open(checked(b), 'wb')
     f:write(d)
     f:close()
     return true
@@ -92,25 +142,21 @@ M.io = setmetatable({
       if not replace then
         return false
       end
-      realOs.remove(b)
+      realOs.remove(checked(b))
     end
-    return realOs.rename(a, b) == true
+    return realOs.rename(checked(a), checked(b)) == true
   end,
   deleteFile = function(p)
     count('deleteFile')
-    return realOs.remove(p) == true
+    return realOs.remove(checked(p)) == true
   end,
   deleteDir = function(p)
     count('deleteDir')
-    sh('rmdir ' .. q(p))
-    return not isDir(p)
+    return win.RemoveDirectoryA(checked(p)) ~= 0
   end,
   scanDir = function(p, _, cb)
     count('scanDir')
-    local names = {}
-    for line in sh('dir /b /a ' .. q(p)):gmatch('[^\r\n]+') do
-      names[#names + 1] = line
-    end
+    local names = fs.list(p)
     if type(cb) ~= 'function' then
       return names
     end
@@ -142,6 +188,6 @@ M.io = setmetatable({
     return d and #d or -1
   end,
 }, { __index = realIo })
-M.readAll, M.isDir, M.sh, M.q = readAll, isDir, sh, q
+M.readAll, M.isDir = readAll, isDir
 
 return M

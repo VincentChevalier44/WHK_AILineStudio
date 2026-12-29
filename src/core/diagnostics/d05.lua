@@ -1,5 +1,5 @@
 -- D05 Hors limites (PDR §8) : point de fast_lane au-delà d'un bord de piste de référence → grave, F05 (sûre).
--- Règle : ctx.edges.margin(x, z) donne la distance au bord sideLeft et au bord sideRight (négative au-delà) ;
+-- Règle : ctx.edges.margin(x, z, y) donne la distance au bord sideLeft et au bord sideRight (négative au-delà) ;
 -- un point est hors limites si l'une des deux est < −BEYOND_TOL_M. Les points hors limites distants de moins de
 -- MERGE_M forment un passage, un problème par passage.
 -- Le côté (metrics.side) désigne le champ sideLeft / sideRight ; ce n'est pas forcément la gauche du pilote
@@ -31,8 +31,8 @@ function M.check(bundle, ctx)
     if i % M.YIELD_EVERY == 0 then
       platform.yield()
     end
-    local x, _, z = line:pos(i)
-    local sRef, mLeft, mRight = edges.margin(x, z)
+    local x, y, z = line:pos(i)
+    local sRef, mLeft, mRight = edges.margin(x, z, y)
     if sRef and mLeft and mRight then
       local beyond, side = -mLeft, 'left'
       if -mRight > beyond then
@@ -54,7 +54,7 @@ function M.check(bundle, ctx)
     end
   end
   -- Fusion à travers la ligne de départ.
-  if #groups > 1 and line:forward(groups[#groups].s1, groups[1].s0) < M.MERGE_M then
+  if line.closed and #groups > 1 and line:forward(groups[#groups].s1, groups[1].s0) < M.MERGE_M then
     local first, last = table.remove(groups, 1), groups[#groups]
     last.s1, last.count = first.s1, last.count + first.count
     if first.beyond > last.beyond then

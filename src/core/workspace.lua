@@ -29,11 +29,11 @@ local M = {}
 ---@return workspace.State
 function M.new(current, cats)
   local l = current.loaded
-  local bundle = { fast = l.fast, pit = l.pit, hints = l.hints }
+  local bundle = { fast = l.fast, pit = l.pit, hints = l.hints, drs = l.drsDoc }
   return {
     layout = current.layout,
     loaded = l,
-    origin = { fast = l.fast, pit = l.pit, hints = l.hints },
+    origin = { fast = l.fast, pit = l.pit, hints = l.hints, drs = l.drsDoc },
     bundle = bundle,
     stack = commands.stack(),
     ignored = {},
@@ -59,11 +59,15 @@ function M.applyPrefs(ws, prefs)
   end
   game.whiteLines = prefs.respectWhite ~= false and prefs.whiteLines or nil
   game.pitLimiter = prefs.pitLimiter
+  if prefs.localPitLimit and not game.pitSpeedKnown and not ws.loaded.pitSpeedKnown then
+    game.pitSpeedKmh,game.pitSpeedKnown,game.localPitLimit=prefs.localPitLimit,true,true
+  end
   ws.game = game
   ws.ignored = {}
   for uid in pairs(prefs.ignored or {}) do
     ws.ignored[uid] = true
   end
+  ws.analysisRevision=(ws.analysisRevision or 0)+1
   ws.resultVersion = -1
 end
 
@@ -71,13 +75,36 @@ end
 ---@param ws workspace.State
 ---@return table
 function M.context(ws)
+  local game=ws.game
+  local objects=ws.bundle.objects
+  if ws.bundle.starts or (objects and (objects.add or objects.rot or objects.manual)) then
+    game={}
+    for k,v in pairs(ws.game) do game[k]=v end
+    game.starts=ws.bundle.starts or game.starts
+    local rs=ws.loaded.realEdges
+    local re=rs and rs.result
+    local plan=(re and not re.partial and re.capacity) or (ws.loaded.gridFallback and ws.loaded.gridFallback.capacity)
+    if objects and objects.manual then
+      game.pits=objects.manual
+      game.pitboxesDeclared=#objects.manual
+    end
+    if objects and (objects.add or objects.rot or objects.manual) and plan and not plan.failed
+      and plan.manual==objects.manual and plan.rot==objects.rot and plan.extraYaw==objects.extraYaw
+        and (plan.add or 0)==(objects.add or 0) then
+      local n=math.min(#plan.slots,objects.add or 0)
+      game.pits={}
+      for i,p in ipairs(plan.row) do game.pits[i]=p end
+      for i=1,n do game.pits[#game.pits+1]=plan.slots[i] end
+    end
+  end
   local ctx = diagnostics.context(ws.bundle, ws.loaded, {
     origin = ws.origin,
     originLines = ws.originLines,
     cats = ws.cats,
-    game = ws.game,
+    game = game,
     calib = ws.prefs and ws.prefs.calib,
   })
+  ctx.idealStamp=ws.prefs and ws.prefs.idealStamp
   ws.originLines = ctx.origin
   return ctx
 end
@@ -86,10 +113,16 @@ end
 ---@param ws workspace.State
 ---@return table result
 function M.analyse(ws)
-  local version = ws.version
-  local ctx = M.context(ws)
+  local version,bundle,revision=ws.version,ws.bundle,ws.analysisRevision
+  local ctx=M.context(ws)
+  local rs=ctx.realEdges and ctx.realEdges.state
   platform.yield()
-  local r = diagnostics.run(ws.bundle, ctx, ws.ignored)
+  local r=diagnostics.run(bundle,ctx,ws.ignored)
+  if ws.analysisRevision~=revision or ws.version~=version or ws.bundle~=bundle
+    or rs~=(ctx.realEdges and ctx.realEdges.state) then
+    r.ctx=ctx
+    return r
+  end
   r.ctx = ctx
   -- Un problème corrigé qui réapparaît (annulation, autre retouche) quitte la liste « corrigés ».
   local present = {}
@@ -162,7 +195,12 @@ end
 ---@param label table          -- { key, params }
 ---@param after table
 ---@return boolean changed
-function M.commit(ws, label, after)
+function M.commit(ws, label, after, replaceAll)
+  if not replaceAll then
+  if after.objects==nil then after.objects=ws.bundle.objects end
+  if after.starts==nil then after.starts=ws.bundle.starts end
+  if after.drs == nil then after.drs = ws.bundle.drs end
+  end
   local b, changed = ws.stack:push(label, ws.bundle, after)
   if changed then
     ws.bundle = b
@@ -201,7 +239,7 @@ end
 ---@return boolean
 function M.dirty(ws)
   local b, o = ws.bundle, ws.origin
-  return b.fast ~= o.fast or b.pit ~= o.pit or b.hints ~= o.hints
+  return b.objects~=nil or b.starts~=nil or b.fast ~= o.fast or b.pit ~= o.pit or b.hints ~= o.hints or b.drs ~= o.drs
 end
 
 ---Fichiers modifiés depuis l'import (noms courts).
@@ -209,7 +247,10 @@ end
 ---@return string[]
 function M.changedFiles(ws)
   local out = {}
-  for _, k in ipairs({ { 'fast', 'fast_lane' }, { 'pit', 'pit_lane' }, { 'hints', 'ai_hints' } }) do
+  if ws.bundle.objects then out[#out+1]='KN5' end
+  if ws.bundle.starts then out[#out+1]='AC_START' end
+  for _, k in ipairs({ { 'fast', 'fast_lane' }, { 'pit', 'pit_lane' }, { 'hints',
+    'ai_hints' }, { 'drs', 'drs_zones' } }) do
     if ws.bundle[k[1]] ~= ws.origin[k[1]] then
       out[#out + 1] = k[2]
     end
@@ -226,6 +267,7 @@ function M.ignore(ws, uid, on)
   if ws.prefs then
     ws.prefs.ignored[uid] = on or nil
   end
+  ws.analysisRevision=(ws.analysisRevision or 0)+1
   ws.resultVersion = -1
 end
 
@@ -247,6 +289,7 @@ end
 ---@param on boolean
 function M.setCat(ws, cat, on)
   ws.cats[cat] = on
+  ws.analysisRevision=(ws.analysisRevision or 0)+1
   ws.resultVersion = -1
 end
 

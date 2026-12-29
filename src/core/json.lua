@@ -15,6 +15,8 @@ local function encodeString(s)
   end) .. '"'
 end
 
+M.quote = encodeString
+
 local function isArray(t)
   local n = 0
   for k in pairs(t) do
@@ -94,7 +96,7 @@ end
 ---Décode un texte JSON. Ne lève pas d'erreur : renvoie valeur ou nil, message.
 ---@param s string
 ---@return any, string?
-function M.decode(s)
+local function decode(s, track)
   if type(s) ~= 'string' then
     return nil, 'json.decode : texte attendu'
   end
@@ -109,7 +111,20 @@ function M.decode(s)
     error({ json = ('%s (position %d)'):format(msg, pos) })
   end
   local function ws()
-    pos = s:find('[^ \t\r\n]', pos) or (#s + 1)
+    while true do
+      pos = s:find('[^ \t\r\n]', pos) or (#s + 1)
+      if not track or s:byte(pos) ~= 47 then return end
+      local mark = s:byte(pos + 1)
+      if mark == 47 then
+        pos = s:find('[\r\n]', pos + 2) or (#s + 1)
+      elseif mark == 42 then
+        local stop = s:find('*/', pos + 2, true)
+        if not stop then fail('commentaire non terminé') end
+        pos = stop + 2
+      else
+        return
+      end
+    end
   end
   local value
   local function str()
@@ -134,7 +149,17 @@ function M.decode(s)
             fail('échappement \\u invalide')
           end
           local cp = tonumber(hex, 16)
-          if cp < 0x80 then
+          if cp >= 0xD800 and cp <= 0xDFFF then
+            local low = s:match('^\\u(%x%x%x%x)', pos + 6)
+            low = low and tonumber(low, 16)
+            if cp >= 0xDC00 or not low or low < 0xDC00 or low > 0xDFFF then
+              fail('paire de substitution Unicode invalide')
+            end
+            pos = pos + 6
+            cp = 0x10000 + (cp - 0xD800) * 1024 + low - 0xDC00
+            out[#out + 1] = string.char(0xF0 + math.floor(cp / 262144),
+              0x80 + math.floor(cp / 4096) % 64, 0x80 + math.floor(cp / 64) % 64, 0x80 + cp % 64)
+          elseif cp < 0x80 then
             out[#out + 1] = string.char(cp)
           elseif cp < 0x800 then
             out[#out + 1] = string.char(0xC0 + math.floor(cp / 64), 0x80 + cp % 64)
@@ -162,6 +187,7 @@ function M.decode(s)
     ws()
     local c = s:sub(pos, pos)
     if c == '{' then
+      if track and depth==0 then track.root=pos end
       pos = pos + 1
       local obj = {}
       ws()
@@ -175,12 +201,21 @@ function M.decode(s)
           fail('clé attendue')
         end
         local k = str()
+        if not track and obj[k] ~= nil then fail('clé en double') end
         ws()
         if s:sub(pos, pos) ~= ':' then
           fail('« : » attendu')
         end
         pos = pos + 1
-        obj[k] = value(depth + 1)
+        if track and depth==0 and k==(track.field or 'name') then
+          if track.first then fail('champ de circuit en double') end
+          ws()
+          track.first = pos
+          obj[k] = value(depth + 1)
+          track.last = pos - 1
+        else
+          obj[k] = value(depth + 1)
+        end
         ws()
         local d = s:sub(pos, pos)
         pos = pos + 1
@@ -188,6 +223,12 @@ function M.decode(s)
           return obj
         elseif d ~= ',' then
           fail('« , » ou « } » attendu')
+        elseif track then
+          ws()
+          if s:sub(pos, pos) == '}' then
+            pos = pos + 1
+            return obj
+          end
         end
       end
     elseif c == '[' then
@@ -207,6 +248,12 @@ function M.decode(s)
           return arr
         elseif d ~= ',' then
           fail('« , » ou « ] » attendu')
+        elseif track then
+          ws()
+          if s:sub(pos, pos) == ']' then
+            pos = pos + 1
+            return arr
+          end
         end
       end
     elseif c == '"' then
@@ -222,6 +269,9 @@ function M.decode(s)
       return M.null
     else
       local num = s:match('^-?%d+%.?%d*[eE]?[-+]?%d*', pos)
+      if not track and num and (num:match('^%-?0%d') or num:match('%.%D') or num:match('%.$')) then
+        fail('nombre invalide')
+      end
       local v = num and tonumber(num)
       if not v then
         fail('valeur attendue')
@@ -249,6 +299,29 @@ function M.decode(s)
     return nil, 'json.decode : ' .. res.json
   end
   return nil, 'json.decode : ' .. tostring(res)
+end
+
+function M.decode(s)
+  return decode(s)
+end
+
+-- Tolérance réservée à ui_track.json. Les manifestes et versions restent stricts.
+function M.trackMetadata(text)
+  local doc = decode(text, {})
+  if type(doc) == 'table' then return doc end
+end
+
+-- Les indices d'octets permettent de modifier uniquement un champ de premier niveau.
+function M.trackField(text,field)
+  local range={field=field}
+  local doc=decode(text,range)
+  if type(doc)=='table' and range.root then return doc,range end
+end
+
+function M.trackName(text)
+  local doc,range=M.trackField(text,'name')
+  if type(doc) ~= 'table' or type(doc.name) ~= 'string' or not doc.name:find('%S') then return nil end
+  return doc.name, range.first, range.last
 end
 
 return M

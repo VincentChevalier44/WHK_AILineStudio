@@ -162,12 +162,21 @@ return function(test)
         t.eq(#workspace.changedFiles(st.ws), 0)
         app.draw(1440, 900)
         drain(app, st)
-        -- Catégories : tout cocher relance le diagnostic.
+        -- F1 cochée à Vallelunga, restaurée à Monaco. Un second clic la désélectionne.
+        local restored = target[1] == 'monaco_2020'
+        t.eq(st.ws.cats.f1, restored, 'sélection restaurée au changement de circuit')
         fakecsp.clicks['##catf1'] = true
         app.draw(1440, 900)
         drain(app, st)
         app.draw(1440, 900)
-        t.ok(st.ws.cats.f1, 'F1 cochée')
+        t.eq(st.ws.cats.f1, not restored, 'interrupteur F1')
+        t.eq(require('src/core/settings').cats(st.settings).f1, not restored)
+        if restored then
+          fakecsp.clicks['##catf1'] = true
+          app.draw(1440, 900)
+          drain(app, st)
+          t.ok(st.ws.cats.f1, 'F1 cochée')
+        end
         t.eq(st.ui.crash, nil)
         -- Écran Éditer : chaque virage, chaque courbe, chaque outil.
         app.go('editor')
@@ -177,26 +186,40 @@ return function(test)
         t.ok(drew('map.legend.edgeRight'), 'légende éditeur : bord droit')
         t.ok(drew('map.legend.brake'), 'légende éditeur : zones de freinage')
         local eu = st.ui.editor
+        fakecsp.clicks['##viewracerelief']=true
+        drawAll(app,st)
+        t.ok(eu.view.road)
+        fakecsp.clicks['##viewraceraise']=true
+        drawAll(app,st)
+        t.eq(eu.view.tilt,57)
+        fakecsp.clicks['##viewraceflat']=true
+        drawAll(app,st)
+        t.eq(eu.view.road,nil)
+        fakecsp.clicks['##raillayers']=true
+        drawAll(app,st)
+        t.eq(eu.leftPage,'layers')
         -- Calques : allumés tant qu'on ne clique pas (essai en jeu : ils s'éteignaient seuls), un clic les inverse.
         t.eq(eu.layers.line, true, 'calque ligne resté allumé')
         t.eq(eu.layers.pit, true, 'calque stands resté allumé')
-        fakecsp.clicks['##layline'] = true
+        fakecsp.clicks['##laycourseline'] = true
         drawAll(app, st)
         t.eq(eu.layers.line, false, 'un clic éteint')
-        fakecsp.clicks['##layline'] = true
+        fakecsp.clicks['##laycourseline'] = true
         drawAll(app, st)
         t.eq(eu.layers.line, true, 'un second clic rallume')
         -- Bords de piste : calque à part ; ligne éteinte, bords toujours là (et l'inverse).
-        fakecsp.clicks['##layline'] = true
+        fakecsp.clicks['##laycourseline'] = true
         drawAll(app, st)
         t.ok(drew('map.legend.edgeLeft') and not drew('map.legend.fastSpeed'), 'bords seuls')
-        fakecsp.clicks['##layline'] = true
-        fakecsp.clicks['##layedges'] = true
+        fakecsp.clicks['##laycourseline'] = true
+        fakecsp.clicks['##laycourseedges'] = true
         drawAll(app, st)
         t.eq(eu.layers.edges, false, 'calque bords éteint')
         t.ok(drew('map.legend.fastSpeed') and not drew('map.legend.edgeLeft'), 'ligne seule')
-        fakecsp.clicks['##layedges'] = true
+        fakecsp.clicks['##laycourseedges'] = true
         drawAll(app, st)
+        fakecsp.clicks['##railtools']=true
+        drawAll(app,st)
         for i = 1, #eu.cache.turns do
           eu.sel = i
           app.draw(1440, 900)
@@ -276,21 +299,27 @@ return function(test)
         drawAll(app, st)
         t.ok(st.ui.verify.plan, 'plan préparé')
         -- Mode « Nouveau tracé » : aperçu de la cible ou raison du refus, dessinés sans erreur.
-        fakecsp.clicks['##vmodenewLayout'] = true
-        drawAll(app, st)
-        t.eq(st.ui.verify.mode, 'newLayout')
+        t.eq(st.ui.verify.mode,layout.layout=='' and 'newCircuit' or 'newLayout')
+        t.ok(not st.ui.verify.expanded)
         t.ok(st.ui.verify.copyCheck ~= nil, 'cible du nouveau tracé évaluée')
         fakecsp.clicks['##vmodenewCircuit'] = true
         drawAll(app, st)
         t.eq(st.ui.verify.mode, 'newCircuit')
         t.eq(st.ui.verify.copyCheck.mode, 'newCircuit', 'cible du nouveau circuit évaluée')
+        fakecsp.clicks['##saveOptions']=true
+        drawAll(app,st)
+        t.ok(st.ui.verify.expanded)
         fakecsp.clicks['##vmodeversion'] = true
         drawAll(app, st)
         t.eq(st.ui.verify.mode, 'version')
+        fakecsp.clicks['##voptideal']=true
+        drawAll(app,st)
+        t.ok(st.ui.verify.opts.ideal)
         fakecsp.clicks['##vsave'] = true
         app.draw(1440, 900)
         drain(app, st)
         t.eq(st.ui.crash, nil)
+        t.eq(st.ui.verify.saveJob,nil,'aucune écriture en ligne')
         while workspace.undo(st.ws) do
         end
         -- Écran En piste hors jeu : chaque mode, sans simulation.
@@ -306,10 +335,19 @@ return function(test)
         st.ui.ontrack.run = { cars = { [1] = car }, elapsed = 120, done = false }
         app.go('verify')
         drawAll(app, st)
+        t.ok(not st.ui.verify.expanded and not st.ui.verify.opts.ideal)
+        t.eq(st.ui.verify.mode,layout.layout=='' and 'newCircuit' or 'newLayout')
         st.ui.ontrack.run.done = true
         drawAll(app, st)
         st.ui.ontrack.run = nil
         -- Réglages : la roue dentée ouvre l'écran, chaque onglet se dessine.
+        fakecsp.clicks['##gear'] = true
+        drawAll(app, st)
+        t.eq(st.screen, 'settings')
+        -- Hors des 4 étapes, l'étape 01 n'est pas allumée et reste cliquable (essai en jeu du 29/12/2026).
+        fakecsp.clicks['##step1'] = true
+        drawAll(app, st)
+        t.eq(st.screen, 'import', 'étape 01 cliquable depuis les réglages')
         fakecsp.clicks['##gear'] = true
         drawAll(app, st)
         t.eq(st.screen, 'settings')
@@ -342,26 +380,13 @@ return function(test)
         fakecsp.clicks['##scDefredo'] = true
         drawAll(app, st)
         t.eq(require('src/core/settings').get(st.settings, 'shortcuts'), '')
-        -- À propos › Mise à jour : chaque phase se dessine (aucun réseau : états posés à la main).
-        local okU, up = pcall(
-          require('src/core/updater').new,
-          { appDir = 'C:/AC/apps/lua/WHK_AILineStudio', stateDir = 'C:/AC/state' }
-        )
-        t.ok(okU, tostring(up))
-        if okU then
-          st.updater = up
-          st.ui.settings.tab = 'about'
-          up.release = { version = '1.1.0', tag = 'v1.1.0', notes = { 'Note' }, published = '2026-12-01' }
-          for _, ph in ipairs({ 'idle', 'available', 'downloading', 'ready', 'installed', 'failed' }) do
-            up.phase = ph
-            up.error = ph == 'failed' and { key = 'update.err.hash' } or nil
-            drawAll(app, st)
-          end
-          up.phase = 'idle'
-        end
+        st.ui.settings.tab='about'
+        drawAll(app,st)
+        t.ok(drew('about.guide'))
+        t.eq(st.updater,nil)
         fakecsp.clicks['##logCopy'] = true
         drawAll(app, st)
-        t.ok(st.ui.about.logMsg ~= nil, 'copie du journal : message affiché')
+        t.ok(st.ui.about.msg ~= nil, 'copie du journal : message affiché')
         st.ui.settings.tab = 'general'
         app.update(0.016)
         st.ws.readOnly = true

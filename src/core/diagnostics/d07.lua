@@ -19,15 +19,14 @@ M.RUN_MERGE_M = d06.RUN_MERGE_M -- m
 M.DRS_UPSTREAM_M = 200 -- m, distance maximale entre la fin d'une zone DRS et le début du freinage
 
 -- Le point i (début de fenêtre) suit-il une zone DRS ouverte (dans la zone ou à moins de DRS_UPSTREAM_M après) ?
-local function afterDrs(line, zones, i)
+function M.afterDrs(line, zones, i)
   local s = line.s[i]
   local total = line.total
   for _, z in ipairs(zones) do
-    if drs.contains(z, s / total) then
-      return true
-    end
-    if line:forward(z.finish * total, s) <= M.DRS_UPSTREAM_M then
-      return true
+    if drs.span(z,line.closed)>0 then
+      if drs.contains(z,s/total,line.closed) then return true end
+      local distance=line:forward(drs.endpoint(z,line.closed)*total,s)
+      if distance>=0 and distance<=M.DRS_UPSTREAM_M then return true end
     end
   end
   return false
@@ -65,7 +64,7 @@ function M.check(bundle, ctx)
   if f1 then
     local bonus = speed.params('f1').drsBonusKmh / 3.6
     for i = 0, line.n - 1 do
-      if a[i] < 0 and afterDrs(line, zones, i) then
+      if a[i] < 0 and M.afterDrs(line, zones, i) then
         local j, dist = d06.window(line, i, M.WINDOW_M)
         if dist > 1e-6 then
           local v0 = v[i] + bonus

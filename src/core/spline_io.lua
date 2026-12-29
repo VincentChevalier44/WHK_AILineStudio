@@ -8,6 +8,7 @@
 -- Tout est conservé à l'identique : points et données par point dans des tableaux ffi copiés octet pour octet,
 -- grille gardée en octets bruts (jamais décodée en tables Lua), pour que écrire(lire(f)) == f.
 local ffi = require('ffi')
+local platform=require('src/core/platform')
 local binio = require('src/core/binio')
 
 local M = {}
@@ -90,9 +91,10 @@ end
 -- Parcourt les cellules à partir de l'offset o (0-based) ; renvoie le nouvel offset ou nil.
 local function walkCells(r, o, count, n)
   local size = r.size
-  for _ = 1, count do
+  for cell = 1, count do
+    if cell%8192==0 then platform.yield() end
     local cnt = r:i32At(o)
-    if not cnt or cnt < 0 then
+    if not cnt or cnt < 0 or cnt > n then
       return nil
     end
     o = o + 4
@@ -122,10 +124,13 @@ end
 ---@param n integer
 ---@return spline.GridInfo?
 function M.validateGrid(r, start, n)
-  if not r:has(0) or start + 40 > r.size then
+  if not r:has(0) or start < 0 or start % 4 ~= 0 or start + 40 > r.size then
     return nil
   end
   local fp = ffi.cast('const float*', r.ptr + start)
+  for i=0,5 do
+    if not binio.isFinite(fp[i]) then return nil end
+  end
   local info = {
     maxX = tonumber(fp[0]),
     maxZ = tonumber(fp[2]),
@@ -136,14 +141,17 @@ function M.validateGrid(r, start, n)
     nx = r:i32At(start + 32),
   }
   local nx = info.nx
-  if not nx or nx < 0 or nx > 1e6 then
+  if not nx or nx < 1 or nx > 1e6 or not info.k or info.k < 1 or info.k > n
+      or not binio.isFinite(info.step) or info.step <= 0
+      or info.maxX <= info.minX or info.maxZ <= info.minZ then
     return nil
   end
   -- Variante imbriquée.
   local o, ok, nzCommon = start + 36, true, nil
+  local since = o
   for x = 1, nx do
     local nz = r:i32At(o)
-    if not nz or nz < 0 then
+    if not nz or nz < 1 then
       ok = false
       break
     end
@@ -152,6 +160,7 @@ function M.validateGrid(r, start, n)
     elseif nz ~= nzCommon then
       nzCommon = nil
     end
+    if o-since >= 65536 then platform.yield(); since=o end
     o = walkCells(r, o + 4, nz, n)
     if not o then
       ok = false
@@ -164,7 +173,7 @@ function M.validateGrid(r, start, n)
   end
   -- Variante plate.
   local nz = r:i32At(start + 36)
-  if nz and nz >= 0 and nx * nz <= 1e8 then
+  if nz and nz > 0 and nx * nz <= 1e8 then
     o = walkCells(r, start + 40, nx * nz, n)
     if o == r.size then
       info.variant, info.nz = 'flat', nz
@@ -209,6 +218,7 @@ function M.read(data)
   end
   local isFinite = binio.isFinite
   for i = 0, n - 1 do
+    if i%2048==0 then platform.yield() end
     local p = points[i]
     if not (isFinite(p.x) and isFinite(p.y) and isFinite(p.z) and isFinite(p.length)) then
       return err('E_NONFINITE', ('point %d : coordonnée non finie'):format(i), M.HEADER_SIZE + i * M.POINT_SIZE)
@@ -263,10 +273,47 @@ if rawget(_G, 'jit') and jit.off then
   jit.off(M.read)
 end
 
+-- Variantes historiques observées dans data/ideal_line.ai. Seules les coordonnées
+-- servent à créer un brouillon. Une v2, v3 ou v6 ne doit jamais passer pour une v7.
+function M.idealStride(version)
+  if version == 2 then return 28 end
+  if version == 3 or version == 6 then return 64 end
+end
+
+function M.readIdeal(data)
+  if type(data) ~= 'string' or #data < 12 then return M.read(data) end
+  local r = binio.reader(data)
+  local version, n = r:i32(), r:i32()
+  local stride = M.idealStride(version)
+  if not stride then return M.read(data) end
+  if n < M.MIN_POINTS or n > M.MAX_POINTS then return err('E_COUNT', 'nombre de points invalide', 4) end
+  local bytes = 12 + n * stride
+  if #data ~= bytes then
+    return err(#data < bytes and 'E_TRUNCATED' or 'E_VERSION', 'taille de ligne idéale incompatible')
+  end
+  local points = ffi.new('whk_ai_point[?]', n)
+  local isFinite = binio.isFinite
+  for i = 0, n - 1 do
+    if i % 2048 == 0 then platform.yield() end
+    r.pos = 12 + i * stride
+    local x, y, z = r:f32(), r:f32(), r:f32()
+    if not isFinite(x) or not isFinite(y) or not isFinite(z) then
+      return err('E_NONFINITE', 'coordonnée de ligne idéale invalide', r.pos - 12)
+    end
+    if math.max(math.abs(x), math.abs(y), math.abs(z)) > M.MAX_COORD then
+      return err('E_RANGE', 'coordonnée de ligne idéale hors limites', r.pos - 12)
+    end
+    local p = points[i]
+    p.x, p.y, p.z, p.id = x, y, z, i
+  end
+  return { legacy = true, version = version, n = n, points = points }
+end
+
 ---Sérialise une spline. Pour un document relu sans modification, le résultat est identique au fichier.
 ---@param doc spline.Doc
 ---@return string
 function M.write(doc)
+  if doc.legacy then return err('E_VERSION', 'ligne idéale ancienne en lecture seule') end
   local n = doc.n
   if doc.hasGrid == 1 and not doc.gridRaw and not M.gridStillValid(doc) then
     -- La grille du fichier source indexe des points qui ont bougé ou disparu : jamais écrite telle quelle.
@@ -321,6 +368,10 @@ function M.gridBytes(doc)
     return doc.gridRaw
   end
   return doc.gridSrc:sub(doc.gridOffset + 1)
+end
+
+function M.clearGrid(doc)
+  doc.hasGrid,doc.grid,doc.gridSrc,doc.gridOffset,doc.gridRaw,doc.gridRawPoints=0,nil,nil,nil,nil,nil
 end
 
 ---Pose une grille recalculée (octets après hasGrid) et retient les points sur lesquels elle vaut : write refuse

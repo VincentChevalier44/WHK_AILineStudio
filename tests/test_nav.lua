@@ -63,4 +63,30 @@ return function(test)
     draw.navLocked = false
     fakecsp.uninstall()
   end)
+
+  test('bandeau des étapes : hors étape (réglages, en piste), 01 reste cliquable', function()
+    fakecsp.install()
+    local draw = require('src/ui/draw')
+    local widgets = require('src/ui/widgets')
+    local ui = rawget(_G, 'ui')
+    local keys = {}
+    rawset(ui, 'windowFocused', function() return true end)
+    rawset(ui, 'anyItemActive', function() return false end)
+    rawset(ui, 'keyboardButtonPressed', function(k) return keys[k] == true end)
+    rawset(ui, 'keyboardButtonDown', function() return false end)
+    local steps = { { label = 'a', enabled = true }, { label = 'b', enabled = true } }
+    local function frame(current, pressed)
+      keys = pressed or {}
+      draw.beginFrame()
+      return (widgets.steps(steps, current, 0, 0, 44))
+    end
+    -- Tab donne le focus à l'étape 01, Entrée la clique.
+    frame(nil)
+    frame(nil, { [9] = true })
+    t.eq(frame(nil, { [13] = true }), 1, 'aucune étape allumée : 01 cliquable')
+    frame(1, { [27] = true })
+    frame(1, { [9] = true })
+    t.eq(frame(1, { [13] = true }), nil, 'étape 01 déjà affichée : pas de clic')
+    fakecsp.uninstall()
+  end)
 end

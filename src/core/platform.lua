@@ -33,8 +33,6 @@ local M = {}
 ---@field yield fun()                                     -- point de reprise d'une tâche longue (sans effet hors jeu)
 ---@field sha256 fun(data:string):string?                     -- hexadécimal minuscule, ou nil si indisponible
 ---@field httpGet fun(url:string, headers:table<string,string>?, cb:platform.HttpCallback):(boolean, string?)
----@field zipList fun(data:string):(string[]?, string?)          -- noms des entrées d'un zip (données en mémoire)
----@field zipRead fun(data:string, entry:string):(string?, string?) -- contenu d'une entrée d'un zip en mémoire
 ---@field pauseWatching fun(paused:boolean):(boolean, string?)  -- rechargement en direct des fichiers de l'app
 ---@field restartApp fun():(boolean, string?)
 ---@field openURL fun(url:string):(boolean, string?)
@@ -151,8 +149,6 @@ local default = {
   yield = function() end,
   -- Hors jeu : ni réseau, ni zip, ni redémarrage, ni navigateur, ni presse-papiers.
   httpGet = httpUnavailable,
-  zipList = unavailable('zipList'),
-  zipRead = unavailable('zipRead'),
   pauseWatching = unavailable('pauseWatching'),
   restartApp = unavailable('restartApp'),
   openURL = unavailable('openURL'),
@@ -193,8 +189,6 @@ local NAMES = {
   'sha256',
   'yield',
   'httpGet',
-  'zipList',
-  'zipRead',
   'pauseWatching',
   'restartApp',
   'openURL',
