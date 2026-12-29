@@ -58,4 +58,4 @@ Remove personal information from screenshots or logs before sharing. Keep origin
 
 ## Credits
 
-WHK Racing · Barlow, Barlow Condensed and JetBrains Mono are bundled with their SIL Open Font License notices in `assets/fonts/`. The release contains the editor and its runtime assets. It includes no game, circuit, vehicle or AdvancedIA files. The app already had its own ideal line: studying the open-source code of Track Line Editor by Rhino67 (MIT License) helped us improve its calculation (see `THIRD_PARTY_NOTICES.txt`). Thanks to him!
+WHK Racing · Barlow, Barlow Condensed and JetBrains Mono are bundled with their SIL Open Font License notices in `assets/fonts/`. The release contains the editor and its runtime assets. It includes no game, circuit, vehicle or AdvancedIA files. The app already had its own ideal line; we improved it with ideas and code from the open-source Track Line Editor by Rhino67 (MIT License, see `THIRD_PARTY_NOTICES.txt`). Thank you, Rhino67!
