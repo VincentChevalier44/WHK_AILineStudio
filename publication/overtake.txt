@@ -1,30 +1,52 @@
-[B]WHK AI LineStudio · Beta 1.0.0[/B]
+[HEADING=1][IMG alt="WHK AI LineStudio banner"]https://raw.githubusercontent.com/VincentChevalier44/WHK_AILineStudio/8adcf7f5dd80a5aa0960b9e5c0708a7b8dfddada/.github/media/banner-overtake.gif[/IMG][/HEADING]
+[HEADING=2][URL='https://vincentchevalier44.github.io/WHK_AILineStudio/'][B][U][COLOR=rgb(255, 194, 61)]📖 INTERACTIVE USER GUIDE — every step, button and setting explained, click here[/COLOR][/U][/B][/URL][/HEADING]
+[URL='https://vincentchevalier44.github.io/WHK_AILineStudio/?lang=fr'][B][U][COLOR=rgb(255, 194, 61)]French version of the guide[/COLOR][/U][/B][/URL]
 
-Edit an AI racing line while looking at the corner in Assetto Corsa. Pick a problem area, click along a new path and drag points into place. Save the result as a separate layout or track and compare it in a fresh session.
+[HEADING=1]WHK AI LineStudio – fix and edit AI lines inside Assetto Corsa[/HEADING]
+WHK AI LineStudio checks the AI line of the track you are driving, shows where the AI brakes too late or leaves the road, and lets you fix it on a photographic map of the track. Racing line, pit lane, starting grid, AI hints and DRS zones: everything is edited in game, tested with AI cars and saved as a separate layout. Free, open source, in English with an optional French pack. It is a passion project and a beta: expect rough edges, and please tell me about them!
 
-[B]What you can do[/B]
-[LIST]
-[*]Inspect the racing line, pit lane and track edges with guided diagnostics.
-[*]Zoom into road surfaces, kerbs and a tiled view of the active track. Switch to 3D elevation to check slopes and bridges.
-[*]Correct a section by hand or review an automatic fix. Undo edits as needed.
-[*]Adjust pit entry and exit, AI hints, DRS zones, starting positions and pit capacity.
-[*]With the optional AdvancedIA v2 bridge, check which car is the Safety Car and confirm a pit bay.
-[/LIST]
-
-[B]Installation[/B]
-Assetto Corsa for Windows and Custom Shaders Patch with Lua apps enabled are required. English is included.
-
+[HEADING=2]Install[/HEADING]
+You need Assetto Corsa for PC with Custom Shaders Patch and Lua apps enabled. The editor works in offline sessions.
 [LIST=1]
-[*]Close the game. Extract the attached ZIP into your assettocorsa folder.
-[*]Check that apps/lua/WHK_AILineStudio/manifest.ini is present.
+[*]Close Assetto Corsa.
+[*]Extract the zip into your assettocorsa folder. You must end up with apps\lua\WHK_AILineStudio\manifest.ini.
 [*]Start an offline session and open WHK AI LineStudio from the app bar.
-[*]Choose the active layout, wait for the analysis and open a warning or start editing.
+[/LIST]
+French: download the two French pack files from the [URL='https://github.com/VincentChevalier44/WHK_AILineStudio/releases/latest'][B][U][COLOR=rgb(255, 194, 61)]GitHub release[/COLOR][/U][/B][/URL], put them in apps\lua\WHK_AILineStudio\languages\, then open Settings → Languages → Rescan folder → Install.
+
+[HEADING=2]How it works[/HEADING]
+[LIST=1]
+[*][B]Import[/B] the layout loaded in the game. The original AI files are backed up on the first import.
+[*][B]Diagnostic:[/B] automatic checks list every problem (braking too late, impossible acceleration, points off the track…), each with a before/after view and a proposed fix.
+[*][B]Edit[/B] a corner point by point, move a braking point, adjust the pit lane, the grid or the DRS zones, on a 2D photographic map or in 3D.
+[*][B]Save:[/B] test the line with AI cars over three full laps on a test copy, then save it as a new layout or a new track. The original layout is not changed.
 [/LIST]
 
-[B]First save[/B]
-Keep an independent backup. Select New layout or New circuit and use a fresh name. Advanced save options can change the active files. The app creates its working files inside the selected track and its own settings folder.
+[HEADING=2]What you get[/HEADING]
+[LIST]
+[*]A photographic top view of the active track, with the real road and kerb edges from the physics.
+[*]An estimated lap time, corner speeds and a lap speed profile that follow every change.
+[*]Pit lane tools: entry, exit, speed-limited zone and pit boxes.
+[*]Starting grid editing and pit capacity.
+[*]AI hints (ai_hints.ini) and DRS zones, with a 2026 Straight Mode generator.
+[*]Undo and redo everywhere. Your original files are always kept in ai/WHK_AILineStudio/.
+[*]Works with AdvancedIA: its AI cars drive the test copy during the track test.
+[/LIST]
 
-[B]Beta notes[/B]
-The photographic view needs the current layout and compatible CSP capture functions. Allow the tiles to finish loading and use Retry if needed. The 3D view shows the line and track widths. Live AI testing requires a closed track, eligible AI cars and CSP permission. Use a grid without a Safety Car if the bridge cannot identify it.
+[CENTER][URL='https://github.com/VincentChevalier44/WHK_AILineStudio#readme'][IMG alt="Support WHK AI LineStudio on Patreon" width="70%"]https://raw.githubusercontent.com/VincentChevalier44/WHK_AILineStudio/8adcf7f5dd80a5aa0960b9e5c0708a7b8dfddada/.github/media/patreon-support-overtake.gif[/IMG][/URL][/CENTER]
 
-If you encounter a problem, please post your CSP version, track, layout, session type and exact steps in the discussion. For performance issues, open Settings → Guide and support → Copy performance report. Review any logs or screenshots before sharing them. Please keep game and track files private.
+[HEADING=2]Good to know[/HEADING]
+[LIST]
+[*]The estimated lap comes from the speed recorded in the AI line. The track test with AI cars is the reference.
+[*]The photographic map uses CSP capture functions. Loading time varies with the track and your hardware.
+[*]The track test needs a closed track and AI cars on it. Its lap counter waits until every car has completed its laps.
+[*]Some tracks have incomplete or encrypted data. If a check blocks saving, keep the original and tell me the track and layout.
+[*]Advanced save options can overwrite the active layout. Check the destination before you confirm.
+[/LIST]
+
+[HEADING=2]Help and links[/HEADING]
+A problem or an idea? Reply in the discussion or open a [URL='https://github.com/VincentChevalier44/WHK_AILineStudio/issues'][B][U][COLOR=rgb(255, 194, 61)]GitHub issue[/COLOR][/U][/B][/URL], with your CSP version, track, layout and the steps to reproduce it.
+Source code and releases: [URL='https://github.com/VincentChevalier44/WHK_AILineStudio'][B][U][COLOR=rgb(255, 194, 61)]GitHub[/COLOR][/U][/B][/URL]
+Support WHK AI LineStudio: it is free and will stay free. If it helps you, click the support banner above to reach WHK Racing on Patreon, from 1 € a month. Thank you!
+My other free apps: [URL='https://www.overtake.gg/downloads/setuplab-%E2%80%93-setup-generator-that-learns-from-your-laps.87820/'][B][U][COLOR=rgb(255, 194, 61)]SetupLab[/COLOR][/U][/B][/URL], setups that learn from your laps; [URL='https://www.overtake.gg/downloads/advancedia-%E2%80%93-human-like-ai-opponents-for-assetto-corsa.88581/'][B][U][COLOR=rgb(255, 194, 61)]AdvancedIA[/COLOR][/U][/B][/URL], AI opponents that drive more like people; and [URL='https://www.overtake.gg/downloads/spotterengineer-%E2%80%93-voice-spotter-and-race-engineer-for-assetto-corsa.88783/'][B][U][COLOR=rgb(255, 194, 61)]SpotterEngineer[/COLOR][/U][/B][/URL], the voice spotter and race engineer that goes with AdvancedIA.
+By Vincent Chevalier (onedek), with code written with the help of AI assistants. The app already had its own ideal line: studying the open-source code of Track Line Editor by Rhino67 (MIT License) helped us improve its calculation. Thanks to him! Independent project; Assetto Corsa is a trademark of Kunos Simulazioni.

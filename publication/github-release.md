@@ -1,23 +1,15 @@
-# WHK AI LineStudio · Beta 1.0.0
+<p align="center"><a href="https://www.patreon.com/cw/WHKRacing"><img src="https://github.com/VincentChevalier44/WHK_AILineStudio/raw/main/.github/media/whk-ai-linestudio-patreon.gif" alt="Support WHK AI LineStudio on Patreon" width="100%"></a></p>
 
-This first beta brings diagnostics, drawing and side-by-side track comparison into Assetto Corsa. Start with a corner you know well. Import the active layout, review its line, place a few points and save a new copy.
+**WHK AI LineStudio Beta 1.0.0** brings AI line editing into Assetto Corsa. Spot where the AI runs wide, redraw that section point by point, then tune the pit lane, grid, AI hints and DRS zones. Save the result as a new layout and compare it with the original, which is backed up when you import it.
 
-## What to try
+### Install
 
-- Inspect the road and kerbs, zoom into the pit entry and switch between the tiled 2D view and 3D elevation.
-- Reshape a racing line point by point, adjust pit lane limits and undo an edit.
-- Review AI hints, DRS zones, the starting grid and pit capacity.
-- With AdvancedIA v2 active, confirm a Safety Car pit suggestion in an offline race.
-- Copy a performance report from **Settings → Guide and support** after using the editor.
+1. Close Assetto Corsa and extract `WHK_AILineStudio-1.0.0-beta.zip` into your `assettocorsa` folder.
+2. With Lua apps enabled in Custom Shaders Patch, start an offline session and open **WHK AI LineStudio** from the app bar.
 
-## Download and install
+English is built in. For French, copy `WHK_AILineStudio-fr-1.0.0.json` and its `.sha256` file into `apps/lua/WHK_AILineStudio/languages/`, then choose **Settings → Languages → Rescan folder**.
 
-Use **WHK_AILineStudio-1.0.0-beta.zip**. Its SHA-256 file is attached separately. Close the game and extract the ZIP at the root of `assettocorsa`. The app appears under `apps/lua/WHK_AILineStudio`. Start an offline session with CSP Lua apps enabled.
+This is a beta. Keep your own track backup, and when reporting an issue, include your CSP version, track and layout.
 
-English is built in. French is a separate optional pack. This build uses local language files.
+📖 **Interactive guide:** [vincentchevalier44.github.io/WHK_AILineStudio](https://vincentchevalier44.github.io/WHK_AILineStudio/) ([French version](https://vincentchevalier44.github.io/WHK_AILineStudio/?lang=fr))
 
-## Before saving
-
-Keep a backup. Choose **New layout** or **New circuit** and a fresh name for the first export. Advanced options can overwrite active files. Live AI testing requires a closed course, supported CSP functions and eligible AI cars. If the Safety Car is unidentified, use a grid without one.
-
-This is a pre-release. Include the exact CSP version, track, layout and steps when reporting a problem. For performance issues, include a comparison with the same camera and grid. Please remove private details before sharing logs.
