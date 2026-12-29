@@ -13,9 +13,9 @@ Document de référence pour les modules du noyau écrits en parallèle. Le PDR 
 - Indices de points 0-based (tableaux `ffi` des documents `spline_io`). Abscisses `s` en mètres depuis le point 0 (`geometry.Line.s`).
 - Tests : un fichier `tests/test_<module>.lua` par module (découverte automatique par `tests/run.lua`), fonction `return function(test) … end`, assertions de `tests/lib.lua`. Données : `tests/synth.lua` (`doc`, `stadium`, `fromXZ`) et fixtures réelles (`t.fixtures()`, `t.readFile`).
 - Contrôles avant de rendre la main, depuis le dossier de l'app :
-  - `C:/Users/vince/AppData/Local/Programs/LuaJIT/bin/luajit.exe tests/run.lua` ;
-  - `C:/Users/vince/AppData/Local/Programs/luacheck/luacheck.exe .` (zéro avertissement) ;
-  - `C:/Users/vince/AppData/Local/Microsoft/WinGet/Packages/JohnnyMorganz.StyLua_Microsoft.Winget.Source_8wekyb3d8bbwe/stylua.exe --check .`.
+  - `%LOCALAPPDATA%/Programs/LuaJIT/bin/luajit.exe tests/run.lua` ;
+  - `%LOCALAPPDATA%/Programs/luacheck/luacheck.exe .` (zéro avertissement) ;
+  - `%LOCALAPPDATA%/Microsoft/WinGet/Packages/JohnnyMorganz.StyLua_Microsoft.Winget.Source_8wekyb3d8bbwe/stylua.exe --check .`.
 
 ## Modules existants (ne pas modifier sans nécessité, ajouter plutôt)
 
