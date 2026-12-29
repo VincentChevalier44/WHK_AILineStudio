@@ -8,8 +8,6 @@ Edit AI racing lines inside Assetto Corsa. Find where a car runs wide, redraw ju
 
 📖 **Interactive guide: [vincentchevalier44.github.io/WHK_AILineStudio](https://vincentchevalier44.github.io/WHK_AILineStudio/)** ([French version](https://vincentchevalier44.github.io/WHK_AILineStudio/?lang=fr))
 
-<p align="center"><a href="https://www.patreon.com/cw/WHKRacing" target="_blank" rel="noopener noreferrer"><img src=".github/media/whk-ai-linestudio-patreon.gif" alt="Support WHK AI LineStudio on Patreon" width="70%"></a></p>
-
 ## Install
 
 1. Close Assetto Corsa. Download **WHK_AILineStudio-1.0.0-beta.zip** from the release assets. The automatically generated source archives are for developers.
@@ -18,6 +16,8 @@ Edit AI racing lines inside Assetto Corsa. Find where a car runs wide, redraw ju
 4. Open **Settings → Guide and support**. The build label should read **Beta 1.0.0**.
 
 Assetto Corsa for PC and CSP with working Lua apps are required. [Content Manager](https://acstuff.club/app/) can launch the session. The ZIP can be extracted manually. The editor works without a GitHub login or an AdvancedIA installation.
+
+<p align="center"><a href="https://www.patreon.com/cw/WHKRacing" target="_blank" rel="noopener noreferrer"><img src=".github/media/whk-ai-linestudio-patreon.gif" alt="Support WHK AI LineStudio on Patreon" width="70%"></a></p>
 
 ## First edit
 
