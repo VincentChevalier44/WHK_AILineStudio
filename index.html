@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AILineStudio — guide (1.0.0)</title>
+<meta name="description" content="The complete guide to AILineStudio, Vincent Chevalier’s Lua app that edits Assetto Corsa track AI lines in game: 10 chapters.">
+<meta name="theme-color" content="#0A0B0E">
+<meta property="og:title" content="AI Line Studio — notice illustrée · illustrated guide"><meta property="og:image" content="https://vincentchevalier44.github.io/WHK_AILineStudio/img/logo-card.jpg"><link rel="apple-touch-icon" href="img/icon-256.png"><link rel="icon" type="image/png" href="img/icon-64.png">
+<link rel="preload" href="fonts/barlow-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/barlowc-800i.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:Barlow;src:url(fonts/barlow-400.woff2) format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:Barlow;src:url(fonts/barlow-600.woff2) format('woff2');font-weight:600;font-display:swap}
+@font-face{font-family:'Barlow Condensed';src:url(fonts/barlowc-700.woff2) format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:'Barlow Condensed';src:url(fonts/barlowc-800i.woff2) format('woff2');font-weight:800;font-style:italic;font-display:swap}
+@font-face{font-family:'JetBrains Mono';src:url(fonts/jbmono-500.woff2) format('woff2');font-weight:500;font-display:swap}
+:root{--bg:#0A0B0E;--bg2:#0d0f13;--panel:#111318;--panel2:#17191E;--line:#23272E;--line2:#3A404C;--bl:#FFD60A;--cy:#FFD60A;--cy2:#FFE566;--cyd:#5C4A00;
+--tx:#EEF0F3;--tx2:#C9CDD3;--mut:#8D94A0;--dim:#5C626C;--or:#FFC23D;--gr:#2EE07F;--rd:#FF5A4E;--yl:#FFC23D;--vi:#B26CFF;
+--r:14px;--r2:10px;--head:64px;--ease:cubic-bezier(.2,.7,.2,1);--sh:0 10px 30px -12px rgba(0,0,0,.6)}
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:calc(var(--head) + 16px);-webkit-text-size-adjust:100%;text-size-adjust:100%}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{transition:none!important;animation:none!important}}
+body{margin:0;overflow-anchor:none;background:var(--bg);color:var(--tx);font:400 17px/1.6 Barlow,system-ui,sans-serif;overflow-x:hidden}
+img,video{display:block;max-width:100%}
+a{color:var(--cy);text-decoration:none}a:hover{color:var(--cy2)}
+code{font:500 .86em/1.4 'JetBrains Mono',ui-monospace,monospace;color:var(--cy2);background:#1F1A06;border:1px solid #4A3D08;border-radius:6px;padding:.05em .38em;overflow-wrap:anywhere}
+:focus-visible{outline:2px solid var(--cy);outline-offset:3px;border-radius:6px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.h{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-style:italic;letter-spacing:.01em;text-transform:uppercase;line-height:1}
+.chip{display:inline-flex;align-items:center;gap:.4em;font:500 13px/1 'JetBrains Mono',monospace;color:var(--cy);border:1px solid var(--cyd);border-radius:999px;padding:.45em .8em;white-space:nowrap}
+
+/* en-tête */
+.top{position:sticky;top:0;z-index:20;height:var(--head);background:rgba(10,11,14,.86);backdrop-filter:saturate(1.4) blur(12px);-webkit-backdrop-filter:saturate(1.4) blur(12px);border-bottom:1px solid var(--line)}
+.top-in{height:100%;max-width:1480px;margin:0 auto;padding:0 clamp(14px,3vw,28px);display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:clamp(10px,2vw,24px)}
+.brand{display:grid;grid-template-columns:40px auto;align-items:center;gap:10px;color:var(--tx)}
+.brand img{width:40px;height:40px}
+.brand b{font-size:24px;display:block}.brand small{display:block;font:600 11px/1 Barlow;color:var(--mut);letter-spacing:.12em;text-transform:uppercase;margin-top:3px}
+.search{position:relative;max-width:520px;width:100%;justify-self:center}
+.search input{width:100%;height:42px;border-radius:12px;border:1px solid var(--line2);background:var(--panel);color:var(--tx);font:400 16px Barlow;padding:0 72px 0 42px;transition:border-color .2s,box-shadow .2s}
+.search input::placeholder{color:var(--dim)}
+.search input::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none}
+.search input:focus{outline:none;border-color:var(--cy);box-shadow:0 0 0 4px rgba(255,214,10,.15)}
+.search svg{position:absolute;left:13px;top:50%;translate:0 -50%;width:18px;height:18px;color:var(--mut);pointer-events:none}
+.search kbd{position:absolute;right:10px;top:50%;translate:0 -50%;font:500 12px 'JetBrains Mono';color:var(--mut);border:1px solid var(--line2);border-radius:6px;padding:2px 7px;pointer-events:none}
+.search .count{position:absolute;right:12px;top:50%;translate:0 -50%;font:500 12px 'JetBrains Mono';color:var(--cy)}
+.tools{display:flex;align-items:center;gap:14px}
+.lang{display:inline-grid;grid-auto-flow:column;border:1px solid var(--line2);border-radius:10px;padding:3px;background:var(--panel)}
+.lang button{all:unset;cursor:pointer;font:700 15px/1 'Barlow Condensed';letter-spacing:.08em;color:var(--mut);padding:7px 10px;border-radius:7px;transition:background .2s,color .2s}
+.lang button:hover{color:#fff}
+.lang button:focus-visible{outline:2px solid var(--cy);outline-offset:1px}
+.lang button[aria-pressed=true]{background:var(--bl);color:#0A0B0E;clip-path:polygon(5px 0,100% 0,calc(100% - 5px) 100%,0 100%)}
+.root[hidden]{display:none!important}
+.top .gh{display:inline-flex;align-items:center;gap:8px;color:var(--tx2);font-weight:600;font-size:15px}
+.top .gh svg{width:20px;height:20px}
+@media (max-width:760px){.brand small,.top .chip.ver,.top .gh span{display:none}.search kbd{display:none}.brand b{font-size:20px}}
+.tools .gh{display:inline-flex}
+@media (max-width:560px){.top .gh{display:none}.brand span{display:none}.brand{grid-template-columns:40px}.search input{padding-right:12px}.search .count{display:none}}
+
+/* mise en page */
+.layout{max-width:1480px;margin:0 auto;padding:0 clamp(14px,3vw,28px);display:grid;grid-template-columns:250px minmax(0,1fr);gap:clamp(20px,3vw,40px)}
+.toc{position:sticky;top:calc(var(--head) + 20px);align-self:start;max-height:calc(100dvh - var(--head) - 40px);overflow:auto;padding:4px 4px 24px;scrollbar-width:thin}
+.toc p{margin:0 0 10px;font:700 13px/1 'Barlow Condensed';letter-spacing:.14em;color:var(--mut)}
+.toc ol{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.toc a{display:grid;grid-template-columns:30px minmax(0,1fr);gap:6px;align-items:baseline;padding:8px 10px;border-radius:10px;color:var(--tx2);font-weight:600;font-size:15px;line-height:1.25;transition:background .2s,color .2s}
+.toc a span{font:800 italic 16px 'Barlow Condensed';color:var(--dim)}
+.toc a:hover{background:var(--panel)}
+.toc a.on{background:linear-gradient(90deg,rgba(255,214,10,.16),rgba(255,214,10,.02));color:#fff;box-shadow:inset 3px 0 0 var(--cy)}
+.toc a.on span{color:var(--cy)}
+.toc a.dim{opacity:.35}
+@media (max-width:1100px){
+ .layout{grid-template-columns:minmax(0,1fr)}
+ .toc{position:sticky;top:var(--head);z-index:15;max-height:none;margin:0 calc(-1*clamp(14px,3vw,28px));padding:10px clamp(14px,3vw,28px);background:rgba(10,11,14,.92);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--line);overflow-x:auto;overscroll-behavior-x:contain}
+ .toc p{display:none}.toc ol{grid-auto-flow:column;grid-auto-columns:max-content;gap:6px}
+ .toc a{grid-template-columns:auto auto;padding:7px 12px;border:1px solid var(--line);border-radius:999px;white-space:nowrap;font-size:14px}
+ html{scroll-padding-top:calc(var(--head) + 72px)}}
+main{min-width:0;padding-bottom:80px}
+
+/* héros */
+.hero{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:center;padding:clamp(28px,5vw,64px) 0 clamp(20px,3vw,36px)}
+.hero h1{font-size:clamp(40px,4.9vw,76px);margin:.2em 0 .25em}
+.hero h1 em{font-style:inherit;color:var(--bl)}
+.hero .lead{font-size:clamp(17px,1.6vw,20px);color:var(--tx2);max-width:60ch;margin:0 0 22px}
+.hero .stats{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 26px}
+.hero .stats .chip{font-size:14px;color:var(--tx);border-color:var(--line2);background:var(--panel)}
+.hero .stats .chip b{color:var(--cy);font-weight:500}
+.cta{display:flex;flex-wrap:wrap;gap:12px}
+.btn{display:inline-flex;align-items:center;gap:10px;height:48px;padding:0 30px;border-radius:0;clip-path:polygon(12px 0,100% 0,calc(100% - 12px) 100%,0 100%);font-style:italic;font:700 18px 'Barlow Condensed';letter-spacing:.06em;text-transform:uppercase;transition:transform .2s var(--ease),box-shadow .2s,background .2s}
+.btn.pri{background:var(--bl);color:#0A0B0E;box-shadow:0 10px 30px -10px rgba(255,214,10,.7)}
+.btn.pri:hover{transform:translateY(-2px);color:#0A0B0E}
+.btn.sec{color:var(--tx);background:var(--panel2);box-shadow:inset 0 0 0 1px var(--line2)}
+.btn.sec:hover{border-color:var(--cy);color:#fff}
+.hero figure{margin:0;border-radius:18px;overflow:hidden;border:1px solid var(--line);box-shadow:var(--sh);aspect-ratio:2576/1104;background:var(--panel)}
+.hero figure img{width:100%;height:100%;object-fit:cover}
+@media (max-width:900px){.hero{grid-template-columns:minmax(0,1fr)}.hero figure{order:-1}}
+
+/* démarrage rapide */
+.sec-t{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin:clamp(28px,4vw,48px) 0 16px;flex-wrap:wrap}
+.sec-t h2{font-size:clamp(28px,3vw,40px);margin:0}
+.sec-t p{margin:0;color:var(--mut)}
+.quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;counter-reset:q}
+.quick li{list-style:none;position:relative;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:18px 18px 18px 64px;counter-increment:q}
+.quick li::before{content:counter(q);position:absolute;left:16px;top:16px;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--cyd);color:#fff;font:800 italic 20px 'Barlow Condensed'}
+.quick b{display:block;font:700 20px/1.1 'Barlow Condensed';letter-spacing:.04em;text-transform:uppercase;margin-bottom:4px}
+.quick span{color:var(--tx2);font-size:15.5px;line-height:1.45}
+@media (max-width:1200px){.quick{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:560px){.quick{grid-template-columns:minmax(0,1fr)}}
+.quick{padding:0;margin:0}
+
+/* grille des chapitres */
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:16px;padding:0;margin:0}
+.card{list-style:none}
+.card a{display:grid;grid-template-rows:auto 1fr;height:100%;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;color:var(--tx);transition:transform .25s var(--ease),border-color .25s,box-shadow .25s}
+.card a:hover{transform:translateY(-3px);border-color:var(--cyd);box-shadow:var(--sh);color:var(--tx)}
+.card .th{position:relative;aspect-ratio:16/9;background:#0d0f13}
+.card .th img{width:100%;height:100%;object-fit:cover}
+.card .th .chip{position:absolute;right:10px;bottom:10px;background:rgba(10,11,14,.85);color:#fff;border-color:transparent}
+.card .bd{padding:14px 16px 16px;display:grid;gap:6px;align-content:start}
+.card .n{font:800 italic 15px 'Barlow Condensed';color:var(--cy);letter-spacing:.08em}
+.card h3{margin:0;font:700 22px/1.1 'Barlow Condensed';text-transform:uppercase;letter-spacing:.02em}
+.card p{margin:0;color:var(--mut);font-size:15px;line-height:1.45}
+
+/* chapitre */
+.chapter{padding-top:clamp(36px,5vw,64px);margin-top:clamp(36px,5vw,64px);border-top:1px solid var(--line)}
+.ch-h{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 20px;align-items:end;margin-bottom:22px}
+.ch-h .num{font:800 italic clamp(56px,7vw,96px)/.8 'Barlow Condensed';color:transparent;-webkit-text-stroke:2px var(--bl);grid-row:span 2}
+.ch-h h2{margin:0;font-size:clamp(30px,3.6vw,52px)}
+.ch-h p{margin:0;color:var(--tx2);grid-column:2}
+.ch-h .chip{grid-row:1;grid-column:3;align-self:center}
+.ch-h p:only-of-type{grid-column:2}
+@media (max-width:640px){.ch-h{grid-template-columns:auto minmax(0,1fr)}.ch-h .chip{grid-column:2;grid-row:auto;justify-self:start}.ch-h p{grid-column:1/-1}}
+.shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:16px}
+.shots figure{margin:0;background:var(--bg2);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;box-shadow:var(--sh)}
+.shots a{display:block;aspect-ratio:16/9;background:#0d0f13;cursor:zoom-in}
+.shots img{width:100%;height:100%;object-fit:cover;transition:transform .35s var(--ease)}
+.shots a:hover img{transform:scale(1.015)}
+.shots figcaption{padding:10px 14px;font-size:14.5px;color:var(--mut);border-top:1px solid var(--line)}
+/* rubriques de la notice */
+.notice{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));gap:14px;margin-top:22px}
+.topic{background:var(--panel);border:1px solid var(--line);border-radius:var(--r) 0 var(--r) var(--r);clip-path:polygon(0 0,calc(100% - 16px) 0,100% 16px,100% 100%,0 100%);padding:18px 20px 16px;min-width:0;transition:border-color .2s}
+.topic:hover{border-color:var(--line2)}
+.topic{position:relative}.topic::after{content:'';position:absolute;top:-1px;right:-1px;width:17px;height:17px;pointer-events:none;background:linear-gradient(to top right,transparent calc(50% - 1px),var(--line) calc(50% - .5px),var(--line) calc(50% + .5px),transparent calc(50% + 1px))}
+.topic:hover::after{background:linear-gradient(to top right,transparent calc(50% - 1px),var(--line2) calc(50% - .5px),var(--line2) calc(50% + .5px),transparent calc(50% + 1px))}
+.topic.new::after{background:linear-gradient(to top right,transparent calc(50% - 1px),#4A3D08 calc(50% - .5px),#4A3D08 calc(50% + .5px),transparent calc(50% + 1px))}
+.topic h3{margin:0 0 4px;font:700 22px/1.15 'Barlow Condensed';text-transform:uppercase;letter-spacing:.02em;display:flex;gap:10px;align-items:baseline}
+.topic h3 .t{font:500 12px 'JetBrains Mono';color:var(--cy);letter-spacing:0;text-transform:none;background:#1F1A06;border:1px solid #4A3D08;border-radius:6px;padding:2px 7px;cursor:pointer;white-space:nowrap}
+.topic h3 .t:hover{background:#2A2308}
+.topic .path{margin:0 0 10px;font:500 13px/1.45 'JetBrains Mono';color:var(--mut);overflow-wrap:anywhere}
+.topic ul{margin:0;padding:0;list-style:none;display:grid;gap:8px}
+.topic li{position:relative;padding-left:20px;color:var(--tx2);font-size:16px;line-height:1.5}
+.topic li::before{content:'';position:absolute;left:3px;top:.62em;width:7px;height:7px;border-radius:2px;background:var(--cy);rotate:45deg}
+.topic dl{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}
+.topic dl div{background:#2E2410;border:1px solid #5a4517;border-radius:9px;padding:6px 10px;font-size:14px;line-height:1.35}
+.topic dt{display:inline;color:var(--or);font-weight:600}.topic dt::after{content:' · '}
+.topic dd{display:inline;margin:0;color:#E6C98A}
+.topic.more{background:linear-gradient(180deg,#0f1216,var(--panel));border-style:dashed}
+.topic h3 .tag{flex:none;font:700 12px/1 'Barlow Condensed';letter-spacing:.14em;color:#031820;background:var(--or);border-radius:6px;padding:4px 7px;align-self:center}
+.topic.new{border:1px solid #4A3D08;border-style:solid;background:linear-gradient(180deg,#1F1A06,var(--panel));box-shadow:inset 3px 0 0 var(--cy)}
+.topic.new h3 .tag{background:var(--bl);color:#0A0B0E}
+.topic.wide{grid-column:1/-1}
+.tbl{overflow-x:auto;margin-top:6px;border-radius:10px;border:1px solid var(--line)}
+.tbl table{width:100%;border-collapse:collapse;font-size:15px;min-width:420px}
+.tbl th{font:700 14px 'Barlow Condensed';letter-spacing:.08em;text-transform:uppercase;color:var(--cy);background:#1F1A06;text-align:left;padding:9px 12px}
+.tbl td{padding:9px 12px;border-top:1px solid var(--line);color:var(--tx2);vertical-align:top}
+.tbl td:first-child{color:#fff;font-weight:600}
+mark{background:rgba(255,194,61,.28);color:#fff;border-radius:3px;padding:0 1px}
+.hidden{display:none!important}
+.empty{display:none;margin:40px 0;padding:28px;border:1px dashed var(--line2);border-radius:var(--r);text-align:center;color:var(--mut)}
+.empty.show{display:block}
+
+/* pied de page */
+.guard{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px;padding:0;margin:0}
+.guard li{list-style:none;background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--gr);border-radius:var(--r2);padding:12px 14px;color:var(--tx2);font-size:15.5px;line-height:1.45}
+.guard li b{color:#fff;display:block;font:700 18px 'Barlow Condensed';letter-spacing:.03em;text-transform:uppercase}
+footer.site{margin-top:56px;padding:28px 0 0;border-top:1px solid var(--line);display:grid;grid-template-columns:minmax(0,1fr);gap:10px;color:var(--mut);font-size:14.5px;line-height:1.6}footer.site p{max-width:110ch}
+footer.site p{margin:0}
+@media (max-width:640px){footer.site{grid-template-columns:minmax(0,1fr)}}
+.totop{position:fixed;right:18px;bottom:18px;width:46px;height:46px;border-radius:14px;display:grid;place-items:center;background:var(--panel2);border:1px solid var(--line2);color:var(--tx);opacity:0;pointer-events:none;translate:0 10px;transition:opacity .25s,translate .25s var(--ease);z-index:30}
+.totop.show{opacity:1;pointer-events:auto;translate:0 0}
+.totop svg{width:20px;height:20px}
+.zoom{position:fixed;inset:0;z-index:50;background:rgba(5,6,8,.92);display:grid;place-items:center;padding:clamp(10px,3vw,40px);cursor:zoom-out;opacity:0;pointer-events:none;transition:opacity .2s}
+.zoom.on{opacity:1;pointer-events:auto}.zoom img{max-width:100%;max-height:100%;border-radius:10px;box-shadow:0 20px 60px rgba(0,0,0,.7)}
+.brand b{color:#FFD60A}.brand b i{color:#DCDFE5;font-style:inherit}.bn{margin:0 0 22px;border-radius:14px;overflow:hidden;border:1px solid var(--line);box-shadow:var(--sh);aspect-ratio:2576/1104;background:var(--panel)}.bn img{display:block;width:100%;height:100%;object-fit:cover}.patreon{display:block;width:min(820px,100%);margin:28px auto;border-radius:14px;transition:transform .2s,filter .2s}.patreon img{display:block;width:100%;height:auto}.patreon:hover{transform:translateY(-2px);filter:drop-shadow(0 6px 18px rgba(255,214,10,.25))}.patreon:focus-visible{outline:2px solid #FFD60A;outline-offset:4px}@media (prefers-reduced-motion:reduce){.patreon{transition:none}.patreon:hover{transform:none}}.logo-f{display:grid;justify-items:center;padding:8px 0 4px}.logo-f img{width:min(150px,36vw);height:auto}</style>
+</head>
+<body><div class="root" data-l="fr" lang="fr" data-title="AILineStudio — notice (1.0.0)" data-words="rubrique|rubriques" hidden>
+<a class="sr" href="#contenu">Aller au contenu</a>
+<header class="top"><div class="top-in">
+ <a class="brand" href="#haut" aria-label="AILineStudio"><img src="img/icon-64.png" width="40" height="40" alt=""><span><b class="h"><i>AILine</i>Studio</b><small>Notice</small></span></a>
+ <div class="search" role="search"><label class="sr" for="q">Rechercher dans la notice</label><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" type="search" placeholder="Rechercher : pinceau, bordures, stands…" autocomplete="off" spellcheck="false"><kbd>/</kbd><span class="count" id="qcount" aria-live="polite"></span></div>
+ <div class="tools"><div class="lang" role="group" aria-label="Langue"><button type="button" data-set="fr" lang="fr" aria-pressed="false" title="Français">FR</button><button type="button" data-set="en" lang="en" aria-pressed="false" title="English">EN</button></div><span class="chip ver">1.0.0</span><a class="gh" href="https://github.com/VincentChevalier44/WHK_AILineStudio" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.4c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.7 5.4-5.27 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg><span>GitHub</span></a></div>
+</div></header>
+<div class="layout" id="haut">
+<nav class="toc" aria-label="Chapitres"><p>CHAPITRES</p><ol>
+<li><a href="#c01"><span>01</span>Découvrir AILineStudio</a></li>
+<li><a href="#c02"><span>02</span>La fenêtre</a></li>
+<li><a href="#c03"><span>03</span>Vos lignes, essai et versions</a></li>
+<li><a href="#c04"><span>04</span>Le pinceau</a></li>
+<li><a href="#c05"><span>05</span>Bordures</a></li>
+<li><a href="#c06"><span>06</span>Lissage et stands</a></li>
+<li><a href="#c07"><span>07</span>Indications ai_hints</a></li>
+<li><a href="#c08"><span>08</span>Affichage 3D</a></li>
+<li><a href="#c09"><span>09</span>Écosystème</a></li>
+<li><a href="#c10"><span>10</span>Aide et sécurité</a></li>
+</ol></nav><main id="contenu">
+<section class="hero hide-on-search">
+ <div><span class="chip">Assetto Corsa · Custom Shaders Patch</span>
+ <h1 class="h">Vos lignes IA, <em>redessinées</em>,<br>sans quitter la piste.</h1>
+ <p class="lead">AILineStudio affiche en 3D la ligne de course et la ligne des stands d’un circuit, et vous laisse les corriger au pinceau, régler leurs bordures, les lisser et les essayer tout de suite avec les IA. Les fichiers du circuit ne sont jamais modifiés : vos lignes sont gardées à part et données aux IA en mémoire. Cette notice montre, chapitre par chapitre, ce que fait l’app et où la régler.</p>
+ <div class="stats"><span class="chip"><b>10</b> chapitres</span><span class="chip"><b>30</b> rubriques</span><span class="chip">Version <b>1.0.0</b></span></div>
+ <div class="cta"><a class="btn pri" href="#c01">Commencer la visite</a><a class="btn sec" href="https://github.com/VincentChevalier44/WHK_AILineStudio/releases/latest" target="_blank" rel="noopener">Télécharger l’app</a></div></div>
+ <figure><img src="img/banner.webp" width="1600" height="686" alt="Bannière AILineStudio" fetchpriority="high"></figure>
+</section>
+<div class="sec-t hide-on-search"><h2 class="h">Démarrage rapide</h2><p>Quatre étapes pour une première correction.</p></div><ol class="quick hide-on-search">
+<li><b>Installer</b><span>Assetto Corsa fermé, mettre le dossier AILineStudio dans <code>assettocorsa/apps/lua/</code> : il contient <code>AILineStudio.lua</code> et <code>manifest.ini</code>.</span></li>
+<li><b>Ouvrir en piste</b><span>Lancer une séance hors ligne sur le circuit à corriger et ouvrir AILineStudio : la ligne des IA apparaît en 3D sur la piste.</span></li>
+<li><b>Retoucher</b><span>Onglet OUTILS, suivre le guide Étape 1, 2, 3 : Pinceau pour déplacer la ligne, Lissage pour retirer les zigzags. Ctrl+Z annule.</span></li>
+<li><b>Essayer, enregistrer</b><span>« Essayer sur les IA » pour les voir rouler sur la ligne sans rien enregistrer, puis « Enregistrer » (Ctrl+S) : une nouvelle version, le circuit reste intact.</span></li>
+</ol>
+<div class="sec-t hide-on-search"><h2 class="h">Les chapitres</h2><p>Chaque chapitre a sa notice écrite ; les illustrations arrivent avec les prochaines versions.</p></div><ul class="cards hide-on-search">
+<li class="card"><a href="#c01"><div class="th"><img src="img/fr/cover-discover.webp" width="1600" height="900" loading="lazy" decoding="async" alt=""></div><div class="bd"><span class="n">CHAPITRE 01</span><h3>Découvrir AILineStudio</h3><p>Ce que fait l’app, comment l’installer et pourquoi le circuit n’est jamais modifié.</p></div></a></li>
+<li class="card"><a href="#c02"><div class="th"><img src="img/fr/cover-window.webp" width="1600" height="900" loading="lazy" decoding="async" alt=""></div><div class="bd"><span class="n">CHAPITRE 02</span><h3>La fenêtre</h3><p>En-tête, interrupteur général, puces des apps compagnes et les cinq onglets.</p></div></a></li>
+<li class="card"><a href="#c03"><div class="th"><img src="img/fr/cover-files.webp" width="1600" height="900" loading="lazy" decoding="async" alt=""></div><div class="bd"><span class="n">CHAPITRE 03</span><h3>Vos lignes, essai et versions</h3><p>Activer vos lignes pour les IA, enregistrer sans risque, essayer et revenir en arrière.</p></div></a></li>
+<li class="card"><a href="#c04"><div class="th"><img src="img/fr/cover-brush.webp" width="1600" height="900" loading="lazy" decoding="async" alt=""></div><div class="bd"><span class="n">CHAPITRE 04</span><h3>Le pinceau</h3><p>Déplacer, lisser ou pousser la ligne à la souris, directement sur la piste.</p></div></a></li>
+<li class="card"><a href="#c05"><div class="th"><img src="img/fr/cover-borders.webp" width="1600" height="900" loading="lazy" decoding="async" alt=""></div><div class="bd"><span class="n">CHAPITRE 05</span><h3>Bordures</h3><p>Les limites gauche et droite que la ligne garde pour chaque point (outil avancé).</p></div></a></li>
+<li class="card"><a href="#c06"><div class="th"><img src="img/fr/cover-smooth.webp" width="1600" height="900" loading="lazy" decoding="async" alt=""></div><div class="bd"><span class="n">CHAPITRE 06</span><h3>Lissage et stands</h3><p>Retirer les zigzags et raccorder proprement la ligne des stands.</p></div></a></li>
+<li class="card"><a href="#c07"><div class="th"><img src="img/fr/cover-hints.webp" width="1600" height="900" loading="lazy" decoding="async" alt=""></div><div class="bd"><span class="n">CHAPITRE 07</span><h3>Indications ai_hints</h3><p>Peindre le long de la piste les plages de vitesse, de freinage et de danger (outil avancé).</p></div></a></li>
+<li class="card"><a href="#c08"><div class="th"><img src="img/fr/cover-display.webp" width="1600" height="900" loading="lazy" decoding="async" alt=""></div><div class="bd"><span class="n">CHAPITRE 08</span><h3>Affichage 3D</h3><p>Ce que l’overlay dessine sur la piste, sa légende et le modèle de vitesse.</p></div></a></li>
+<li class="card"><a href="#c09"><div class="th"><img src="img/fr/cover-ecosystem.webp" width="1600" height="900" loading="lazy" decoding="async" alt=""></div><div class="bd"><span class="n">CHAPITRE 09</span><h3>Écosystème</h3><p>Ce qu’AILineStudio partage avec AdvancedIA, SetupLab, SpotterEngineer et SuperHUD.</p></div></a></li>
+<li class="card"><a href="#c10"><div class="th"><img src="img/fr/cover-help.webp" width="1600" height="900" loading="lazy" decoding="async" alt=""></div><div class="bd"><span class="n">CHAPITRE 10</span><h3>Aide et sécurité</h3><p>Raccourcis, diagnostic de la souris et points à vérifier au premier lancement.</p></div></a></li>
+</ul>
+<article class="chapter" id="c01" aria-labelledby="t01"><header class="ch-h"><span class="num" aria-hidden="true">01</span><h2 class="h" id="t01">Découvrir AILineStudio</h2><span class="chip">3 rubriques</span><p>Ce que fait l’app, comment l’installer et pourquoi le circuit n’est jamais modifié.</p></header>
+<div class="shots" hidden>
+</div><div class="notice">
+<section class="topic"><h3><span>Ce que fait AILineStudio</span></h3><ul><li>Elle édite en jeu les lignes IA d’un circuit : la ligne de course (ai/<code>fast_lane.ai</code>), la ligne des stands (ai/<code>pit_lane.ai</code>) et leurs indications (data/<code>ai_hints.ini</code>).</li><li>La ligne s’affiche en 3D sur la piste ; on la déplace au pinceau, on la lisse, on règle ses bordures et on l’essaie tout de suite avec les IA, sans quitter la piste.</li><li>Les fichiers .ai sont lus octet pour octet : les conventions de chaque fichier sont reconnues, et ce qui n’est pas modifié reste identique, grille de fin de fichier comprise.</li><li>Elle fonctionne seule : tous ses outils d’édition marchent sans aucune autre app. Avec AdvancedIA, SetupLab, SpotterEngineer ou SuperHUD installées, elle travaille aussi avec elles (chapitre Écosystème).</li></ul></section>
+<section class="topic"><h3><span>Le circuit n’est jamais modifié</span></h3><p class="path">Documents/Assetto Corsa/AILineStudio/lines</p><ul><li>AILineStudio lit les lignes d’origine du circuit sans jamais les écrire. Ce que vous enregistrez va dans <code>Documents/Assetto Corsa/AILineStudio/lines/&lt;circuit&gt;/</code> : chaque enregistrement est une nouvelle version, les 8 dernières sont gardées.</li><li>Votre ligne de course et vos indications sont données aux IA en mémoire, pendant la séance, voiture par voiture.</li><li>Les IA retrouvent les lignes d’origine quand l’interrupteur du circuit est éteint, quand l’app est arrêtée, désactivée ou désinstallée, en ligne ou si CSP refuse les lignes personnalisées, et après un plantage d’AC.</li></ul></section>
+<section class="topic"><h3><span>Installation</span></h3><p class="path">assettocorsa/apps/lua/AILineStudio</p><ul><li>Prérequis : Assetto Corsa avec Custom Shaders Patch.</li><li>Fermer Assetto Corsa, mettre le dossier AILineStudio dans <code>assettocorsa/apps/lua/</code> : au final, <code>assettocorsa/apps/lua/AILineStudio/</code> contient <code>AILineStudio.lua</code> et <code>manifest.ini</code>.</li><li>En jeu, la fenêtre « AILineStudio - Editor » est dans la barre des apps ; « AILineStudio » s’ouvre aussi aux stands et dans le menu pause. Interface en français et en anglais.</li></ul></section>
+</div></article>
+<article class="chapter" id="c02" aria-labelledby="t02"><header class="ch-h"><span class="num" aria-hidden="true">02</span><h2 class="h" id="t02">La fenêtre</h2><span class="chip">5 rubriques</span><p>En-tête, interrupteur général, puces des apps compagnes et les cinq onglets.</p></header>
+<div class="shots" hidden>
+</div><div class="notice">
+<section class="topic"><h3><span>L’en-tête</span></h3><ul><li>Le nom de l’app en deux tons (AI LINE en blanc, STUDIO en jaune), la version, le circuit chargé et le choix de langue FR / EN.</li><li>Une puce par app compagne : ambre quand elle est installée, verte quand elle est en marche ; l’infobulle donne son nom et sa version.</li></ul></section>
+<section class="topic"><h3><span>Interrupteur général</span></h3><ul><li>En haut à droite. Éteint, toutes les IA retrouvent les lignes d’origine du circuit, rien n’est dessiné ni modifiable, et la fenêtre reste ouverte pour le rallumer.</li></ul></section>
+<section class="topic"><h3><span>Les cinq onglets</span></h3><p class="path">FICHIERS · OUTILS · ÉCOSYSTÈME · AFFICHAGE · AIDE</p><ul><li>FICHIERS : lignes des IA sur ce circuit, ligne chargée, enregistrement, versions.</li><li>OUTILS : guide en étapes, Pinceau et Lissage ; avec « Outils avancés », Bordures, Stands et Indications.</li><li>ÉCOSYSTÈME : zones, marqueurs, géométrie et télémétrie pour les apps compagnes.</li><li>AFFICHAGE : taille du texte, overlay 3D, couleurs, légende, modèle de vitesse ; AIDE : raccourcis et fichiers.</li></ul></section>
+<section class="topic"><h3><span>Taille de la fenêtre et du texte</span></h3><p class="path">AFFICHAGE › Fenêtre › Taille du texte</p><ul><li>Rétrécir la fenêtre réduit tout son contenu en proportion, jusqu’à la moitié : la mise en page entière tient toujours. Une fenêtre plus large ne grossit pas le texte.</li><li>« Taille du texte » de 0,5 à 1,5 (0,85 par défaut), appliquée quand vous relâchez le curseur ; clic droit : retour à 0,85. Le texte reste net à toutes les tailles.</li><li>Fenêtre de 697 × 612 par défaut, 480 × 390 au minimum.</li></ul></section>
+<section class="topic"><h3><span>Partout dans la fenêtre</span></h3><ul><li>Clic droit sur un réglage (curseur, interrupteur, choix) : il revient à sa valeur par défaut. Un losange signale un réglage modifié, un repère sur le rail montre la valeur par défaut.</li></ul></section>
+</div></article>
+<article class="chapter" id="c03" aria-labelledby="t03"><header class="ch-h"><span class="num" aria-hidden="true">03</span><h2 class="h" id="t03">Vos lignes, essai et versions</h2><span class="chip">5 rubriques</span><p>Activer vos lignes pour les IA, enregistrer sans risque, essayer et revenir en arrière.</p></header>
+<div class="shots" hidden>
+</div><div class="notice">
+<section class="topic"><h3><span>Lignes des IA sur ce circuit</span></h3><p class="path">FICHIERS › Lignes des IA sur ce circuit</p><ul><li>« Mes lignes actives », un interrupteur par circuit, allumé au premier enregistrement : vos lignes enregistrées sont données aux IA à chaque séance. Éteint : lignes d’origine du circuit.</li><li>Si le circuit est mis à jour, sa ligne d’origine change : vos lignes ne sont plus données aux IA tant que vous n’avez pas rallumé l’interrupteur après vérification.</li><li>Si une ancienne version d’AILineStudio a modifié ce circuit (sauvegardes .<code>ails-*.bak</code>), « Remettre les fichiers d’origine » le répare ; le contenu actuel est gardé dans <code>Documents/Assetto Corsa/AILineStudio/backups/legacy</code>.</li></ul></section>
+<section class="topic"><h3><span>Enregistrer, annuler, recharger</span></h3><p class="path">FICHIERS › Ligne IA</p><ul><li>Choix entre Ligne de course et Ligne des stands ; état de la ligne : Modifiée, Enregistrée ou Illisible.</li><li>« Enregistrer » (Ctrl+S) enregistre tout ce qui ne l’est pas : ligne de course, ligne des stands, indications, zones et marqueurs ; son infobulle dit ce qui attend.</li><li>Annuler / Rétablir (Ctrl+Z / Ctrl+Y) jusqu’au prochain enregistrement : un geste continu compte pour une seule action ; jusqu’à 150 actions.</li><li>Tout ce qui ferait perdre des modifications non enregistrées (Recharger, Revenir à l’origine du circuit, Reprendre une version, Indications du circuit) demande un second clic, et le bouton dit ce qu’il va faire.</li></ul></section>
+<section class="topic"><h3><span>Essayer sur les IA</span></h3><ul><li>« Essayer sur les IA » donne tout de suite la ligne de course en cours d’édition aux IA, sans l’enregistrer ; « Fin de l’essai » remet vos lignes enregistrées, ou les lignes d’origine.</li><li>Une barre rapide (Annuler, Rétablir, Enregistrer, Essayer sur les IA) dans l’onglet OUTILS évite de changer d’onglet.</li></ul></section>
+<section class="topic"><h3><span>Versions</span></h3><p class="path">FICHIERS › Versions</p><ul><li>Chaque version est nommée d’elle-même : écart maximal à la ligne d’origine et virages retouchés (par exemple « ±2,4 m · virages 3-5 »), ou les kilomètres retouchés. « Reprendre » remet une version, « Revenir à l’origine du circuit » repart de la ligne d’origine ; vos versions restent gardées.</li></ul></section>
+<section class="topic"><h3><span>La ligne des stands</span></h3><ul><li>La ligne des stands n’est qu’une copie exportée : aucune fonction de CSP ne la donne aux IA, qui gardent en jeu la pit_lane d’origine.</li></ul></section>
+</div></article>
+<article class="chapter" id="c04" aria-labelledby="t04"><header class="ch-h"><span class="num" aria-hidden="true">04</span><h2 class="h" id="t04">Le pinceau</h2><span class="chip">3 rubriques</span><p>Déplacer, lisser ou pousser la ligne à la souris, directement sur la piste.</p></header><figure class="bn"><img src="img/bn/banner_blueprint.webp" width="1600" height="686" loading="lazy" decoding="async" alt="Plan d’une ligne IA avec ses points et ses bordures"></figure>
+<div class="shots" hidden>
+</div><div class="notice">
+<section class="topic"><h3><span>Le guide en étapes</span></h3><p class="path">OUTILS</p><ul><li>En tête de l’onglet, une phrase dit quoi faire maintenant : Étape 1 choisir un outil, Étape 2 glisser sur la piste, Étape 3 essayer sur les IA puis enregistrer.</li><li>Mode simple par défaut : seuls le Pinceau et le Lissage sont proposés, ils suffisent pour retoucher la ligne des IA. « Outils avancés » ajoute Bordures, Stands et Indications.</li></ul></section>
+<section class="topic"><h3><span>Utiliser le pinceau</span></h3><p class="path">OUTILS › Pinceau</p><ul><li>Clic gauche maintenu sur la ligne jaune, puis glisser. Sur la piste, le cercle du pinceau est un disque jaune avec sa taille écrite ; la portion de ligne qui va bouger est surlignée, plus fort au centre.</li><li>Trois modes : Déplacer (le point attrapé suit exactement la souris, ses voisins suivent en fondu sur le rayon), Lisser (clic maintenu) et Pousser (clic gauche ou droit).</li><li>Molette : rayon ; Maj + molette : force ; Échap : aucun outil. Le rayon reste figé pendant un geste.</li></ul></section>
+<section class="topic"><h3><span>Réglages et garde-fous</span></h3><ul><li>Rayon de 2 à 400 m (30 m par défaut) ; Force de 0,05 à 1 (0,6 par défaut). Latéral seulement, Plaquer au sol et Bordures fixes sont cochés par défaut.</li><li>« Rester sur la piste » (allumé par défaut) : la ligne ne s’approche jamais à moins d’un mètre d’une bordure ; « Bord de piste » s’affiche quand la garde agit. Il faut des données de bordure et « Bordures fixes ».</li><li>Une retouche trop forte est signalée tout de suite sur la piste (« Trop serré pour les IA ») ; une ligne repliée ou une pointe de plus de 45° est refusée à l’enregistrement, et Annuler reste possible.</li></ul></section>
+</div></article>
+<article class="chapter" id="c05" aria-labelledby="t05"><header class="ch-h"><span class="num" aria-hidden="true">05</span><h2 class="h" id="t05">Bordures</h2><span class="chip">2 rubriques</span><p>Les limites gauche et droite que la ligne garde pour chaque point (outil avancé).</p></header><figure class="bn"><img src="img/bn/banner_cockpit.webp" width="1600" height="686" loading="lazy" decoding="async" alt="Vue du poste de pilotage avec la ligne IA et les bordures"></figure>
+<div class="shots" hidden>
+</div><div class="notice">
+<section class="topic"><h3><span>À la main</span></h3><p class="path">OUTILS › Bordures</p><ul><li>Approcher la souris d’un ruban de bordure (magenta à gauche, violet à droite), clic gauche maintenu, puis glisser ; la molette règle l’étendue (Rayon de 2 à 300 m, 20 m par défaut).</li></ul></section>
+<section class="topic"><h3><span>Auto-Scan et calibrage</span></h3><ul><li>Auto-Scan des bordures : des rayons partent vers le bas sur les côtés de chaque point et s’arrêtent au dernier écart où la surface compte encore comme piste, par pas de 0,25 m jusqu’à 30 m. Le scan s’annule si la ligne change pendant ce temps.</li><li>Le côté gauche / droite est détecté sur les données de chaque circuit. « Calibrer gauche / droite » ou AFFICHAGE › Inverser gauche / droite ne servent que si les rubans tombent du mauvais côté.</li></ul></section>
+</div></article>
+<article class="chapter" id="c06" aria-labelledby="t06"><header class="ch-h"><span class="num" aria-hidden="true">06</span><h2 class="h" id="t06">Lissage et stands</h2><span class="chip">2 rubriques</span><p>Retirer les zigzags et raccorder proprement la ligne des stands.</p></header>
+<div class="shots" hidden>
+</div><div class="notice">
+<section class="topic"><h3><span>Lissage anti-zigzags</span></h3><p class="path">OUTILS › Lissage</p><ul><li>Un lissage qui retire les zigzags sans resserrer les virages ni casser la ligne.</li><li>Placer la souris sur la piste, puis « Lisser autour du curseur », ou « Lisser toute la ligne » ; Rayon de 10 à 600 m (120 m par défaut), Force de 1 à 60 passes (12 par défaut). Le compte des zigzags avant et après s’affiche.</li></ul></section>
+<section class="topic"><h3><span>Raccord des stands</span></h3><p class="path">OUTILS › Stands</p><ul><li>Outil avancé : raccorde en douceur l’entrée et la sortie de <code>pit_lane.ai</code> vers la ligne de course : Raccorder l’entrée, Raccorder la sortie ou Raccorder les deux.</li><li>Longueur du raccord de 10 à 250 m (60 m par défaut). Le résultat est une copie exportée, jamais donnée aux IA.</li></ul></section>
+</div></article><a class="patreon" href="https://www.patreon.com/cw/WHKRacing" target="_blank" rel="noopener" aria-label="Soutenir AI Line Studio sur Patreon (ouvre un nouvel onglet)"><picture><source srcset="img/patreon-still.webp" media="(prefers-reduced-motion: reduce)"><img src="img/patreon.webp" width="840" height="233" loading="lazy" decoding="async" alt="Soutenir AI Line Studio sur Patreon (ouvre un nouvel onglet)"></picture></a>
+<article class="chapter" id="c07" aria-labelledby="t07"><header class="ch-h"><span class="num" aria-hidden="true">07</span><h2 class="h" id="t07">Indications ai_hints</h2><span class="chip">2 rubriques</span><p>Peindre le long de la piste les plages de vitesse, de freinage et de danger (outil avancé).</p></header>
+<div class="shots" hidden>
+</div><div class="notice">
+<section class="topic"><h3><span>Les trois types</span></h3><p class="path">OUTILS › Indications</p><ul><li>Vitesse (HINT) : 0,9 par défaut, de 0,3 à 1,5. Freinage (BRAKEHINT) : 1,1 par défaut, de 0,3 à 2. Danger (DANGER) : côtés gauche et droit.</li><li>Gauche et Droite de 0 à 1 pour chaque plage ; Valeur pour Vitesse et Freinage.</li></ul></section>
+<section class="topic"><h3><span>Peindre et enregistrer</span></h3><ul><li>Choisir le genre, puis glisser le long de la piste avec le clic gauche ; clic droit sur une plage : la retirer.</li><li>« Enregistrer <code>ai_hints.ini</code> » garde vos indications avec vos lignes, dans Documents ; elles sont données aux IA avec la ligne de course. Le circuit reste intact.</li><li>« Indications du circuit » revient à l’<code>ai_hints.ini</code> du circuit ; vos versions restent gardées.</li><li>Un circuit qui a un <code>data.acd</code> peut faire ignorer à AC le dossier <code>data/</code> libre : l’app le signale.</li></ul></section>
+</div></article>
+<article class="chapter" id="c08" aria-labelledby="t08"><header class="ch-h"><span class="num" aria-hidden="true">08</span><h2 class="h" id="t08">Affichage 3D</h2><span class="chip">3 rubriques</span><p>Ce que l’overlay dessine sur la piste, sa légende et le modèle de vitesse.</p></header><figure class="bn"><img src="img/bn/banner_pack.webp" width="1600" height="686" loading="lazy" decoding="async" alt="Voitures de course sur leurs lignes IA"></figure>
+<div class="shots" hidden>
+</div><div class="notice">
+<section class="topic"><h3><span>Overlay 3D</span></h3><p class="path">AFFICHAGE › Overlay 3D</p><ul><li>Couleurs de la ligne : Vitesse cible (par défaut, bleu lent → rouge rapide), Freinage, Écart à la ligne d’origine ou Vitesse enregistrée.</li><li>Distance d’affichage de 50 à 1 500 m (350 m par défaut). Interrupteurs cochés par défaut : Rubans des bordures, Ligne d’origine, Autre ligne, Indications ai_hints, Traces des IA.</li><li>Intensité, largeur et opacité de la ligne, hauteur et opacité des bordures, opacité des zones et indications ; « Voir à travers le décor » garde la ligne visible derrière les murs et le relief.</li></ul></section>
+<section class="topic"><h3><span>Légende</span></h3><ul><li>Ruban de la ligne IA coloré selon le mode ; ruban gris fin : l’autre ligne ; pointillés blancs : ligne d’origine, là où vous l’avez modifiée.</li><li>Rideau magenta : bordure gauche ; rideau violet : bordure droite ; boule et cercle jaunes : curseur de l’outil ; rideau cyan : zone de dépassement, orange : zone de prudence.</li></ul></section>
+<section class="topic"><h3><span>Modèle de vitesse</span></h3><p class="path">AFFICHAGE › Modèle de vitesse</p><ul><li>La vitesse cible est une estimation tirée de la courbure de la ligne : Adhérence 1,6 (0,8 à 3,5), Freinage 13 m/s² (5 à 50), Accélération 7 m/s² (2 à 20), Vitesse max 320 km/h (100 à 400).</li><li>Ces réglages ne changent que l’affichage et la télémétrie ouverte, jamais les lignes.</li></ul></section>
+</div></article>
+<article class="chapter" id="c09" aria-labelledby="t09"><header class="ch-h"><span class="num" aria-hidden="true">09</span><h2 class="h" id="t09">Écosystème</h2><span class="chip">2 rubriques</span><p>Ce qu’AILineStudio partage avec AdvancedIA, SetupLab, SpotterEngineer et SuperHUD.</p></header><figure class="bn"><img src="img/bn/banner_studio.webp" width="1600" height="686" loading="lazy" decoding="async" alt="Poste de travail avec la ligne IA à l’écran"></figure>
+<div class="shots" hidden>
+</div><div class="notice">
+<section class="topic"><h3><span>AdvancedIA : zones de course</span></h3><p class="path">ÉCOSYSTÈME › Zones</p><ul><li>Zones de Dépassement, de Prudence et Points de freinage, posées sur la piste (clic pour poser, glisser pour une plage, clic droit pour retirer), puis « Enregistrer les zones » au format d’AdvancedIA ; les autres zones du fichier sont gardées telles quelles.</li><li>Les limites d’AdvancedIA sont respectées : 64 zones, 8 zones de dépassement, 48 points de freinage, fichier de 64 Ko. Les positions sont prises en fraction de tour d’AC : une zone tombe au même endroit dans AdvancedIA, même si la ligne a été retouchée.</li><li>Le fichier de zones est le seul fichier écrit hors des dossiers d’AILineStudio, avec une sauvegarde horodatée et une relecture ; un fichier de zones illisible n’est jamais remplacé.</li><li>AdvancedIA Beta 2.0.6 ou plus relit vos zones à chaud dès l’enregistrement et les garde à sa propre sauvegarde ; une version plus ancienne les lit au prochain chargement du circuit.</li></ul></section>
+<section class="topic"><h3><span>SetupLab, SpotterEngineer et SuperHUD</span></h3><ul><li>Géométrie de la ligne pour SetupLab (longueur, plus longue ligne droite, plus petit rayon, dévers, virages) : Publier la géométrie ; SetupLab est prévenu quand la ligne change.</li><li>Marqueurs de vigilance pour SpotterEngineer (PIT EXIT, BLIND, MERGE, NARROW, OTHER) : Publier les marqueurs.</li><li>Télémétrie ouverte : vitesse cible estimée et écart de la ligne retouchée, publiés à chaque image pour tout HUD compatible ; SuperHUD répond sur le canal commun.</li><li>Les apps de la suite à venir sont reconnues d’elles-mêmes. Sans aucune app de la suite, l’onglet le dit : tous les outils restent disponibles.</li></ul></section>
+</div></article>
+<article class="chapter" id="c10" aria-labelledby="t10"><header class="ch-h"><span class="num" aria-hidden="true">10</span><h2 class="h" id="t10">Aide et sécurité</h2><span class="chip">3 rubriques</span><p>Raccourcis, diagnostic de la souris et points à vérifier au premier lancement.</p></header>
+<div class="shots" hidden>
+</div><div class="notice">
+<section class="topic"><h3><span>Raccourcis</span></h3><p class="path">AIDE › Raccourcis</p><ul><li>Ctrl+Z / Ctrl+Y : Annuler / Rétablir. Ctrl+S : Enregistrer. Clic droit : réglage à sa valeur par défaut.</li><li>Molette : rayon. Maj + molette : force. Échap : aucun outil.</li><li>Fenêtre fermée, les raccourcis et les outils ne font rien : un Ctrl+S ou un clic dans la scène en pleine course ne touche à rien.</li></ul></section>
+<section class="topic"><h3><span>Diagnostic de la souris</span></h3><p class="path">OUTILS</p><ul><li>Une ligne dit si la souris est sur une fenêtre, sur la piste (avec le point visé et sa distance à la ligne) ou si aucune piste n’est trouvée.</li></ul></section>
+<section class="topic"><h3><span>Premier lancement</span></h3><ul><li>Vérifier que l’overlay 3D apparaît et que le pinceau attrape la ligne sans faire bouger la caméra.</li><li>Faire un premier enregistrement : le fichier du circuit ne change pas, une version apparaît dans <code>Documents/Assetto Corsa/AILineStudio/lines</code> et les IA suivent la ligne ; éteindre l’interrupteur leur rend la ligne d’origine.</li></ul></section>
+</div></article>
+<div class="empty" id="empty">Aucune rubrique ne correspond à cette recherche.</div>
+<div class="sec-t hide-on-search"><h2 class="h">Ce que AILineStudio ne fait jamais</h2><p>Les garde-fous de l’app.</p></div><ul class="guard hide-on-search">
+<li><b>Le circuit</b>N’écrit jamais dans les fichiers du circuit : vos lignes vivent dans Documents et sont données aux IA en mémoire.</li>
+<li><b>Vos clics</b>N’enregistre rien sans votre clic, et demande un second clic avant toute perte de modifications.</li>
+<li><b>En ligne</b>En ligne, ou si CSP refuse les lignes personnalisées, les IA gardent les lignes d’origine.</li>
+<li><b>Les autres apps</b>N’efface jamais les zones des autres apps : seules les siennes sont réécrites.</li>
+</ul>
+<footer class="site"><a class="patreon" href="https://www.patreon.com/cw/WHKRacing" target="_blank" rel="noopener" aria-label="Soutenir AI Line Studio sur Patreon (ouvre un nouvel onglet)"><picture><source srcset="img/patreon-still.webp" media="(prefers-reduced-motion: reduce)"><img src="img/patreon.webp" width="840" height="233" loading="lazy" decoding="async" alt="Soutenir AI Line Studio sur Patreon (ouvre un nouvel onglet)"></picture></a><div class="logo-f"><img src="img/logo.webp" width="270" height="360" loading="lazy" decoding="async" alt="AI Line Studio"></div><p>Notice de <b>AILineStudio 1.0.0</b> (<code>Beta 1.0.0</code>), écrite d’après le code et la documentation de l’app. L’app est en cours de développement : la notice suit ses versions.</p><p>AILineStudio © Vincent Chevalier / LHK Informatique · <a href="https://github.com/VincentChevalier44/WHK_AILineStudio" target="_blank" rel="noopener">dépôt GitHub</a> · Assetto Corsa est une marque de Kunos Simulazioni ; AILineStudio est un projet indépendant.</p><p>Polices Barlow et JetBrains Mono (licence SIL OFL). Mise à jour : 29/12/2026.</p></footer>
+</main></div><a class="totop" href="#haut" aria-label="Revenir en haut"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 14 6-6 6 6"/></svg></a></div><div class="root" data-l="en" lang="en" data-title="AILineStudio — guide (1.0.0)" data-words="topic|topics">
+<a class="sr" href="#en-contenu">Skip to content</a>
+<header class="top"><div class="top-in">
+ <a class="brand" href="#en-haut" aria-label="AILineStudio"><img src="img/icon-64.png" width="40" height="40" alt=""><span><b class="h"><i>AILine</i>Studio</b><small>Guide</small></span></a>
+ <div class="search" role="search"><label class="sr" for="en-q">Search the guide</label><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="en-q" type="search" placeholder="Search: brush, borders, pit lane…" autocomplete="off" spellcheck="false"><kbd>/</kbd><span class="count" id="en-qcount" aria-live="polite"></span></div>
+ <div class="tools"><div class="lang" role="group" aria-label="Language"><button type="button" data-set="fr" lang="fr" aria-pressed="false" title="Français">FR</button><button type="button" data-set="en" lang="en" aria-pressed="false" title="English">EN</button></div><span class="chip ver">1.0.0</span><a class="gh" href="https://github.com/VincentChevalier44/WHK_AILineStudio" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.4c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.7 5.4-5.27 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg><span>GitHub</span></a></div>
+</div></header>
+<div class="layout" id="en-haut">
+<nav class="toc" aria-label="Chapters"><p>CHAPTERS</p><ol>
+<li><a href="#en-c01"><span>01</span>Discovering AILineStudio</a></li>
+<li><a href="#en-c02"><span>02</span>The window</a></li>
+<li><a href="#en-c03"><span>03</span>Your lines, trial and versions</a></li>
+<li><a href="#en-c04"><span>04</span>The brush</a></li>
+<li><a href="#en-c05"><span>05</span>Borders</a></li>
+<li><a href="#en-c06"><span>06</span>Smoothing and pit lane</a></li>
+<li><a href="#en-c07"><span>07</span>ai_hints ranges</a></li>
+<li><a href="#en-c08"><span>08</span>3D display</a></li>
+<li><a href="#en-c09"><span>09</span>Ecosystem</a></li>
+<li><a href="#en-c10"><span>10</span>Help and safety</a></li>
+</ol></nav><main id="en-contenu">
+<section class="hero hide-on-search">
+ <div><span class="chip">Assetto Corsa · Custom Shaders Patch</span>
+ <h1 class="h">Your AI lines, <em>redrawn</em>,<br>without leaving the track.</h1>
+ <p class="lead">AILineStudio draws a track’s racing line and pit lane in 3D, and lets you fix them with a brush, set their borders, smooth them and try them right away with the AI. The track files are never modified: your lines are kept apart and given to the AI in memory. This guide shows, chapter by chapter, what the app does and where to set it.</p>
+ <div class="stats"><span class="chip"><b>10</b> chapters</span><span class="chip"><b>30</b> topics</span><span class="chip">Version <b>1.0.0</b></span></div>
+ <div class="cta"><a class="btn pri" href="#en-c01">Start the tour</a><a class="btn sec" href="https://github.com/VincentChevalier44/WHK_AILineStudio/releases/latest" target="_blank" rel="noopener">Download the app</a></div></div>
+ <figure><img src="img/banner.webp" width="1600" height="686" alt="AILineStudio banner" fetchpriority="high"></figure>
+</section>
+<div class="sec-t hide-on-search"><h2 class="h">Quick start</h2><p>Four steps to a first fix.</p></div><ol class="quick hide-on-search">
+<li><b>Install</b><span>With Assetto Corsa closed, put the AILineStudio folder into <code>assettocorsa/apps/lua/</code>: it holds <code>AILineStudio.lua</code> and <code>manifest.ini</code>.</span></li>
+<li><b>Open it on track</b><span>Start an offline session on the track to fix and open AILineStudio: the AI line appears in 3D on the track.</span></li>
+<li><b>Retouch</b><span>TOOLS tab, follow the Step 1, 2, 3 guide: Brush to move the line, Smoothing to remove zigzags. Ctrl+Z undoes.</span></li>
+<li><b>Try, save</b><span>“Try on AI” to watch them drive the line without saving anything, then “Save” (Ctrl+S): a new version, the track stays untouched.</span></li>
+</ol>
+<div class="sec-t hide-on-search"><h2 class="h">The chapters</h2><p>Each chapter has its written guide; illustrations come with the next versions.</p></div><ul class="cards hide-on-search">
+<li class="card"><a href="#en-c01"><div class="th"><img src="img/en/cover-discover.webp" width="1600" height="900" loading="lazy" decoding="async" alt=""></div><div class="bd"><span class="n">CHAPTER 01</span><h3>Discovering AILineStudio</h3><p>What the app does, how to install it and why the track is never modified.</p></div></a></li>
+<li class="card"><a href="#en-c02"><div class="th"><img src="img/en/cover-window.webp" width="1600" height="900" loading="lazy" decoding="async" alt=""></div><div class="bd"><span class="n">CHAPTER 02</span><h3>The window</h3><p>Header, main switch, companion-app chips and the five tabs.</p></div></a></li>
+<li class="card"><a href="#en-c03"><div class="th"><img src="img/en/cover-files.webp" width="1600" height="900" loading="lazy" decoding="async" alt=""></div><div class="bd"><span class="n">CHAPTER 03</span><h3>Your lines, trial and versions</h3><p>Turn your lines on for the AI, save safely, try and go back.</p></div></a></li>
+<li class="card"><a href="#en-c04"><div class="th"><img src="img/en/cover-brush.webp" width="1600" height="900" loading="lazy" decoding="async" alt=""></div><div class="bd"><span class="n">CHAPTER 04</span><h3>The brush</h3><p>Drag, smooth or push the line with the mouse, right on the track.</p></div></a></li>
+<li class="card"><a href="#en-c05"><div class="th"><img src="img/en/cover-borders.webp" width="1600" height="900" loading="lazy" decoding="async" alt=""></div><div class="bd"><span class="n">CHAPTER 05</span><h3>Borders</h3><p>The left and right limits the line keeps for each point (advanced tool).</p></div></a></li>
+<li class="card"><a href="#en-c06"><div class="th"><img src="img/en/cover-smooth.webp" width="1600" height="900" loading="lazy" decoding="async" alt=""></div><div class="bd"><span class="n">CHAPTER 06</span><h3>Smoothing and pit lane</h3><p>Remove zigzags and blend the pit lane cleanly.</p></div></a></li>
+<li class="card"><a href="#en-c07"><div class="th"><img src="img/en/cover-hints.webp" width="1600" height="900" loading="lazy" decoding="async" alt=""></div><div class="bd"><span class="n">CHAPTER 07</span><h3>ai_hints ranges</h3><p>Paint speed, braking and danger ranges along the track (advanced tool).</p></div></a></li>
+<li class="card"><a href="#en-c08"><div class="th"><img src="img/en/cover-display.webp" width="1600" height="900" loading="lazy" decoding="async" alt=""></div><div class="bd"><span class="n">CHAPTER 08</span><h3>3D display</h3><p>What the overlay draws on the track, its legend and the speed model.</p></div></a></li>
+<li class="card"><a href="#en-c09"><div class="th"><img src="img/en/cover-ecosystem.webp" width="1600" height="900" loading="lazy" decoding="async" alt=""></div><div class="bd"><span class="n">CHAPTER 09</span><h3>Ecosystem</h3><p>What AILineStudio shares with AdvancedIA, SetupLab, SpotterEngineer and SuperHUD.</p></div></a></li>
+<li class="card"><a href="#en-c10"><div class="th"><img src="img/en/cover-help.webp" width="1600" height="900" loading="lazy" decoding="async" alt=""></div><div class="bd"><span class="n">CHAPTER 10</span><h3>Help and safety</h3><p>Shortcuts, mouse diagnostics and things to check at first launch.</p></div></a></li>
+</ul>
+<article class="chapter" id="en-c01" aria-labelledby="en-t01"><header class="ch-h"><span class="num" aria-hidden="true">01</span><h2 class="h" id="en-t01">Discovering AILineStudio</h2><span class="chip">3 topics</span><p>What the app does, how to install it and why the track is never modified.</p></header>
+<div class="shots" hidden>
+</div><div class="notice">
+<section class="topic"><h3><span>What AILineStudio does</span></h3><ul><li>It edits a track’s AI lines in game: the racing line (ai/<code>fast_lane.ai</code>), the pit lane (ai/<code>pit_lane.ai</code>) and their hints (data/<code>ai_hints.ini</code>).</li><li>The line is drawn in 3D on the track; you move it with a brush, smooth it, set its borders and try it with the AI right away, without leaving the track.</li><li>.ai files are read byte for byte: each file’s conventions are recognised, and whatever is not edited stays identical, end-of-file grid included.</li><li>It works on its own: all its editing tools work without any other app. With AdvancedIA, SetupLab, SpotterEngineer or SuperHUD installed, it also works with them (Ecosystem chapter).</li></ul></section>
+<section class="topic"><h3><span>The track is never modified</span></h3><p class="path">Documents/Assetto Corsa/AILineStudio/lines</p><ul><li>AILineStudio reads the track’s original lines without ever writing them. What you save goes to <code>Documents/Assetto Corsa/AILineStudio/lines/&lt;track&gt;/</code>: each save is a new version, the last 8 are kept.</li><li>Your racing line and your hints are given to the AI in memory, during the session, car by car.</li><li>The AI get the original lines back when the track switch is off, when the app is stopped, disabled or uninstalled, online or when CSP refuses custom lines, and after an AC crash.</li></ul></section>
+<section class="topic"><h3><span>Installation</span></h3><p class="path">assettocorsa/apps/lua/AILineStudio</p><ul><li>Requirements: Assetto Corsa with Custom Shaders Patch.</li><li>Close Assetto Corsa, put the AILineStudio folder into <code>assettocorsa/apps/lua/</code>: in the end, <code>assettocorsa/apps/lua/AILineStudio/</code> holds <code>AILineStudio.lua</code> and <code>manifest.ini</code>.</li><li>In game, the “AILineStudio - Editor” window is in the app bar; “AILineStudio” also opens in the pits and in the pause menu. Interface in French and English.</li></ul></section>
+</div></article>
+<article class="chapter" id="en-c02" aria-labelledby="en-t02"><header class="ch-h"><span class="num" aria-hidden="true">02</span><h2 class="h" id="en-t02">The window</h2><span class="chip">5 topics</span><p>Header, main switch, companion-app chips and the five tabs.</p></header>
+<div class="shots" hidden>
+</div><div class="notice">
+<section class="topic"><h3><span>The header</span></h3><ul><li>The app name in two tones (AI LINE in white, STUDIO in yellow), the version, the loaded track and the FR / EN language choice.</li><li>One chip per companion app: amber when it is installed, green when it is running; the tooltip gives its name and version.</li></ul></section>
+<section class="topic"><h3><span>Main switch</span></h3><ul><li>At the top right. Off, all AI get the track’s original lines back, nothing is drawn or editable, and the window stays open to turn it back on.</li></ul></section>
+<section class="topic"><h3><span>The five tabs</span></h3><p class="path">FILES · TOOLS · ECOSYSTEM · DISPLAY · HELP</p><ul><li>FILES: AI lines on this track, loaded line, saving, versions.</li><li>TOOLS: step guide, Brush and Smoothing; with “Advanced tools”, Borders, Pit lane and Hints.</li><li>ECOSYSTEM: zones, markers, geometry and telemetry for the companion apps.</li><li>DISPLAY: text size, 3D overlay, colours, legend, speed model; HELP: shortcuts and files.</li></ul></section>
+<section class="topic"><h3><span>Window and text size</span></h3><p class="path">DISPLAY › Window › Text size</p><ul><li>Making the window smaller shrinks all its content in proportion, down to half: the whole layout always fits. A wider window does not make the text bigger.</li><li>“Text size” from 0.5 to 1.5 (0.85 by default), applied when you release the slider; right click: back to 0.85. The text stays sharp at every size.</li><li>Window of 697 × 612 by default, 480 × 390 at the smallest.</li></ul></section>
+<section class="topic"><h3><span>Everywhere in the window</span></h3><ul><li>Right click on a setting (slider, switch, choice): it goes back to its default value. A diamond marks a changed setting, a tick on the rail shows the default value.</li></ul></section>
+</div></article>
+<article class="chapter" id="en-c03" aria-labelledby="en-t03"><header class="ch-h"><span class="num" aria-hidden="true">03</span><h2 class="h" id="en-t03">Your lines, trial and versions</h2><span class="chip">5 topics</span><p>Turn your lines on for the AI, save safely, try and go back.</p></header>
+<div class="shots" hidden>
+</div><div class="notice">
+<section class="topic"><h3><span>AI lines on this track</span></h3><p class="path">FILES › AI lines on this track</p><ul><li>“My lines active”, one switch per track, turned on at the first save: your saved lines are given to the AI every session. Off: the track’s original lines.</li><li>If the track is updated, its original line changes: your lines are no longer given to the AI until you turn the switch back on after checking.</li><li>If an older AILineStudio version modified this track (.<code>ails-*.bak</code> backups), “Restore original files” repairs it; the current content is kept in <code>Documents/Assetto Corsa/AILineStudio/backups/legacy</code>.</li></ul></section>
+<section class="topic"><h3><span>Save, undo, reload</span></h3><p class="path">FILES › AI line</p><ul><li>Choice between Racing line and Pit lane; line state: Modified, Saved or Unreadable.</li><li>“Save” (Ctrl+S) saves everything that is not saved yet: racing line, pit lane, hints, zones and markers; its tooltip says what is waiting.</li><li>Undo / Redo (Ctrl+Z / Ctrl+Y) until the next save: one continuous gesture counts as a single action; up to 150 actions.</li><li>Anything that would lose unsaved changes (Reload, Back to track original, Use a version, Track hints) asks for a second click, and the button says what it will do.</li></ul></section>
+<section class="topic"><h3><span>Try on AI</span></h3><ul><li>“Try on AI” gives the racing line being edited to the AI right away, without saving it; “End trial” puts back your saved lines, or the original lines.</li><li>A quick bar (Undo, Redo, Save, Try on AI) in the TOOLS tab saves switching tabs.</li></ul></section>
+<section class="topic"><h3><span>Versions</span></h3><p class="path">FILES › Versions</p><ul><li>Each version names itself: largest offset from the original line and corners edited (for example “±2.4 m · corners 3-5”), or the kilometres edited. “Use” brings a version back, “Back to track original” starts again from the original line; your versions are kept.</li></ul></section>
+<section class="topic"><h3><span>The pit lane</span></h3><ul><li>The pit lane is only an exported copy: no CSP function gives it to the AI, which keep the original pit_lane in game.</li></ul></section>
+</div></article>
+<article class="chapter" id="en-c04" aria-labelledby="en-t04"><header class="ch-h"><span class="num" aria-hidden="true">04</span><h2 class="h" id="en-t04">The brush</h2><span class="chip">3 topics</span><p>Drag, smooth or push the line with the mouse, right on the track.</p></header><figure class="bn"><img src="img/bn/banner_blueprint.webp" width="1600" height="686" loading="lazy" decoding="async" alt="Blueprint of an AI line with its nodes and boundaries"></figure>
+<div class="shots" hidden>
+</div><div class="notice">
+<section class="topic"><h3><span>The step guide</span></h3><p class="path">TOOLS</p><ul><li>At the top of the tab, one sentence says what to do now: Step 1 pick a tool, Step 2 drag on the track, Step 3 try on AI then save.</li><li>Simple mode by default: only the Brush and Smoothing are offered, they are enough to retouch the AI line. “Advanced tools” adds Borders, Pit lane and Hints.</li></ul></section>
+<section class="topic"><h3><span>Using the brush</span></h3><p class="path">TOOLS › Brush</p><ul><li>Hold the left button on the yellow line, then drag. On the track, the brush circle is a yellow disc with its size written; the part of the line that will move is highlighted, stronger at the centre.</li><li>Three modes: Drag (the grabbed point follows the mouse exactly, its neighbours follow with a fade over the radius), Smooth (hold click) and Push (left or right click).</li><li>Wheel: radius; Shift + wheel: strength; Esc: no tool. The radius stays fixed during a gesture.</li></ul></section>
+<section class="topic"><h3><span>Settings and safeguards</span></h3><ul><li>Radius from 2 to 400 m (30 m by default); Strength from 0.05 to 1 (0.6 by default). Lateral only, Snap to ground and Keep walls fixed are ticked by default.</li><li>“Stay on the track” (on by default): the line never gets closer than one metre to a border; “Track edge” shows when the guard acts. It needs border data and “Keep walls fixed”.</li><li>An edit that is too strong is flagged on the track at once (“Too tight for the AI”); a folded line or a spike of more than 45° is refused on save, and Undo is still possible.</li></ul></section>
+</div></article>
+<article class="chapter" id="en-c05" aria-labelledby="en-t05"><header class="ch-h"><span class="num" aria-hidden="true">05</span><h2 class="h" id="en-t05">Borders</h2><span class="chip">2 topics</span><p>The left and right limits the line keeps for each point (advanced tool).</p></header><figure class="bn"><img src="img/bn/banner_cockpit.webp" width="1600" height="686" loading="lazy" decoding="async" alt="Cockpit view with the AI line and boundaries"></figure>
+<div class="shots" hidden>
+</div><div class="notice">
+<section class="topic"><h3><span>By hand</span></h3><p class="path">TOOLS › Borders</p><ul><li>Move the mouse to a wall ribbon (magenta on the left, purple on the right), hold the left button, then drag; the wheel sets the extent (Radius from 2 to 300 m, 20 m by default).</li></ul></section>
+<section class="topic"><h3><span>Auto-Scan and calibration</span></h3><ul><li>Auto-Scan Track Borders: downward rays leave each point sideways and stop at the last offset where the surface still counts as track, in 0.25 m steps up to 30 m. The scan is cancelled if the line changes meanwhile.</li><li>The left / right side is detected from each track’s data. “Calibrate left / right” or DISPLAY › Swap left / right are only needed if the ribbons fall on the wrong side.</li></ul></section>
+</div></article>
+<article class="chapter" id="en-c06" aria-labelledby="en-t06"><header class="ch-h"><span class="num" aria-hidden="true">06</span><h2 class="h" id="en-t06">Smoothing and pit lane</h2><span class="chip">2 topics</span><p>Remove zigzags and blend the pit lane cleanly.</p></header>
+<div class="shots" hidden>
+</div><div class="notice">
+<section class="topic"><h3><span>Anti-zigzag smoothing</span></h3><p class="path">TOOLS › Smoothing</p><ul><li>A smoothing that removes zigzags without tightening the corners or breaking the line.</li><li>Put the mouse on the track, then “Smooth around cursor”, or “Smooth whole line”; Radius from 10 to 600 m (120 m by default), Strength from 1 to 60 passes (12 by default). The zigzag count before and after is shown.</li></ul></section>
+<section class="topic"><h3><span>Pit lane blend</span></h3><p class="path">TOOLS › Pit lane</p><ul><li>Advanced tool: blends the entry and exit of <code>pit_lane.ai</code> smoothly into the racing line: Blend entry, Blend exit or Blend both.</li><li>Blend length from 10 to 250 m (60 m by default). The result is an exported copy, never given to the AI.</li></ul></section>
+</div></article><a class="patreon" href="https://www.patreon.com/cw/WHKRacing" target="_blank" rel="noopener" aria-label="Support AI Line Studio on Patreon (opens in a new tab)"><picture><source srcset="img/patreon-still.webp" media="(prefers-reduced-motion: reduce)"><img src="img/patreon.webp" width="840" height="233" loading="lazy" decoding="async" alt="Support AI Line Studio on Patreon (opens in a new tab)"></picture></a>
+<article class="chapter" id="en-c07" aria-labelledby="en-t07"><header class="ch-h"><span class="num" aria-hidden="true">07</span><h2 class="h" id="en-t07">ai_hints ranges</h2><span class="chip">2 topics</span><p>Paint speed, braking and danger ranges along the track (advanced tool).</p></header>
+<div class="shots" hidden>
+</div><div class="notice">
+<section class="topic"><h3><span>The three kinds</span></h3><p class="path">TOOLS › Hints</p><ul><li>Speed (HINT): 0.9 by default, from 0.3 to 1.5. Braking (BRAKEHINT): 1.1 by default, from 0.3 to 2. Danger (DANGER): left and right sides.</li><li>Left and Right from 0 to 1 for each range; Value for Speed and Braking.</li></ul></section>
+<section class="topic"><h3><span>Painting and saving</span></h3><ul><li>Pick the kind, then drag along the track with the left button; right click on a range: remove it.</li><li>“Save <code>ai_hints.ini</code>” keeps your hints with your lines, in Documents; they are given to the AI with the racing line. The track stays untouched.</li><li>“Track hints” goes back to the track’s <code>ai_hints.ini</code>; your versions are kept.</li><li>A track with a <code>data.acd</code> may make AC ignore the loose <code>data/</code> folder: the app says so.</li></ul></section>
+</div></article>
+<article class="chapter" id="en-c08" aria-labelledby="en-t08"><header class="ch-h"><span class="num" aria-hidden="true">08</span><h2 class="h" id="en-t08">3D display</h2><span class="chip">3 topics</span><p>What the overlay draws on the track, its legend and the speed model.</p></header><figure class="bn"><img src="img/bn/banner_pack.webp" width="1600" height="686" loading="lazy" decoding="async" alt="Race cars on their AI lines"></figure>
+<div class="shots" hidden>
+</div><div class="notice">
+<section class="topic"><h3><span>3D overlay</span></h3><p class="path">DISPLAY › 3D overlay</p><ul><li>Line colours: Target speed (default, blue slow → red fast), Braking, Offset from the original line or Recorded speed.</li><li>Draw distance from 50 to 1,500 m (350 m by default). Switches ticked by default: Wall ribbons, Original line, Other line, ai_hints ranges, AI trails.</li><li>Intensity, line width and opacity, wall height and opacity, zones and hints opacity; “See through scenery” keeps the line visible behind walls and terrain.</li></ul></section>
+<section class="topic"><h3><span>Legend</span></h3><ul><li>AI line ribbon coloured by mode; thin grey ribbon: the other line; white dashes: original line, where you changed it.</li><li>Magenta curtain: left border; purple curtain: right border; yellow ball and circle: tool cursor; cyan curtain: overtaking zone, orange: caution zone.</li></ul></section>
+<section class="topic"><h3><span>Speed model</span></h3><p class="path">DISPLAY › Speed model</p><ul><li>The target speed is an estimate from the line’s curvature: Grip 1.6 (0.8 to 3.5), Braking 13 m/s² (5 to 50), Acceleration 7 m/s² (2 to 20), Top speed 320 km/h (100 to 400).</li><li>These settings only change the display and the open telemetry, never the lines.</li></ul></section>
+</div></article>
+<article class="chapter" id="en-c09" aria-labelledby="en-t09"><header class="ch-h"><span class="num" aria-hidden="true">09</span><h2 class="h" id="en-t09">Ecosystem</h2><span class="chip">2 topics</span><p>What AILineStudio shares with AdvancedIA, SetupLab, SpotterEngineer and SuperHUD.</p></header><figure class="bn"><img src="img/bn/banner_studio.webp" width="1600" height="686" loading="lazy" decoding="async" alt="Workstation with the AI line on screen"></figure>
+<div class="shots" hidden>
+</div><div class="notice">
+<section class="topic"><h3><span>AdvancedIA: race zones</span></h3><p class="path">ECOSYSTEM › Zones</p><ul><li>Overtake zones, Caution zones and Braking points, placed on the track (click to place, drag for a range, right click to remove), then “Save zones” in AdvancedIA’s format; the file’s other zones are kept as they are.</li><li>AdvancedIA’s limits are respected: 64 zones, 8 overtake zones, 48 braking points, a 64 KB file. Positions are taken as AC lap fractions: a zone lands at the same place in AdvancedIA, even if the line was retouched.</li><li>The zone file is the only file written outside AILineStudio’s folders, with a timestamped backup and a read-back; an unreadable zone file is never replaced.</li><li>AdvancedIA Beta 2.0.6 or later re-reads your zones live on save and keeps them when it saves itself; an older version reads them at the next track load.</li></ul></section>
+<section class="topic"><h3><span>SetupLab, SpotterEngineer and SuperHUD</span></h3><ul><li>Line geometry for SetupLab (length, longest straight, smallest radius, banking, corners): Publish geometry; SetupLab is told when the line changes.</li><li>Watch-out markers for SpotterEngineer (PIT EXIT, BLIND, MERGE, NARROW, OTHER): Publish markers.</li><li>Open telemetry: estimated target speed and offset of the retouched line, published every frame for any compatible HUD; SuperHUD answers on the common channel.</li><li>Upcoming suite apps are recognised on their own. With no suite app at all, the tab says so: every tool stays available.</li></ul></section>
+</div></article>
+<article class="chapter" id="en-c10" aria-labelledby="en-t10"><header class="ch-h"><span class="num" aria-hidden="true">10</span><h2 class="h" id="en-t10">Help and safety</h2><span class="chip">3 topics</span><p>Shortcuts, mouse diagnostics and things to check at first launch.</p></header>
+<div class="shots" hidden>
+</div><div class="notice">
+<section class="topic"><h3><span>Shortcuts</span></h3><p class="path">HELP › Shortcuts</p><ul><li>Ctrl+Z / Ctrl+Y: Undo / Redo. Ctrl+S: Save. Right click: setting back to its default value.</li><li>Wheel: radius. Shift + wheel: strength. Esc: no tool.</li><li>With the window closed, shortcuts and tools do nothing: a Ctrl+S or a click in the scene mid-race touches nothing.</li></ul></section>
+<section class="topic"><h3><span>Mouse diagnostics</span></h3><p class="path">TOOLS</p><ul><li>One line says whether the mouse is over a window, on the track (with the point aimed at and its distance to the line) or whether no track is found.</li></ul></section>
+<section class="topic"><h3><span>First launch</span></h3><ul><li>Check that the 3D overlay appears and that the brush grabs the line without moving the camera.</li><li>Save once: the track file does not change, a version appears in <code>Documents/Assetto Corsa/AILineStudio/lines</code> and the AI follow the line; turning the switch off gives them the original line back.</li></ul></section>
+</div></article>
+<div class="empty" id="en-empty">No topic matches this search.</div>
+<div class="sec-t hide-on-search"><h2 class="h">What AILineStudio never does</h2><p>The app’s safeguards.</p></div><ul class="guard hide-on-search">
+<li><b>The track</b>Never writes to the track files: your lines live in Documents and are given to the AI in memory.</li>
+<li><b>Your clicks</b>Saves nothing without your click, and asks for a second click before losing any change.</li>
+<li><b>Online</b>Online, or when CSP refuses custom lines, the AI keep the original lines.</li>
+<li><b>Other apps</b>Never erases other apps’ zones: only its own are rewritten.</li>
+</ul>
+<footer class="site"><a class="patreon" href="https://www.patreon.com/cw/WHKRacing" target="_blank" rel="noopener" aria-label="Support AI Line Studio on Patreon (opens in a new tab)"><picture><source srcset="img/patreon-still.webp" media="(prefers-reduced-motion: reduce)"><img src="img/patreon.webp" width="840" height="233" loading="lazy" decoding="async" alt="Support AI Line Studio on Patreon (opens in a new tab)"></picture></a><div class="logo-f"><img src="img/logo.webp" width="270" height="360" loading="lazy" decoding="async" alt="AI Line Studio"></div><p>Guide to <b>AILineStudio 1.0.0</b> (<code>Beta 1.0.0</code>), written from the app’s code and documentation. The app is under development: the guide follows its versions.</p><p>AILineStudio © Vincent Chevalier / LHK Informatique · <a href="https://github.com/VincentChevalier44/WHK_AILineStudio" target="_blank" rel="noopener">GitHub repository</a> · Assetto Corsa is a trademark of Kunos Simulazioni; AILineStudio is an independent project.</p><p>Barlow and JetBrains Mono fonts (SIL OFL licence). Updated: 29/12/2026.</p></footer>
+</main></div><a class="totop" href="#en-haut" aria-label="Back to top"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 14 6-6 6 6"/></svg></a></div><script>
+(()=>{
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const norm=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+const roots=$$('.root');
+function init(root){
+  const W=root.dataset.words.split('|');
+  // sommaire : chapitre visible
+  const links=new Map($$('.toc a',root).map(a=>[a.getAttribute('href').slice(1),a]));
+  const io=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting){links.forEach(a=>a.classList.remove('on'));const a=links.get(e.target.id);if(a){a.classList.add('on');
+    const t=a.closest('.toc');if(t&&t.scrollWidth>t.clientWidth)t.scrollTo({left:a.offsetLeft-t.clientWidth/2+a.offsetWidth/2,behavior:'smooth'})}}})},{rootMargin:'-35% 0px -60% 0px'});
+  $$('.chapter',root).forEach(c=>io.observe(c));
+  // recherche (sans accents, insensible à la casse)
+  const inp=$('.search input',root),cnt=$('.search .count',root),kbd=$('.search kbd',root),empty=$('.empty',root);
+  const topics=$$('.topic',root);topics.forEach(t=>{t._html=t.innerHTML;t._txt=norm(t.textContent)});
+  let timer;
+  const run=()=>{const q=norm(inp.value.trim()),ws=q.split(/\s+/).filter(Boolean);let n=0;
+    topics.forEach(t=>{t.innerHTML=t._html;const hit=!q||ws.every(w=>t._txt.includes(w));t.classList.toggle('hidden',!hit);if(hit&&q){n++;mark(t,ws)}});
+    $$('.chapter',root).forEach(c=>{const any=$$('.topic:not(.hidden)',c).length>0;c.classList.toggle('hidden',!!q&&!any);const a=links.get(c.id);if(a)a.classList.toggle('dim',!!q&&!any)});
+    $$('.hide-on-search',root).forEach(e=>e.classList.toggle('hidden',!!q));
+    cnt.textContent=q?`${n} ${n>1?W[1]:W[0]}`:'';kbd.style.display=q?'none':'';empty.classList.toggle('show',!!q&&!n)};
+  inp.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(run,120)});
+  inp.addEventListener('keydown',e=>{if(e.key==='Escape'){inp.value='';run();inp.blur()}});
+}
+function mark(root,words){const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);const nodes=[];while(w.nextNode())nodes.push(w.currentNode);
+  nodes.forEach(nd=>{const raw=nd.nodeValue,nm=norm(raw);let r=[];words.forEach(x=>{let i=0;while((i=nm.indexOf(x,i))>-1){r.push([i,i+x.length]);i+=x.length}});
+    if(!r.length)return;r.sort((a,b)=>a[0]-b[0]);const f=document.createDocumentFragment();let p=0;
+    r.forEach(([a,b])=>{if(a<p)return;f.append(raw.slice(p,a));const m=document.createElement('mark');m.textContent=raw.slice(a,b);f.append(m);p=b});f.append(raw.slice(p));nd.replaceWith(f)})}
+roots.forEach(init);
+// agrandir une illustration (Échap ou clic pour fermer)
+const zoom=document.createElement('div');zoom.className='zoom';zoom.setAttribute('role','dialog');zoom.setAttribute('aria-modal','true');const zimg=document.createElement('img');zoom.append(zimg);document.body.append(zoom);
+const shut=()=>{zoom.classList.remove('on');zimg.removeAttribute('src')};
+document.addEventListener('click',e=>{const a=e.target.closest('.shots a');if(a){e.preventDefault();zimg.src=a.href;zimg.alt=a.querySelector('img').alt;zoom.classList.add('on')}else if(e.target.closest('.zoom'))shut()});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&zoom.classList.contains('on'))shut()});
+// langue : choix mémorisé, sinon langue du navigateur ; on garde le chapitre affiché
+const cur=()=>roots.find(r=>!r.hidden);
+function setLang(l,keep){const from=cur();if(from&&from.dataset.l===l&&!keep)return;
+  let anchor=null;if(from){const vis=$$('.chapter',from).filter(c=>c.getBoundingClientRect().top<innerHeight*.4).pop();anchor=vis?vis.id.replace(/^en-/,''):null;
+}
+  roots.forEach(r=>{r.hidden=r.dataset.l!==l});document.documentElement.lang=l;
+  $$('.lang button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.set===l?'true':'false'));
+  document.title=cur().dataset.title;
+  try{localStorage.setItem('setuplab-guide-lang',l)}catch(e){}
+  if(anchor&&!keep){const t=document.getElementById((l==='en'?'en-':'')+anchor);if(t){const go=()=>t.scrollIntoView({behavior:'instant'});go();requestAnimationFrame(go);setTimeout(go,80)}}}
+$$('.lang button').forEach(b=>b.addEventListener('click',()=>setLang(b.dataset.set)));
+let pref=null;try{pref=localStorage.getItem('setuplab-guide-lang')}catch(e){}
+const h=location.hash.slice(1);
+const q=new URLSearchParams(location.search).get('lang');      // ?lang=fr|en (anciens liens notice.fr.html / notice.html)
+const start=h.startsWith('en-')?'en':(q==='fr'||q==='en')?q:(pref==='fr'?'fr':'en');   // anglais par défaut ; le choix mémorisé l'emporte
+setLang(start,true);
+if(h){const id=start==='en'&&!h.startsWith('en-')?'en-'+h:h,t=document.getElementById(id);if(t)setTimeout(()=>t.scrollIntoView(),50)}
+addEventListener('keydown',e=>{const inp=$('.search input',cur());if(e.key==='/'&&document.activeElement!==inp&&!/input|textarea/i.test(document.activeElement.tagName)){e.preventDefault();inp.focus()}});
+addEventListener('scroll',()=>$$('.totop').forEach(t=>t.classList.toggle('show',scrollY>900)),{passive:true});
+})();
+</script></body></html>
